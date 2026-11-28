@@ -167,6 +167,16 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 静态检查、全量测试与截图 | 完成 | fmt/clippy（`-D warnings`）/check-deps/check-dialect-branches/check-i18n/check-raw-px 与全工作区离线测试通过；`snapshot` 输出包含 SQL Server 图标（`picker.png`）与连接表单（`form-mssql.png`）及浅深色主窗截图并通过目测 |
 | 实库测试 | 部分 | `docker-compose.yml` 新增 `mssql`（SQL Server 2022），`crates/naviduck-mssql/tests/live.rs` 已就绪待容器执行；因当前机器未启动 Docker 守护进程暂未实跑 |
 
+### M14 Oracle 驱动技术验证
+
+分支 `m14-oracle-spike`，规格 [144-oracle.md](design/144-oracle.md)。本阶段仅验证驱动路线，不代表应用已支持 Oracle。
+
+| 任务 | 状态 | 验证与说明 |
+| --- | --- | --- |
+| 阶段 0 规格 | 完成 | 连接、目录、中文与类型、LOB、事务、分页、解释、取消及执行模型的判据先独立提交 |
+| 官方 Thin 驱动实库技术验证 | 进行中 | 精确锁定 `oracledb 26.0.0-beta.6`；使用 kiri 准备 Oracle Free 23，探针与结果随实测补齐 |
+| 应用驱动与界面接入 | 未开始 | 待阶段 0 结论确定后另立完整接入任务 |
+
 ### chrono → jiff（RUSTSEC-2026-0543）
 
 | 任务 | 状态 | 验证与说明 |

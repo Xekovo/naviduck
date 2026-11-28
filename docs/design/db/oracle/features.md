@@ -1,5 +1,7 @@
 # Oracle 专属功能
 
+M14 阶段 0 的驱动选型与技术验证见 [144-oracle.md](../../144-oracle.md)。以下为目标功能清单，技术验证不代表应用已经支持这些功能。
+
 | 编号 | 功能 | 摘要与验收要点 | 帮助页 |
 | --- | --- | --- | --- |
 | F-ORA-001 | 连接常规设置 | 连接类型（Basic、TNS），主机、端口、服务名或 SID，角色（Default、SYSDBA、SYSOPER）。 | con_gen_settings_oracle |
