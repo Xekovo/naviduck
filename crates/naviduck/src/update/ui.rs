@@ -1,10 +1,11 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
-use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, IntoElement, ParentElement as _, Render, Styled as _, Window,
@@ -14,9 +15,14 @@ use naviduck_ui::tokens;
 use naviduck_util::update::notes_preview;
 use rust_i18n::t;
 
+use super::cache::{download_dir, saved_bytes};
 use super::download::*;
 use super::install::*;
 use super::manifest::*;
+
+#[cfg(test)]
+#[path = "ui_tests.rs"]
+mod tests;
 
 pub fn startup_check(window: &mut Window, cx: &mut App) {
     if is_smoke_test() || !Settings::global(cx).update_check_due(unix_now()) {
@@ -36,11 +42,23 @@ fn begin_check(manual: bool, window: &mut Window, cx: &mut App) {
     // so looking up the active window again after the request would drop the result.
     let home = window.window_handle();
     cx.spawn(async move |cx| {
-        let found = cx
-            .background_spawn(async move { fetch_latest_release(include) })
+        let (found, saved) = cx
+            .background_spawn(async move {
+                let found = fetch_latest_release(include);
+                let saved = match &found {
+                    Ok(Availability::Available(info)) => info
+                        .asset
+                        .as_ref()
+                        .and_then(|asset| saved_bytes(&download_dir(), asset)),
+                    _ => None,
+                };
+                (found, saved)
+            })
             .await;
         cx.update(|cx| {
-            let _ = home.update(cx, |_, window, cx| show_check(found, manual, window, cx));
+            let _ = home.update(cx, |_, window, cx| {
+                show_check(found, saved, manual, window, cx)
+            });
         });
     })
     .detach();
@@ -48,6 +66,7 @@ fn begin_check(manual: bool, window: &mut Window, cx: &mut App) {
 
 fn show_check(
     found: Result<Availability, String>,
+    saved: Option<u64>,
     manual: bool,
     window: &mut Window,
     cx: &mut App,
@@ -56,7 +75,7 @@ fn show_check(
         Settings::update(cx, |s| s.update_checked_unix = Some(at));
     }
     match found {
-        Ok(Availability::Available(info)) => open_dialog(info, window, cx),
+        Ok(Availability::Available(info)) => open_dialog(info, saved, window, cx),
         Ok(Availability::Current) if manual => {
             window.push_notification(t!("update.uptodate").to_string(), cx);
         }
@@ -70,33 +89,63 @@ fn show_check(
     }
 }
 
-fn open_dialog(info: UpdateInfo, window: &mut Window, cx: &mut App) {
+fn open_dialog(info: UpdateInfo, saved: Option<u64>, window: &mut Window, cx: &mut App) {
+    open_dialog_in(info, saved, download_dir(), window, cx);
+}
+
+fn open_dialog_in(
+    info: UpdateInfo,
+    saved: Option<u64>,
+    root: PathBuf,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui_kit::Entity<UpdateDialog> {
     let view = cx.new(|_| UpdateDialog {
         info,
+        root,
         progress: None,
+        saved,
         installing: false,
         phase: None,
         cancel: Arc::new(AtomicBool::new(false)),
     });
     let version = view.read(cx).info.version.clone();
-    window.open_dialog(cx, move |dialog, window, _| {
+    let cancel = Arc::clone(&view.read(cx).cancel);
+    let dialog_view = view.clone();
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let installing = dialog_view.read(cx).installing;
+        let cancel = Arc::clone(&cancel);
         dialog
             .w(tokens::dialog::SMALL_WIDTH.to_pixels(window.rem_size()))
             .title(t!("update.available", version = version).to_string())
-            .child(view.clone())
+            .close_button(!installing)
+            .overlay_closable(!installing)
+            .keyboard(!installing)
+            .on_close(move |_, _, _| cancel.store(true, Ordering::Relaxed))
+            .child(dialog_view.clone())
     });
+    view
 }
 
 struct UpdateDialog {
     info: UpdateInfo,
+    root: PathBuf,
     /// `(downloaded, total)` while a download is in flight. `total` is 0 when
     /// the size is unknown. `None` shows the action buttons.
     progress: Option<(u64, u64)>,
+    /// Persisted bytes shown while idle, including progress from a previous process.
+    saved: Option<u64>,
     /// The file is on disk and install has started. Cancel no longer applies.
     installing: bool,
     /// The install step currently running. `None` until the installer reports one.
     phase: Option<InstallPhase>,
     cancel: Arc<AtomicBool>,
+}
+
+impl Drop for UpdateDialog {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Applies download ticks to the dialog. Percentage-sized steps only, so a
@@ -129,6 +178,7 @@ async fn watch_download(
                     return;
                 }
                 dialog.progress = Some((done, total));
+                dialog.saved = (done > 0).then_some(done);
                 cx.notify();
             });
         }
@@ -233,29 +283,30 @@ impl UpdateDialog {
         self.phase = None;
         // Show the bar on the click itself. The first byte waits on DNS and
         // TLS, and a still-enabled button looks like the click did nothing.
-        self.progress = Some((0, asset.size));
+        self.progress = Some((self.saved.unwrap_or(0), asset.size));
         cx.notify();
         let page = self.info.page_url.clone();
         let cancel = Arc::clone(&self.cancel);
+        let root = self.root.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         cx.spawn_in(window, async move |this, cx| {
             let view = this.clone();
             let watch = cx.spawn(async move |cx| watch_download(view, rx, cx).await);
-            let downloaded = cx
+            let (downloaded, saved) = cx
                 .background_spawn(async move {
-                    download_verified(&asset, &cancel, |done, total| {
+                    let result = download_verified_in(&root, &asset, &cancel, |done, total| {
                         let _ = tx.send((done, total));
-                    })
+                    });
+                    (result, saved_bytes(&root, &asset))
                 })
                 .await;
             let result = match downloaded {
                 Err(err) => Err(err),
-                Ok(path) => {
+                Ok(download) => {
                     let cancelled = this
                         .update_in(cx, |dialog, _, _| dialog.cancel.load(Ordering::Relaxed))
-                        .unwrap_or(false);
+                        .unwrap_or(true);
                     if cancelled {
-                        cleanup_download(&path);
                         Err(InstallError::Cancelled)
                     } else {
                         let (phase_tx, phase_rx) = std::sync::mpsc::channel();
@@ -269,20 +320,18 @@ impl UpdateDialog {
                         });
                         let installed = cx
                             .background_spawn(async move {
-                                match install(&path, &|phase| {
+                                let path = download.path();
+                                match install(path, &|phase| {
                                     let _ = phase_tx.send(phase);
                                 }) {
                                     Ok(delivery) => {
                                         #[cfg(target_os = "macos")]
                                         if matches!(delivery, Delivery::Replaced) {
-                                            cleanup_download(&path);
+                                            cleanup_download(path);
                                         }
                                         Ok(delivery)
                                     }
-                                    Err(detail) => {
-                                        cleanup_download(&path);
-                                        Err(InstallError::Other(detail))
-                                    }
+                                    Err(detail) => Err(InstallError::Other(detail)),
                                 }
                             })
                             .await;
@@ -296,6 +345,7 @@ impl UpdateDialog {
                 this.progress = None;
                 this.installing = false;
                 this.phase = None;
+                this.saved = saved;
                 match result {
                     #[cfg(target_os = "macos")]
                     Ok(Delivery::Replaced) => {
@@ -308,6 +358,7 @@ impl UpdateDialog {
                     }
                     Err(InstallError::Cancelled) => {}
                     Err(InstallError::Checksum) => {
+                        this.saved = None;
                         window.push_notification(t!("update.bad_checksum").to_string(), cx);
                         cx.open_url(&page);
                     }
@@ -318,6 +369,7 @@ impl UpdateDialog {
                         );
                     }
                 }
+                cx.notify();
             });
         })
         .detach();
@@ -333,13 +385,21 @@ impl Render for UpdateDialog {
         let progress = self.progress;
         let installing = self.installing;
         let phase = self.phase;
-        let cancel = Arc::clone(&self.cancel);
+        let pausing = self.cancel.load(Ordering::Relaxed);
         v_flex()
             .gap_2()
             .w_full()
             .min_w_0()
             .child(t!("update.current", version = self.info.current.clone()).to_string())
             .when(!notes.is_empty(), |col| col.child(notes))
+            .when(progress.is_none() && has_asset, |col| {
+                col.child(t!("update.resume_hint").to_string()).when_some(
+                    self.saved,
+                    |col, done| {
+                        col.child(t!("update.saved", done = format_bytes(done)).to_string())
+                    },
+                )
+            })
             .when(progress.is_none() && !has_asset && !installing, |col| {
                 col.child(t!("update.no_asset").to_string())
             })
@@ -348,11 +408,20 @@ impl Render for UpdateDialog {
                 col.when_some(progress, |col, (done, total)| {
                     col.child(download_progress_bar(done, total)).child(
                         h_flex().justify_end().w_full().child(
-                            Button::new("update-cancel")
-                                .label(t!("dialog.cancel").to_string())
-                                .on_click(move |_, _, _| {
-                                    cancel.store(true, Ordering::Relaxed);
-                                }),
+                            Button::new("update-pause")
+                                .label(
+                                    if pausing {
+                                        t!("update.pausing")
+                                    } else {
+                                        t!("update.pause")
+                                    }
+                                    .to_string(),
+                                )
+                                .disabled(pausing)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.cancel.store(true, Ordering::Relaxed);
+                                    cx.notify();
+                                })),
                         ),
                     )
                 })
@@ -373,7 +442,11 @@ impl Render for UpdateDialog {
                                 .primary()
                                 .label(
                                     if has_asset {
-                                        t!("update.download")
+                                        if self.saved.is_some() {
+                                            t!("update.resume")
+                                        } else {
+                                            t!("update.download")
+                                        }
                                     } else {
                                         t!("update.open_page")
                                     }

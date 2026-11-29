@@ -5,18 +5,21 @@
 //! release's own version and assets. The stable channel skips pre-releases and
 //! the rolling `nightly` tag. Nightly is compared by `built_at`, the same clock
 //! baked into the binary. A download
-//! is installed only when its SHA-256 matches the manifest. A missing file or
-//! an empty checksum is not installed.
+//! resumes from content-addressed storage and is installed only when its full
+//! SHA-256 matches the manifest. Missing or malformed checksums are rejected.
 
 mod install;
 
 const REPO: &str = "ekovovo/naviduck";
 
+mod cache;
 mod download;
 mod http;
 mod manifest;
 mod ui;
 
+#[cfg(test)]
+mod download_tests;
 #[cfg(test)]
 mod tests;
 

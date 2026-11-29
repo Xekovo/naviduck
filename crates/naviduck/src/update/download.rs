@@ -1,149 +1,258 @@
-use std::io::{Read, Write};
-use std::path::PathBuf;
+//! Resumable HTTP downloads, verified before anything reaches the installer.
+
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use naviduck_util::update::hex_encode;
 use sha2::{Digest, Sha256};
 
-use super::http::*;
+use super::cache::{Cache, VerifiedDownload, io_error, open_regular, regular_file_len};
 use super::manifest::*;
 
-pub(super) fn download_dir() -> Result<PathBuf, InstallError> {
-    let dir = std::env::temp_dir().join("naviduck-update");
-    match std::fs::symlink_metadata(&dir) {
-        Ok(meta) => {
-            if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(InstallError::Other(
-                    "the update path is not a private directory".into(),
-                ));
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if meta.permissions().mode() & 0o077 != 0 {
-                    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
-                        .map_err(|e| InstallError::Other(e.to_string()))?;
-                }
-            }
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                let mut builder = std::fs::DirBuilder::new();
-                builder.mode(0o700);
-                match builder.create(&dir) {
-                    Ok(()) => {}
-                    Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                        // Another navigation or test created it between the
-                        // metadata check and this call; re-check it.
-                        return download_dir();
-                    }
-                    Err(err) => return Err(InstallError::Other(err.to_string())),
-                }
-            }
-            #[cfg(not(unix))]
-            match std::fs::create_dir_all(&dir) {
-                Ok(()) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    return download_dir();
-                }
-                Err(err) => return Err(InstallError::Other(err.to_string())),
-            }
-        }
-        Err(err) => return Err(InstallError::Other(err.to_string())),
-    }
-    Ok(dir)
-}
-
-/// Downloads `asset` into the update directory and checks its SHA-256.
-///
-/// `on_progress(downloaded, total)` runs as bytes arrive. `total` is the
-/// response `Content-Length` when it is present, otherwise `asset.size`, and
-/// `0` when neither is known.
-///
-/// ponytail: `cancel` is noticed between chunks. The connect and each blocking
-/// read run to completion; aborting an in-flight read means replacing this ureq loop.
-pub fn download_verified(
+/// The explicit root lets tests rebuild a downloader without process-global settings.
+pub(super) fn download_verified_in(
+    root: &Path,
     asset: &UpdateAsset,
     cancel: &AtomicBool,
     mut on_progress: impl FnMut(u64, u64),
-) -> Result<PathBuf, InstallError> {
-    if asset.sha256.trim().is_empty() {
-        return Err(InstallError::Checksum);
+) -> Result<VerifiedDownload, InstallError> {
+    let cache = Cache::open(root, asset)?;
+    check_cancel(cancel)?;
+    if let Some(len) = regular_file_len(cache.ready())? {
+        if valid_length(len, asset.size) {
+            let mut file = File::open(cache.ready()).map_err(io_error)?;
+            let hasher = hash_prefix(&mut file, cancel)?;
+            if matches_hash(hasher, asset) {
+                on_progress(len, len);
+                return Ok(cache.verified());
+            }
+        }
+        std::fs::remove_file(cache.ready()).map_err(io_error)?;
     }
-    let Some(name) = download_file_name(&asset.name) else {
-        return Err(InstallError::Other("download name is empty".into()));
-    };
-    let dir = download_dir()?;
-    let path = dir.join(name);
-    // A stale file (or a symlink planted by another process) must not be
-    // followed or truncated; the private directory makes the window small.
-    if std::fs::symlink_metadata(&path).is_ok() {
-        std::fs::remove_file(&path).map_err(|e| InstallError::Other(e.to_string()))?;
+    let mut file = open_regular(cache.partial())?;
+    let result = download_partial(asset, &mut file, cancel, &mut on_progress);
+    // Sync even on a transport error or pause. No buffered writer sits between
+    // the progress ticks and the OS, so a killed process leaves a usable prefix.
+    let synced = file.sync_all().map_err(io_error);
+    drop(file);
+    if matches!(result, Err(InstallError::Checksum)) {
+        std::fs::remove_file(cache.partial()).map_err(io_error)?;
+    }
+    result?;
+    synced?;
+    std::fs::rename(cache.partial(), cache.ready()).map_err(io_error)?;
+    Ok(cache.verified())
+}
+
+fn check_cancel(cancel: &AtomicBool) -> Result<(), InstallError> {
+    if cancel.load(Ordering::Relaxed) {
+        Err(InstallError::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+
+fn valid_length(len: u64, advertised: u64) -> bool {
+    len <= MAX_DOWNLOAD && (advertised == 0 || len == advertised)
+}
+
+fn matches_hash(hasher: Sha256, asset: &UpdateAsset) -> bool {
+    hex_encode(&hasher.finalize()).eq_ignore_ascii_case(asset.sha256.trim())
+}
+
+fn hash_prefix(file: &mut File, cancel: &AtomicBool) -> Result<Sha256, InstallError> {
+    file.seek(SeekFrom::Start(0)).map_err(io_error)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0; 64 * 1024];
+    loop {
+        check_cancel(cancel)?;
+        let n = file.read(&mut buf).map_err(io_error)?;
+        if n == 0 {
+            return Ok(hasher);
+        }
+        hasher.update(&buf[..n]);
+    }
+}
+
+fn download_partial(
+    asset: &UpdateAsset,
+    file: &mut File,
+    cancel: &AtomicBool,
+    on_progress: &mut impl FnMut(u64, u64),
+) -> Result<(), InstallError> {
+    let mut offset = file.metadata().map_err(io_error)?.len();
+    if offset > MAX_DOWNLOAD || (asset.size > 0 && offset > asset.size) {
+        file.set_len(0).map_err(io_error)?;
+        offset = 0;
+    }
+    let mut hasher = hash_prefix(file, cancel)?;
+    if offset > 0 {
+        on_progress(offset, asset.size);
+        if valid_length(offset, asset.size) && matches_hash(hasher.clone(), asset) {
+            on_progress(offset, offset);
+            return Ok(());
+        }
+        if asset.size > 0 && offset == asset.size {
+            return Err(InstallError::Checksum);
+        }
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(300)))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
         .into();
-    let mut response = agent
-        .get(&asset.url)
-        .header("User-Agent", USER_AGENT)
-        .call()
-        .map_err(|e| InstallError::Other(e.to_string()))?;
-    let total = response
-        .headers()
-        .get("content-length")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|n| *n > 0)
-        .unwrap_or(asset.size);
-    on_progress(0, total);
-    let mut reader = response.body_mut().as_reader();
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| InstallError::Other(e.to_string()))?;
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
-    let mut downloaded = 0u64;
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            drop(file);
-            let _ = std::fs::remove_file(&path);
-            return Err(InstallError::Cancelled);
+    let mut request_offset = offset;
+    let mut response = loop {
+        check_cancel(cancel)?;
+        let mut request = agent
+            .get(&asset.url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept-Encoding", "identity");
+        if request_offset > 0 {
+            request = request.header("Range", format!("bytes={request_offset}-"));
         }
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| InstallError::Other(e.to_string()))?;
+        let response = request.call();
+        check_cancel(cancel)?;
+        let response = response.map_err(io_error)?;
+        if response.status().as_u16() == 416 && request_offset > 0 {
+            // A ready prefix was already hashed above. This one is incomplete;
+            // retry once without Range, truncating only after a valid response.
+            request_offset = 0;
+            continue;
+        }
+        break response;
+    };
+    check_cancel(cancel)?;
+    let plan = response_plan(
+        response.status().as_u16(),
+        response.headers(),
+        request_offset,
+        asset.size,
+    )?;
+    if plan.start == 0 {
+        file.set_len(0).map_err(io_error)?;
+        file.seek(SeekFrom::Start(0)).map_err(io_error)?;
+        hasher = Sha256::new();
+    }
+    on_progress(plan.start, plan.total);
+    let mut reader = response.body_mut().as_reader();
+    let mut done = plan.start;
+    let mut synced_at = done;
+    let mut buf = [0; 64 * 1024];
+    loop {
+        check_cancel(cancel)?;
+        let read = reader.read(&mut buf);
+        check_cancel(cancel)?;
+        let n = read.map_err(io_error)?;
         if n == 0 {
             break;
         }
-        downloaded += n as u64;
-        if downloaded > MAX_DOWNLOAD {
-            let _ = std::fs::remove_file(&path);
-            return Err(InstallError::Other("download is larger than 512 MB".into()));
+        check_cancel(cancel)?;
+        let next = done + n as u64;
+        if next > MAX_DOWNLOAD || plan.end.is_some_and(|end| next > end) {
+            return Err(io_error("download exceeds its declared length or 512 MB"));
         }
+        file.write_all(&buf[..n]).map_err(io_error)?;
         hasher.update(&buf[..n]);
-        file.write_all(&buf[..n])
-            .map_err(|e| InstallError::Other(e.to_string()))?;
-        on_progress(downloaded, total);
+        done = next;
+        if done - synced_at >= 4 * 1024 * 1024 {
+            file.sync_data().map_err(io_error)?;
+            synced_at = done;
+        }
+        on_progress(done, plan.total);
     }
-    if cancel.load(Ordering::Relaxed) {
-        drop(file);
-        let _ = std::fs::remove_file(&path);
-        return Err(InstallError::Cancelled);
+    check_cancel(cancel)?;
+    if plan.end.is_some_and(|end| done != end) || (plan.total > 0 && done != plan.total) {
+        return Err(io_error(
+            "download interrupted before the complete package arrived",
+        ));
     }
-    file.sync_all()
-        .map_err(|e| InstallError::Other(e.to_string()))?;
-    let got = hex_encode(&hasher.finalize());
-    if !got.eq_ignore_ascii_case(asset.sha256.trim()) {
-        let _ = std::fs::remove_file(&path);
+    if !matches_hash(hasher, asset) {
         return Err(InstallError::Checksum);
     }
-    Ok(path)
+    Ok(())
+}
+
+struct ResponsePlan {
+    start: u64,
+    total: u64,
+    /// Exclusive end of the response's byte range, if known.
+    end: Option<u64>,
+}
+
+fn response_plan(
+    status: u16,
+    headers: &ureq::http::HeaderMap,
+    offset: u64,
+    advertised: u64,
+) -> Result<ResponsePlan, InstallError> {
+    let header = |name: &str| -> Result<Option<&str>, InstallError> {
+        headers
+            .get(name)
+            .map(|value| value.to_str().map_err(io_error))
+            .transpose()
+    };
+    if header("content-encoding")?.is_some_and(|value| !value.eq_ignore_ascii_case("identity")) {
+        return Err(io_error(
+            "the update response uses an unexpected content encoding",
+        ));
+    }
+    let length = header("content-length")?
+        .map(|value| value.parse::<u64>().map_err(io_error))
+        .transpose()?;
+    let plan = match status {
+        200 => {
+            if length.is_some_and(|len| advertised > 0 && len != advertised) {
+                return Err(io_error("download size differs from the release manifest"));
+            }
+            let total = length.unwrap_or(advertised);
+            ResponsePlan {
+                start: 0,
+                total,
+                end: (total > 0).then_some(total),
+            }
+        }
+        206 => {
+            let range = header("content-range")?
+                .and_then(|value| value.strip_prefix("bytes "))
+                .and_then(|value| value.split_once('/'))
+                .and_then(|(span, total)| {
+                    let (start, end) = span.split_once('-')?;
+                    Some((
+                        start.parse::<u64>().ok()?,
+                        end.parse::<u64>().ok()?,
+                        total.parse::<u64>().ok()?,
+                    ))
+                })
+                .ok_or_else(|| io_error("invalid Content-Range in update response"))?;
+            let (start, last, total) = range;
+            if start != offset
+                || start > last
+                || last >= total
+                || length.is_some_and(|len| len != last - start + 1)
+                || (advertised > 0 && total != advertised)
+            {
+                return Err(io_error(
+                    "update response does not match the saved byte range",
+                ));
+            }
+            ResponsePlan {
+                start,
+                total,
+                end: Some(last + 1),
+            }
+        }
+        _ => return Err(io_error(format!("update server returned HTTP {status}"))),
+    };
+    if plan.total > MAX_DOWNLOAD {
+        return Err(io_error("download is larger than 512 MB"));
+    }
+    Ok(plan)
 }
 
 /// `0` when the total is unknown. Otherwise a percentage in `0..=100`.

@@ -720,6 +720,21 @@ update:
   download:
     en: Update
     zh-CN: 更新
+  resume:
+    en: Continue update
+    zh-CN: 继续更新
+  pause:
+    en: Pause
+    zh-CN: 暂停
+  pausing:
+    en: Pausing…
+    zh-CN: 正在暂停…
+  resume_hint:
+    en: Download progress is saved. You can continue after pausing or reopening the app.
+    zh-CN: 下载进度会保留，暂停或重新打开应用后可继续。
+  saved:
+    en: "%{done} downloaded. Continue when you’re ready."
+    zh-CN: "已下载 %{done}，可继续更新。"
   later:
     en: Later
     zh-CN: 以后再说

@@ -106,7 +106,7 @@ pub(super) enum Listed<'a> {
 pub(crate) enum InstallError {
     /// The checksum was missing or did not match.
     Checksum,
-    /// The user cancelled before the installer was applied.
+    /// The user paused or closed the dialog before installation began.
     Cancelled,
     Other(String),
 }

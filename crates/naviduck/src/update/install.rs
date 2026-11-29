@@ -26,15 +26,9 @@ pub(super) enum InstallPhase {
     Opening,
 }
 
+#[cfg(any(test, target_os = "macos"))]
 pub(super) fn cleanup_download(path: &Path) {
     let _ = std::fs::remove_file(path);
-    if let Some(dir) = path.parent()
-        && dir
-            .file_name()
-            .is_some_and(|name| name == "naviduck-update")
-    {
-        let _ = std::fs::remove_dir_all(dir);
-    }
 }
 
 #[cfg(any(test, target_os = "macos"))]

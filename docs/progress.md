@@ -27,7 +27,7 @@
 | M12 同步（替代 Cloud） | 未开始 | | | |
 | M13 HTTP 隧道 | 未开始 | | | |
 | M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql`、`m14-oracle-spike` | db/、140-dameng、141-redis、142-mongodb、143-mssql、144-oracle、145-oracle-integration | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试与浅深色截图 7 张通过，Docker `mongo` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + native-tls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图通过，Docker `mssql` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)）。Oracle 已接入基础版（`naviduck-oracle`，官方 Thin beta.6）：TCP 服务名认证/模式与常用目录/只读 DDL/表查看器与事务提交/SQL 和 PL/SQL/文本解释；取消、TLS/SSH 和设计器暂缓。Linux + Oracle 23.26.4.0.0 实库与浅深色截图通过，见 [验收记录](pr/acceptance-oracle-integration.md) |
-| M15 发布 | 部分 | `codex/macos-adhoc-signing` | 150-macos-distribution | 工作流、安装包、`latest.json`、应用内更新已在仓库里；无证书时免费临时签名与验签已接入并经本机验证。正式公证仍需证书与凭据（第 4 节），配置迁移（F-REL-004）未做 |
+| M15 发布 | 部分 | `codex/macos-adhoc-signing`、`m15-resumable-updates` | 150-macos-distribution、151-resumable-updates | 工作流、安装包、`latest.json`、应用内更新已在仓库里；下载已支持暂停、网络中断和进程 kill 后从磁盘断点继续，见 [验收记录](pr/acceptance-resumable-updates.md)。无证书时免费临时签名与验签已接入并经本机验证。正式公证仍需证书与凭据（第 4 节），配置迁移（F-REL-004）未做 |
 
 ## 2. 当前里程碑：M4（表设计器）
 
@@ -221,7 +221,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-APP-009 浅色与深色外观 | 完成 | snapshot、theme 单元测试 | |
 | F-APP-010 界面语言 | 完成 | settings 单元测试、目测 | |
 | F-APP-017 日志文件 | 部分 | | 应用日志已完成；SQL 日志在 M3 |
-| F-APP-018 关于与检查更新 | 完成 | update 单元测试、目测 | 两个渠道都读 nightly 上的 `latest.json`（没有则试最新稳定版；`releases` 是各版本列表），不含预发布时跳过预发布和 nightly。摘要为空则拒绝安装。下载校验 SHA-256，对话框显示下载进度，下载中可取消。nightly 用清单里的 `built_at` 和本构建时间严格比较，相同则已是最新。安装开始后改为不定进度，文案是挂载、复制、验证签名、替换或打开安装包。没有本机安装包时按钮是打开发布页，清单读取失败记 warn。启动检查最多每两天一次，失败不记检查时间。手动检查：没有活动窗口时用最前面的窗口；还没有发布版本单独提示。就地替换先把新包放到旁边，失败时删掉半成品再移回旧包。重新启动等当前进程退出后再打开。关于页：nightly 显示渠道和构建时间；tag 构建在编译前把 workspace 版本改成 tag |
+| F-APP-018 关于与检查更新 | 完成 | update 27 项回归（含真实 kill/恢复）、headless 对话框交互、8 张更新浅深色截图；[验收记录](pr/acceptance-resumable-updates.md) | 两个渠道都读 nightly 上的 `latest.json`（没有则试最新稳定版；`releases` 是各版本列表），不含预发布时跳过预发布和 nightly。摘要为空或非法则拒绝安装。下载校验 SHA-256，对话框显示下载进度；暂停、网络错误和 kill 均保留配置目录中的前缀，再次检查同一包时可「继续更新」。严格校验 Range，忽略 Range 时安全重下；完整缓存重校验后复用。nightly 用清单里的 `built_at` 和本构建时间严格比较，相同则已是最新。安装开始后禁止关闭，改为不定进度，文案是挂载、复制、验证签名、替换或打开安装包。没有本机安装包时按钮是打开发布页，清单读取失败记 warn。启动检查最多每两天一次，失败不记检查时间。手动检查：没有活动窗口时用最前面的窗口；还没有发布版本单独提示。就地替换先把新包放到旁边，失败时删掉半成品再移回旧包。重新启动等当前进程退出后再打开。关于页：nightly 显示渠道和构建时间；tag 构建在编译前把 workspace 版本改成 tag |
 | F-APP-019 欢迎界面 | 部分 | snapshot | 有空状态提示；首次启动引导窗口未做 |
 | F-PREF-001 偏好设置窗口 | 完成 | `preferences_entry` headless UI、Linux 浅深色截图；[验收记录](pr/acceptance-cross-platform-settings.md) | 菜单或快捷键打开单例：macOS ⌘,；Linux/Windows Ctrl+,。Linux 的菜单点击、隐藏工具栏、重复打开、关闭后重开及语言切换已覆盖 |
 | F-PREF-002 常规 | 完成 | settings 单元测试、theme 单元测试 | 主题（Naviduck、Default，缺省 Default）、外观、语言、自动连接、自动检查更新、包含预发布版本、显示模式下的对象、显示表下的对象、显示系统对象（缺省开，与查看菜单「显示隐藏项目」同一项）。已经写进 settings.json 的值不会被改掉 |
@@ -378,13 +378,14 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 | --- | --- | --- | --- |
 | F-REL-001 打包 | 部分 | publish 工作流（仅 `v*` tag 与手动 `workflow_dispatch` 触发；在 `main` 手动触发时安装包经 artifact 汇总后统一替换 `nightly`）；PR 预览构建产出 macOS aarch64 DMG artifact（7 天）；`scripts/check-macos-bundle-icon.sh` | macOS DMG、Windows zip / MSI / `.msi.zip`、Linux deb / rpm / AppImage / tarball，附 `latest.json` 和 `SHA256SUMS`。`cargo bundle` 的图标路径相对仓库根目录，打包后检查 `naviduck.icns`。未在每台机器上安装验证 |
 | F-REL-002 签名与公证 | 部分 | 本机真实签名/篡改/DMG 回归、完整应用首帧；publish/lint 配置检查 | 无证书时本地打包和发布共用免费临时签名脚本，严格验签失败则停止；完整签名应用经过 DMG 复制、整包替换仍可启动。两架构 CI 已接入回归，远端未跑；正式签名与公证未实测。见 [验收记录](pr/acceptance-macos-signing.md) |
-| F-REL-003 自动更新 | 完成 | update 单元测试 | 与 F-APP-018 同一条路径：读 `latest.json` 的 `releases` 并校验 SHA-256。tag 的发布说明由 changelogithub 写入清单。tag 在清单上传成功后取消 draft。tag 构建在编译前把 workspace 版本改成 tag，不改仓库里的 Cargo.toml |
+| F-REL-003 自动更新 | 完成 | update 27 项回归（含 Range、真实 kill、缓存锁与校验）、headless 对话框交互、浅深色截图；[验收记录](pr/acceptance-resumable-updates.md) | 与 F-APP-018 同一条路径：读 `latest.json` 的 `releases` 并校验 SHA-256。下载缓存按摘要隔离，支持暂停和跨进程续传，安装失败保留已校验包。tag 的发布说明由 changelogithub 写入清单。tag 在清单上传成功后取消 draft。tag 构建在编译前把 workspace 版本改成 tag，不改仓库里的 Cargo.toml |
 | F-REL-004 迁移或升级 | 未开始 | | 配置目录还没有版本迁移 |
 
 ## 4. 临时偏差与遗留
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
+| 断点续传本轮仅在 Linux 验证传输、真实 kill 与 UI，未执行 macOS/Windows 原生新版本安装或真实 GitHub 发布包端到端升级；Docker Hub 拉取超时，实库回归未运行 | M15 断点续传 | 在对应平台按 [验收记录](pr/acceptance-resumable-updates.md) 补验。Windows/Linux 保留系统安装交互；阻塞网络请求须先完成或超时才暂停，旧缓存暂由用户清理 |
 | Oracle Thin beta.6 未公开 cancel/break，超时恢复失败可使会话失效；TLS/SSH 尚未实测，时区值转 UTC | M14 基础接入 | 已完成基础接入，停止/设计入口按能力禁用，会话失效与结果未知不重放 SQL；取消/TLS/SSH/设计器/复杂类型/大值写回/原始时区及其他版本平台暂缓，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | Linux/Windows 窗口内菜单高 28pt 为暂定适配值；本轮仅在 Linux 验证，Windows 与 macOS 原生回归、窄窗口及各动态菜单组合待验 | M1 跨平台修复 | 按 [验收记录](pr/acceptance-cross-platform-settings.md) 在对应平台补验；除设置 Ctrl+, 外，其余历史 Cmd 快捷键的跨平台适配另行处理 |
 | Redis 键编辑器成员区是简单行列表（无 DataTable 列宽/单元格编辑器），String 用单行输入；命令面板（批次 3）、浅深色截图、headless UI 测试未做 | M14 | 批次 3 补命令面板与截图；DataTable 化与分页读值按 Navicat 并排实测后决定 |

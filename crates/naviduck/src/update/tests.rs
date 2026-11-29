@@ -1,9 +1,6 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-use naviduck_util::update::hex_encode;
 use naviduck_util::update_manifest::Asset as ManifestAsset;
-use sha2::{Digest as _, Sha256};
 
 use super::download::*;
 use super::http::*;
@@ -179,111 +176,6 @@ fn download_name_stays_inside_the_update_directory() {
     assert_eq!(download_file_name(""), None);
     assert_eq!(download_file_name("C:payload.msi"), None);
     assert_eq!(download_file_name("nul\t.msi"), None);
-}
-
-fn serve(body: &'static [u8]) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        let (mut sock, _) = listener.accept().unwrap();
-        let mut buf = [0u8; 2048];
-        let _ = std::io::Read::read(&mut sock, &mut buf);
-        let header = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        );
-        let _ = std::io::Write::write_all(&mut sock, header.as_bytes());
-        let _ = std::io::Write::write_all(&mut sock, body);
-    });
-    format!("http://{addr}/pkg.dmg")
-}
-
-#[test]
-fn cancelling_a_download_removes_the_partial_file() {
-    let body: &'static [u8] = b"naviduck-update-cancel";
-    let url = serve(body);
-    let name = format!("naviduck-cancel-{}.dmg", std::process::id());
-    let asset = UpdateAsset {
-        url,
-        sha256: hex_encode(&Sha256::digest(body)),
-        name: name.clone(),
-        size: body.len() as u64,
-    };
-    let cancel = AtomicBool::new(false);
-    let err = download_verified(&asset, &cancel, |done, _| {
-        if done == 0 {
-            cancel.store(true, Ordering::Relaxed);
-        }
-    });
-    assert_eq!(err, Err(InstallError::Cancelled));
-    let path = std::env::temp_dir().join("naviduck-update").join(&name);
-    assert!(!path.exists(), "{}", path.display());
-}
-
-#[test]
-fn download_verified_checks_the_checksum_and_the_file_name() {
-    let empty = UpdateAsset {
-        url: "http://127.0.0.1/missing".into(),
-        sha256: "  ".into(),
-        name: "naviduck.dmg".into(),
-        size: 0,
-    };
-    assert_eq!(
-        download_verified(&empty, &AtomicBool::new(false), |_, _| {}),
-        Err(InstallError::Checksum)
-    );
-
-    let body: &'static [u8] = b"naviduck-update";
-    let good = hex_encode(&Sha256::digest(body));
-    let url = serve(body);
-    let wrong = UpdateAsset {
-        url: url.clone(),
-        sha256: "deadbeef".into(),
-        name: format!("../../naviduck-bad-{}.dmg", std::process::id()),
-        size: 0,
-    };
-    assert_eq!(
-        download_verified(&wrong, &AtomicBool::new(false), |_, _| {}),
-        Err(InstallError::Checksum)
-    );
-    let bad_name = download_file_name(&wrong.name).unwrap();
-    assert!(
-        !std::env::temp_dir()
-            .join("naviduck-update")
-            .join(bad_name)
-            .exists()
-    );
-
-    let url = serve(body);
-    let name = format!("../../naviduck-ok-{}.dmg", std::process::id());
-    let right = UpdateAsset {
-        url,
-        sha256: good,
-        name: name.clone(),
-        size: 0,
-    };
-    let mut ticks = Vec::new();
-    let path = download_verified(&right, &AtomicBool::new(false), |done, total| {
-        ticks.push((done, total));
-    })
-    .unwrap();
-    assert!(
-        ticks.windows(2).all(|pair| pair[0].0 <= pair[1].0),
-        "{ticks:?}"
-    );
-    assert_eq!(ticks.first().copied(), Some((0, body.len() as u64)));
-    assert_eq!(
-        ticks.last().copied(),
-        Some((body.len() as u64, body.len() as u64))
-    );
-    let file_name = download_file_name(&name).unwrap();
-    assert_eq!(
-        path,
-        std::env::temp_dir().join("naviduck-update").join(file_name)
-    );
-    assert!(!path.components().any(|c| c.as_os_str() == ".."));
-    assert_eq!(std::fs::read(&path).unwrap(), body);
-    cleanup_download(&path);
 }
 
 #[test]
