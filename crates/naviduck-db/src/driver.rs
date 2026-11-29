@@ -107,6 +107,8 @@ pub struct DriverInfo {
     pub database_number: bool,
     /// The general page shows the optional initial/auth database name (MongoDB).
     pub initial_database: bool,
+    /// The database field is a required service name, fixed for the physical session.
+    pub service_name: bool,
 }
 
 impl DriverInfo {
@@ -136,6 +138,7 @@ impl DriverInfo {
             per_database_sessions: false,
             database_number: false,
             initial_database: false,
+            service_name: false,
         }
     }
 
@@ -159,6 +162,7 @@ impl DriverInfo {
             per_database_sessions: false,
             database_number: false,
             initial_database: false,
+            service_name: false,
         }
     }
 
@@ -182,6 +186,7 @@ impl DriverInfo {
             per_database_sessions: false,
             database_number: false,
             initial_database: false,
+            service_name: false,
         }
     }
 }

@@ -905,11 +905,20 @@ impl Render for MainWindow {
                 this.add_editor(editor, window, cx);
             }))
             .on_action(cx.listener(|this, a: &DesignTable, window, cx| {
-                if let Some(object) = a.object.as_ref().filter(|o| o.kind == ObjectKind::Table) {
+                if let Some(object) = a.object.as_ref().filter(|o| {
+                    o.kind == ObjectKind::Table
+                        && crate::editors::dialect(&o.scope.connection, cx)
+                            .is_some_and(|d| d.designs_object(o.kind))
+                }) {
                     this.open_editor(object, true, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, a: &DesignField, window, cx| {
+                if !crate::editors::dialect(&a.object.scope.connection, cx)
+                    .is_some_and(|d| d.features().table_designer)
+                {
+                    return;
+                }
                 let editor = naviduck_designer::TableDesigner::open(a.object.clone(), window, cx);
                 editor.update(cx, |designer, _| {
                     designer.select_column(a.column.to_string())
@@ -917,6 +926,11 @@ impl Render for MainWindow {
                 this.add_editor(panel_handle(editor), window, cx);
             }))
             .on_action(cx.listener(|this, a: &OpenDefinition, window, cx| {
+                if !crate::editors::dialect(&a.scope.connection, cx)
+                    .is_some_and(|d| d.definition_family().is_some())
+                {
+                    return;
+                }
                 let Some(editor) = naviduck_designer::ObjectDesigner::blank(
                     a.scope.clone(),
                     &a.kind,
@@ -945,6 +959,12 @@ impl Render for MainWindow {
             }))
             .on_action(cx.listener(|this, _: &NewTable, window, cx| {
                 let scope = Workspace::global(cx).read(cx).selection().scope();
+                if scope.as_ref().is_some_and(|s| {
+                    crate::editors::dialect(&s.connection, cx)
+                        .is_some_and(|d| !d.features().table_designer)
+                }) {
+                    return;
+                }
                 if let Some(scope) = scope.filter(|scope| {
                     Sessions::global(cx)
                         .read(cx)

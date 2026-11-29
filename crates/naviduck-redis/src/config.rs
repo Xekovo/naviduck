@@ -1,5 +1,5 @@
 //! Turns `ConnectParams` into fred client configuration (141-redis.md §2).
-//! Kept pure so tests can inspect the config without connecting.
+//! Builds configuration without connecting.
 
 use std::time::Duration;
 
@@ -42,6 +42,7 @@ pub(crate) fn redis_config(params: &ConnectParams) -> DbResult<RedisConfig> {
     // Reconnecting is orchestrated by the driver (it also replays `SELECT`), never by fred.
     config.fail_fast = true;
     if params.ssl.is_some() {
+        naviduck_db::runtime::init_tls_provider();
         let connector = TlsConnector::default_rustls()
             .map_err(|e| DbError::msg(format!("TLS setup failed: {e}")))?;
         config.tls = Some(TlsConfig::from(connector));

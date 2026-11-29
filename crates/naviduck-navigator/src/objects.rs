@@ -580,6 +580,10 @@ impl ObjectsPanel {
         let kind = listed.map(|(_, k)| *k);
         let is_table = kind == Some(ObjectKind::Table);
         let is_query = kind == Some(ObjectKind::Query);
+        let designable = is_query
+            || kind
+                .zip(dialect.as_ref())
+                .is_some_and(|(k, d)| d.designs_object(k));
         let droppable = is_query
             || kind
                 .zip(dialect.clone())
@@ -614,7 +618,7 @@ impl ObjectsPanel {
             )
             .child(
                 button("obj-design", "pencil", t!("obj.design").to_string())
-                    .disabled(selected.is_none())
+                    .disabled(selected.is_none() || !designable)
                     .on_click(cx.listener(|_, _, window, cx| {
                         if let Some(object) = Self::selected_object(cx) {
                             if object.kind == ObjectKind::Table {
@@ -634,6 +638,7 @@ impl ObjectsPanel {
                 button("obj-new", "plus", t!("obj.new").to_string())
                     .disabled(
                         listed.is_none()
+                            || !designable
                             || !(is_query
                                 || is_table
                                 || kind.is_some_and(|k| {

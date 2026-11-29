@@ -24,7 +24,11 @@ pub fn session_setup(sql: &str) -> Option<String> {
     if body.is_empty() || body.contains(';') {
         return None;
     }
-    if use_statement(body) || search_path_statement(body) || set_schema_statement(body) {
+    if use_statement(body)
+        || search_path_statement(body)
+        || set_schema_statement(body)
+        || current_schema_statement(body)
+    {
         Some(body.to_string())
     } else {
         None
@@ -67,6 +71,19 @@ fn set_schema_statement(sql: &str) -> bool {
         return false;
     };
     keyword(rest, "schema").is_some_and(|value| !value.is_empty())
+}
+
+fn current_schema_statement(sql: &str) -> bool {
+    let parts: Vec<_> = span::spans(sql, Lex::ORACLE)
+        .into_iter()
+        .filter(|s| !s.kind.is_comment())
+        .collect();
+    parts.len() == 6
+        && ["ALTER", "SESSION", "SET", "CURRENT_SCHEMA", "="]
+            .iter()
+            .zip(&parts)
+            .all(|(word, s)| s.text(sql).eq_ignore_ascii_case(word))
+        && matches!(parts[5].kind, SpanKind::Word | SpanKind::QuotedIdent)
 }
 
 /// The statements' text only; see [`split_script`].
@@ -117,6 +134,27 @@ fn push(out: &mut Vec<Statement>, sql: &str, range: Range<usize>, has_code: bool
 mod tests {
     use super::*;
     use naviduck_sql::Dialect as _;
+
+    #[test]
+    fn oracle_units_keep_semicolons_and_alternative_quotes_are_atomic() {
+        let sql = "SELECT q'[a; 'b' /]' FROM DUAL;\n-- next\nDECLARE x VARCHAR2(20) := nq'!; / ''!'; BEGIN IF x IS NOT NULL THEN NULL; END IF; END;\n / \nCREATE OR REPLACE PROCEDURE p IS BEGIN NULL; END;\n/\nSELECT 8 / 2 FROM DUAL;";
+        let parts = split_statements(sql, Lex::ORACLE);
+        assert_eq!(parts.len(), 4, "{parts:?}");
+        assert!(parts[0].contains("q'[a; 'b' /]'"));
+        assert!(parts[1].ends_with("END;"));
+        assert!(parts[2].ends_with("END;"));
+        assert_eq!(parts[3], "SELECT 8 / 2 FROM DUAL");
+        assert_eq!(
+            split_statements("BEGIN NULL; END;", Lex::ORACLE),
+            ["BEGIN NULL; END;"]
+        );
+        assert_eq!(
+            split_statements("CREATE TABLE t(x NUMBER); SELECT 1 FROM DUAL;", Lex::ORACLE).len(),
+            2
+        );
+        assert!(session_setup("ALTER SESSION SET CURRENT_SCHEMA = \"A\"\"B\"").is_some());
+        assert!(session_setup("ALTER SESSION SET CURRENT_SCHEMA = SYS DROP TABLE t").is_none());
+    }
 
     fn texts(sql: &str, d: &dyn naviduck_sql::Dialect) -> Vec<String> {
         split_statements(sql, d.lex())

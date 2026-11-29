@@ -116,6 +116,24 @@ pub(crate) async fn fetch_plan(
             let rows = rel.execute(&format!("EXPLAIN {sql}")).await?;
             p.text = Some(first_text(&rows));
         }
+        ExplainStyle::PlanTable => {
+            static NEXT_PLAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let id = format!(
+                "ND_{}_{}",
+                std::process::id(),
+                NEXT_PLAN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
+            let id = dialect.string_literal(&id);
+            rel.execute(&format!("EXPLAIN PLAN SET STATEMENT_ID = {id} FOR {sql}"))
+                .await?;
+            let result = rel.execute(&format!("SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', {id}, 'TYPICAL'))")).await;
+            // Do not COMMIT: explain can run inside the user's transaction.
+            let cleanup = rel
+                .execute(&format!("DELETE FROM PLAN_TABLE WHERE STATEMENT_ID = {id}"))
+                .await;
+            p.text = Some(first_text(&result?));
+            cleanup?;
+        }
         ExplainStyle::ShowplanText => {
             // SQL Server estimates the plan without executing queries while SHOWPLAN_TEXT is ON.
             rel.execute("SET SHOWPLAN_TEXT ON").await?;
@@ -447,6 +465,73 @@ mod tests {
     use naviduck_postgres::PostgresDriver;
 
     use super::*;
+
+    #[test]
+    #[ignore = "requires the disposable Oracle fixture and NAVIDUCK_ORACLE_PASSWORD"]
+    fn oracle_plan_text_does_not_execute_dml_or_commit_the_user_transaction() {
+        runtime::runtime().block_on(async {
+            let params = ConnectParams {
+                host: "127.0.0.1".into(),
+                port: 15240,
+                user: "NAVIDUCK_SPIKE".into(),
+                password: Some(
+                    std::env::var("NAVIDUCK_ORACLE_PASSWORD").expect("fixture password"),
+                ),
+                database: Some("FREEPDB1".into()),
+                ..Default::default()
+            };
+            let mut session = connect(Arc::new(naviduck_oracle::OracleDriver::default()), params)
+                .await
+                .unwrap();
+            let rel = session.relational().unwrap();
+            let table = format!("ND_PLAN_{}", std::process::id());
+            rel.execute(&format!("CREATE TABLE {table}(ID NUMBER)"))
+                .await
+                .unwrap();
+            let result = async {
+                rel.execute("SET TRANSACTION READ WRITE").await.unwrap();
+                rel.execute(&format!("INSERT INTO {table} VALUES(1)"))
+                    .await
+                    .unwrap();
+                let plan = fetch_plan(
+                    rel,
+                    &naviduck_oracle::OracleDialect,
+                    false,
+                    &format!("INSERT INTO {table} VALUES(2)"),
+                )
+                .await
+                .unwrap();
+                assert!(
+                    plan.text.as_deref().is_some_and(
+                        |s| s.contains("Plan hash value") || s.contains("INSERT STATEMENT")
+                    ),
+                    "{:?}",
+                    plan.text
+                );
+                let rows = rel
+                    .execute(&format!("SELECT COUNT(*) FROM {table}"))
+                    .await
+                    .unwrap();
+                assert_eq!(rows[0].rows[0][0].as_deref(), Some("1"));
+                rel.execute("ROLLBACK").await.unwrap();
+                let rows = rel
+                    .execute(&format!("SELECT COUNT(*) FROM {table}"))
+                    .await
+                    .unwrap();
+                assert_eq!(rows[0].rows[0][0].as_deref(), Some("0"));
+            };
+            use futures::FutureExt as _;
+            use std::panic::AssertUnwindSafe;
+            let result = AssertUnwindSafe(result).catch_unwind().await;
+            rel.execute(&format!("DROP TABLE {table} PURGE"))
+                .await
+                .unwrap();
+            session.close().await.unwrap();
+            if let Err(panic) = result {
+                std::panic::resume_unwind(panic);
+            }
+        });
+    }
 
     /// Real plans from the docker-compose servers parse into trees with costs (31 §5).
     /// `docker compose up -d --wait && NAVIDUCK_LIVE=1 cargo test -p naviduck-query live_plans`

@@ -1,0 +1,105 @@
+{
+  "checks": [
+    {
+      "elapsed_ms": 2264,
+      "evidence": "server=23.26.4.0.0 (Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free\nVersion 23.26.4.0.0), service=freepdb1, SID=218, serial=2308, charset=AL32UTF8/AL16UTF16; bad password=ORA-01017; missing service=service \"ND_NONEXISTENT_SERVICE\" is not registered with the listener at host \"127.0.0.1\" port 15240. (Similar to ORA-12514) (CONNECTION_ID=M6jXIieC2+gvVNm8vSM38Q)",
+      "name": "connection_and_authentication",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 506,
+      "evidence": "service descriptor, tnsnames.ora alias, SYSTEM SID=FREE and SYSDBA authentication passed",
+      "name": "descriptor_tns_sid",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 16956,
+      "evidence": "13 catalog views, column semantics, PK/FK, comments and executable source passed; DBMS_METADATA CLOB=938 bytes",
+      "name": "catalog_and_ddl",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 230,
+      "evidence": "quoted Chinese identifiers, supplementary characters, positional/named binds, SQL-looking text, empty string=NULL passed",
+      "name": "unicode_and_bindings",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 229,
+      "evidence": "BIG_NUM:NUMBER(38)(38,0), DEC_NUM:NUMBER(12,4)(12,4), DT:DATE(0,0), TS:TIMESTAMP(9)(0,9), TZ:TIMESTAMP(9) WITH TIME ZONE(0,9), RAW_VALUE:RAW(4)(0,0), NIL:VARCHAR2(10)(0,0), DBL:BINARY_DOUBLE(0,0), FLT:BINARY_FLOAT(0,0); date=2026-11-28T00:00:00; timestamp=2026-11-28T12:34:56.123456789; timezone=2026-11-28T04:34:56.123456789Z (normalized to UTC; TO_CHAR retains 2026-11-28 12:34:56.123456789 +08:00); affected rows=1/1/0/1; ORA-12899/00942 recoverable",
+      "name": "types_and_metadata",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 856,
+      "evidence": "CLOB/NCLOB=208000 Unicode scalars/432000 UTF-8 bytes each; BLOB=200000 bytes; exact content on second connection",
+      "name": "lob_materialized",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 570,
+      "evidence": "CLOB/NCLOB/BLOB locator sizes=[240000, 240000, 200000]; 4096-byte buffers read exact content across chunk boundaries",
+      "name": "lob_locators",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 273,
+      "evidence": "No autocommit; commit/rollback and SAVEPOINT/ROLLBACK TO verified across two sessions; RELEASE=ORA-00900; BEGIN TRANSACTION=ORA-06550: line 1, column 17:\nPLS-00103: Encountered the symbol \"end-of-file\" when expecting one of the following:\n\n   := . ( @ % ;",
+      "name": "transactions_and_savepoints",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 436,
+      "evidence": "ALTER TABLE committed preceding INSERT; subsequent rollback undoes neither DML nor DDL",
+      "name": "ddl_implicit_commit",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 170,
+      "evidence": "OFFSET/FETCH and ROWNUM pages agree; prefetch=7/fetch=13 yielded all 5000 rows; early cursor drop preserves session",
+      "name": "pagination_and_incremental_fetch",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 268,
+      "evidence": "EXPLAIN PLAN + DBMS_XPLAN: 9 lines; schema switched and restored",
+      "name": "explain_and_schema_context",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 267,
+      "evidence": "CONFIRMED LIMITATION: beta.6 has no public cancel/break API; ordinary user's ALTER SYSTEM CANCEL SQL returns ORA-01031",
+      "name": "ordinary_cancel_permission",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 416,
+      "evidence": "SYSTEM CANCEL SQL in 1 ms; victim=ORA-01013; same SID/serial reusable; pending DML remains uncommitted and rolls back",
+      "name": "admin_cancel_and_session_reuse",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 3136,
+      "evidence": "200ms call timeout returned in 410 ms: unable to recover from error: connection has been closed; CONFIRMED LIMITATION: session unusable (not connected to database); fresh connection works; old transaction released its lock without committing; reconnect must report lost transaction and never replay it; this does not provide an on-demand cancel handle",
+      "name": "call_timeout_and_session_reuse",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 126,
+      "evidence": "Connection/Cursor are Send + Sync; connection moved to tokio::spawn_blocking and executed successfully",
+      "name": "blocking_worker_contract",
+      "passed": true
+    },
+    {
+      "elapsed_ms": 0,
+      "evidence": "CONFIGURATION ONLY: TCPS, DN options and PEM wallet API compile/parse; TLS/SSH handshake not tested. Published transport uses ADDRESS HOST for socket and TLS name; no public independent SSH target-name override found",
+      "name": "tls_configuration_surface",
+      "passed": true
+    }
+  ],
+  "cleanup": "ok",
+  "driver": "oracledb 26.0.0-beta.6",
+  "endpoint": "127.0.0.1:15240/FREEPDB1",
+  "failed": 0,
+  "passed": 16
+}

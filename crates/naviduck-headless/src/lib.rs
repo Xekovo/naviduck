@@ -9,10 +9,25 @@ pub use naviduck_db as db;
 pub use naviduck_model as model;
 pub use naviduck_mongodb as mongodb;
 pub use naviduck_mssql as mssql;
+pub use naviduck_oracle as oracle;
 pub use naviduck_redis as redis;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn oracle_is_headless_and_exposes_only_verified_capabilities() {
+        use naviduck_db::Driver as _;
+        let info = crate::oracle::OracleDriver::default().info().clone();
+        assert_eq!(info.default_port, Some(1521));
+        assert!(info.service_name && info.supports_network);
+        assert!(!info.supports_ssl && !info.supports_ssh && !info.per_database_sessions);
+        let d = info.dialect.unwrap();
+        assert!(!d.designs_object(crate::model::object::ObjectKind::Table));
+        assert!(!d.designs_object(crate::model::object::ObjectKind::View));
+        let c = crate::model::connection::Connection::new("oracle");
+        assert_eq!(c.general.port, info.default_port);
+        assert!(c.general.user.is_empty() && c.general.database.is_none());
+    }
     /// The SQL Server driver stack compiles and links without GPUI, and its DriverInfo and
     /// dialect flags match the spec (143-mssql.md §2, §4).
     #[test]

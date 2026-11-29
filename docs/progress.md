@@ -26,7 +26,7 @@
 | M11 AI 助手 | 未开始 | | | |
 | M12 同步（替代 Cloud） | 未开始 | | | |
 | M13 HTTP 隧道 | 未开始 | | | |
-| M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql` | db/、140-dameng、141-redis、142-mongodb、143-mssql | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试与浅深色截图 7 张通过，Docker `mongo` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + native-tls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图通过，Docker `mssql` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)） |
+| M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql`、`m14-oracle-spike` | db/、140-dameng、141-redis、142-mongodb、143-mssql、144-oracle、145-oracle-integration | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试与浅深色截图 7 张通过，Docker `mongo` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + native-tls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图通过，Docker `mssql` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)）。Oracle 已接入基础版（`naviduck-oracle`，官方 Thin beta.6）：TCP 服务名认证/模式与常用目录/只读 DDL/表查看器与事务提交/SQL 和 PL/SQL/文本解释；取消、TLS/SSH 和设计器暂缓。Linux + Oracle 23.26.4.0.0 实库与浅深色截图通过，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | M15 发布 | 部分 | `codex/macos-adhoc-signing` | 150-macos-distribution | 工作流、安装包、`latest.json`、应用内更新已在仓库里；无证书时免费临时签名与验签已接入并经本机验证。正式公证仍需证书与凭据（第 4 节），配置迁移（F-REL-004）未做 |
 
 ## 2. 当前里程碑：M4（表设计器）
@@ -167,12 +167,23 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 静态检查、全量测试与截图 | 完成 | fmt/clippy（`-D warnings`）/check-deps/check-dialect-branches/check-i18n/check-raw-px 与全工作区离线测试通过；`snapshot` 输出包含 SQL Server 图标（`picker.png`）与连接表单（`form-mssql.png`）及浅深色主窗截图并通过目测 |
 | 实库测试 | 部分 | `docker-compose.yml` 新增 `mssql`（SQL Server 2022），`crates/naviduck-mssql/tests/live.rs` 已就绪待容器执行；因当前机器未启动 Docker 守护进程暂未实跑 |
 
+### M14 Oracle 驱动技术验证
+
+分支 `m14-oracle-spike`，阶段 0 规格 [144-oracle.md](design/144-oracle.md)，基础接入规格 [145-oracle-integration.md](design/145-oracle-integration.md)。用户确认先接入可用基础能力，未解决的特性暂缓。
+
+| 任务 | 状态 | 验证与说明 |
+| --- | --- | --- |
+| 阶段 0 规格 | 完成 | 连接、目录、中文与类型、LOB、事务、分页、解释、取消及执行模型的判据先独立提交 |
+| 官方 Thin 驱动实库技术验证 | 完成 | `oracledb 26.0.0-beta.6` + kiri / Oracle `23.26.4.0.0`；空库与重复运行各 16 项探针完成且清理成功（含限制确认和一项配置核对）。结论：有条件继续 Thin 路线；取消/TLS/SSH 留待后续，会话失效由基础接入按结构化错误处理，见 [验收记录](pr/acceptance-oracle-spike.md) |
+| 应用驱动与界面基础接入 | 完成 | 第九个内置驱动、服务名必填/保存、能力开关、常用目录与只读 DDL、类型与共享表格提交、q/nq/PLSQL、文本解释；正式 Driver/Session/Relational 实库与解释专项通过，headless 表单/停止/设计入口及八张截图覆盖，见 [基础接入验收](pr/acceptance-oracle-integration.md) |
+| 扩展能力 | 未开始 | 即时取消、TLS/SSH/wallet/TNS/SID/管理员认证、对象设计器、复杂类型/大值写回与原始时区编辑暂缓；旧服务器和其他平台另行实测，不标完成 |
+
 ### chrono → jiff（RUSTSEC-2026-0543）
 
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
 | 八个直接依赖 chrono 的 crate 迁移到 jiff 0.2 | 完成 | util（RFC3339 解析）、sql-log（LogEntry 时间与 QueryExec.log 渲染）、db、schema、navigator、grid（日历数学换 `civil::Date`）、query（运行/结果/历史/恢复）、session（仅声明未用，直接移除）；`chrono::DateTime<Local>` → `jiff::Zoned`，`NaiveDate` → `civil::Date`，格式化改手写字段拼接（jiff strtime 无 `%.3f` 指令）。同步修正两个从未真正跑过的测试断言：LOB 测试的 CLOB 构造（`repeat(16000)` 只有 112000 字符，`take(136000)` 从未截断）与 designer 测试对 catalog 测试遗留触发器的跨测试依赖 |
-| 依赖审计 | 完成 | chrono 仅剩 gpui-base（gpui-kit 0.8.0）的传递依赖，`deny.toml` 与 `.cargo/audit.toml` 的 RUSTSEC-2026-0543 豁免保留并更新注释；全工作区 fmt/clippy/69 套件通过 |
+| 依赖审计 | 完成 | 当时 chrono 仅剩 gpui-base（gpui-kit 0.8.0）的传递依赖；本次 Oracle 也传递引入，审计仍通过且未新增豁免，`deny.toml` 与 `.cargo/audit.toml` 的 RUSTSEC-2026-0543 豁免保留并更新注释；全工作区 fmt/clippy/69 套件通过 |
 
 ### M4 表设计器
 
@@ -348,6 +359,19 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-TOOL-001 服务器监控 | 完成 | 同上 | 进程、变量、状态，当前页有选中态，自动刷新走当前页。PostgreSQL 结束进程用 `pg_cancel_backend`，变量页只读。移到新窗口不停止刷新。SQLite 不提供 |
 | F-TOOL-002 在库中查找 | 完成 | 同上 | ⇧⌘F。包含、全字、前缀、正则和区分大小写。非法正则在查找时报告，不发给服务器。SQLite 正则在计划阶段拒绝；MySQL 区分大小写的 LIKE 用 `LIKE BINARY`，正则在模式前加 `(?-i)`。结果仍是文本，不能双击。数据搜索每个对象最多 100 行 |
 
+### M14 Oracle
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-ORA-001 连接常规设置 | 部分 | connection headless、正式 Driver 实库、浅深色截图 | TCP + 服务名 + 普通认证已接入；TNS/SID/管理员角色暂缓 |
+| F-ORA-002 模式 | 部分 | 正式 Relational 八项目录方法实库、headless tabs | 模式与六类对象目录/列/主外键/补全/只读 DDL 已接入；其他 Oracle 专属分类后续 |
+| F-ORA-003 表设计器差异 | 未开始 | headless tabs 验证禁用 | 基础查看和提交已接入共享表查看器，专属设计器暂缓 |
+| F-ORA-004 视图与实体化视图 | 部分 | 正式目录与 GET_DDL 实库 | 视图浏览和 DDL 已接入；实体化视图与设计器暂缓 |
+| F-ORA-005 过程、函数与包 | 部分 | 实库函数/过程目录和 DDL、SQL 切分回归 | 函数/过程只读浏览，PL/SQL 可在查询编辑器执行；包/设计/OUT 游标/调试暂缓 |
+| F-ORA-006 其他对象 | 部分 | 序列/索引/触发器目录与 DDL 实库 | 序列/索引/触发器基础浏览已接入；同义词/类型/链接/目录/Java 等暂缓 |
+
+F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界详见 [验收记录](pr/acceptance-oracle-integration.md)。
+
 ### M15
 
 | 功能 | 状态 | 验证 | 说明 |
@@ -361,6 +385,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
+| Oracle Thin beta.6 未公开 cancel/break，超时恢复失败可使会话失效；TLS/SSH 尚未实测，时区值转 UTC | M14 基础接入 | 已完成基础接入，停止/设计入口按能力禁用，会话失效与结果未知不重放 SQL；取消/TLS/SSH/设计器/复杂类型/大值写回/原始时区及其他版本平台暂缓，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | Linux/Windows 窗口内菜单高 28pt 为暂定适配值；本轮仅在 Linux 验证，Windows 与 macOS 原生回归、窄窗口及各动态菜单组合待验 | M1 跨平台修复 | 按 [验收记录](pr/acceptance-cross-platform-settings.md) 在对应平台补验；除设置 Ctrl+, 外，其余历史 Cmd 快捷键的跨平台适配另行处理 |
 | Redis 键编辑器成员区是简单行列表（无 DataTable 列宽/单元格编辑器），String 用单行输入；命令面板（批次 3）、浅深色截图、headless UI 测试未做 | M14 | 批次 3 补命令面板与截图；DataTable 化与分页读值按 Navicat 并排实测后决定 |
 | 键编辑器成员列表最多渲染 500 行，大键的分页读值（read 的 offset/count）未接界面 | M14 | 编辑器接 `read` 分页与「加载更多」时一并处理 |
@@ -445,4 +470,5 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 导航树性能 | `cargo run --release -p naviduck-navigator --example tree_spike` | 本地执行，需要 Metal |
 | SQL 编辑器性能 | `cargo run --release -p naviduck-query --example editor_spike` | 本地执行，需要 Metal；`NAVIDUCK_SPIKE_LINES` 改行数，截图写到 `target/editor-spike-*.png` |
 | 查询解释实库测试 | `docker compose up -d --wait && NAVIDUCK_LIVE=1 cargo test -p naviduck-query live_plans` | 本地执行；MySQL 8、MariaDB 11、PostgreSQL 16 的计划都能解析 |
+| Oracle 基础接入实库 | `cargo test -p naviduck-oracle --test live -- --ignored --nocapture`、`cargo test -p naviduck-query oracle_plan_text -- --ignored --nocapture` | 先用 Kiri 启动 `tools/oracle-spike/compose.yml` 的独立项目并设置一次性 `NAVIDUCK_ORACLE_PASSWORD`，测试后 down --volumes；完整命令及限制见 [验收记录](pr/acceptance-oracle-integration.md) |
 | 达梦实库测试（本地可选） | `NAVIDUCK_DM_LIVE=1 cargo test -p naviduck-dameng --test live` | 手动起 DM8 容器后执行（命令见 live.rs 文件头与验收记录），测完 `docker stop dm8-utf8 && docker rm dm8-utf8`；补丁接线后 LOB/EXPLAIN/SET SCHEMA 三项守卫转正（守卫保留，检测未打补丁的 dm-pure 时跳过并说明原因） |

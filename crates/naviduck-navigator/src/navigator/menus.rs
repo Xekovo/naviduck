@@ -214,6 +214,9 @@ impl NavigatorPanel {
                 let mysql = features.is_some_and(|f| f.inline_table_options);
                 let postgres = features.is_some_and(|f| f.has_schemas);
                 let sqlite = features.is_some_and(|f| f.rebuilds_tables);
+                let definitions = dialect
+                    .as_ref()
+                    .is_some_and(|d| d.definition_family().is_some());
                 let scope = Scope::new(conn.clone(), db.clone(), None);
                 let mut menu = NativeMenu::new()
                     .menu(t!("nav.open_database").to_string(), Box::new(OpenDatabase))
@@ -224,7 +227,7 @@ impl NavigatorPanel {
                     .separator()
                     .menu_with_disabled(
                         t!("nav.new_database").to_string(),
-                        !(mysql || postgres),
+                        !(definitions && (mysql || postgres)),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
                             kind: "database".into(),
@@ -233,7 +236,7 @@ impl NavigatorPanel {
                     )
                     .menu_with_disabled(
                         t!("nav.edit_database").to_string(),
-                        !(mysql || postgres),
+                        !(definitions && (mysql || postgres)),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
                             kind: "database".into(),
@@ -290,16 +293,24 @@ impl NavigatorPanel {
             }
             Some(Node::Schema(scope)) => refresh(
                 NativeMenu::new()
-                    .menu(
+                    .menu_with_disabled(
                         t!("nav.new_schema").to_string(),
+                        !Sessions::global(cx)
+                            .read(cx)
+                            .dialect(&scope.connection)
+                            .is_some_and(|d| d.definition_family().is_some()),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
                             kind: "schema".into(),
                             name: None,
                         }),
                     )
-                    .menu(
+                    .menu_with_disabled(
                         t!("nav.edit_schema").to_string(),
+                        !Sessions::global(cx)
+                            .read(cx)
+                            .dialect(&scope.connection)
+                            .is_some_and(|d| d.definition_family().is_some()),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
                             kind: "schema".into(),
@@ -312,8 +323,11 @@ impl NavigatorPanel {
                 NativeMenu::new()
                     .menu_with_disabled(
                         t!("obj.new_object", kind = kind_label(*k)).to_string(),
-                        !matches!(*k, ObjectKind::Query | ObjectKind::Table)
-                            && naviduck_sql::definition::DefinitionKind::from_object(*k).is_none(),
+                        *k != ObjectKind::Query
+                            && !Sessions::global(cx)
+                                .read(cx)
+                                .dialect(&scope.connection)
+                                .is_some_and(|d| d.designs_object(*k)),
                         if *k == ObjectKind::Query {
                             Box::new(NewQuery)
                         } else if *k == ObjectKind::Table {
@@ -388,8 +402,12 @@ impl NavigatorPanel {
             ),
             Some(Node::TableItem(table, Child::Fields, name)) => refresh(
                 NativeMenu::new()
-                    .menu(
+                    .menu_with_disabled(
                         t!("obj.design").to_string(),
+                        !Sessions::global(cx)
+                            .read(cx)
+                            .dialect(&table.scope.connection)
+                            .is_some_and(|d| d.features().table_designer),
                         Box::new(DesignField {
                             object: table.clone(),
                             column: name.clone().into(),
@@ -454,13 +472,15 @@ impl NavigatorPanel {
         let renamable = d
             .and_then(|d| d.rename_object(&o.scope, o.kind, &o.name, &o.name))
             .is_some();
+        let designable = d.is_some_and(|d| d.designs_object(o.kind));
         let mut menu = NativeMenu::new()
             .menu(
                 t!("obj.open_kind", kind = kind).to_string(),
                 Box::new(OpenObject { object: o.clone() }),
             )
-            .menu(
+            .menu_with_disabled(
                 t!("obj.design_kind", kind = kind).to_string(),
+                !designable,
                 if o.kind == ObjectKind::Table {
                     Box::new(DesignTable {
                         object: Some(o.clone()),
@@ -469,8 +489,9 @@ impl NavigatorPanel {
                     Box::new(OpenObject { object: o.clone() })
                 },
             )
-            .menu(
+            .menu_with_disabled(
                 t!("obj.new_object", kind = kind).to_string(),
+                !designable,
                 if o.kind == ObjectKind::Table {
                     Box::new(NewTable)
                 } else {

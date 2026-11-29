@@ -407,19 +407,16 @@ impl ConnectionForm {
         }
     }
 
-    fn tabs(&self) -> Vec<Tab_> {
-        if self.draft.supports_network() {
-            vec![
-                Tab_::General,
-                Tab_::Advanced,
-                Tab_::Databases,
-                Tab_::Ssl,
-                Tab_::Ssh,
-                Tab_::Remark,
-            ]
-        } else {
-            vec![Tab_::General, Tab_::Advanced, Tab_::Databases, Tab_::Remark]
+    fn tabs(&self, cx: &App) -> Vec<Tab_> {
+        let mut tabs = vec![Tab_::General, Tab_::Advanced, Tab_::Databases];
+        if driver_flag(cx, &self.draft.driver, |info| info.supports_ssl) {
+            tabs.push(Tab_::Ssl);
         }
+        if driver_flag(cx, &self.draft.driver, |info| info.supports_ssh) {
+            tabs.push(Tab_::Ssh);
+        }
+        tabs.push(Tab_::Remark);
+        tabs
     }
 
     fn value(input: &Text, cx: &App) -> String {
@@ -487,7 +484,7 @@ fn depth(groups: &[naviduck_model::connection::Group], id: &str) -> usize {
 impl Render for ConnectionForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _ = window;
-        let tabs = self.tabs();
+        let tabs = self.tabs(cx);
         let selected = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
         let title = if self.is_new {
             t!(

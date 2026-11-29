@@ -64,6 +64,14 @@ pub struct GridModel {
 }
 
 impl GridModel {
+    /// Include hidden key columns so their predicates retain the original SQL type.
+    pub fn column_types(&self) -> Vec<(String, String)> {
+        self.columns
+            .iter()
+            .chain(&self.hidden_columns)
+            .map(|c| (c.name.to_string(), c.type_name.to_string()))
+            .collect()
+    }
     /// Next cell at or after `from` whose text contains `query`. Wraps around the page.
     /// `after` starts at the following cell, so Find Next does not stay on the current hit.
     pub fn find_cell(

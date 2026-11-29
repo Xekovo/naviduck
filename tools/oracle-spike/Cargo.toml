@@ -1,0 +1,16 @@
+[package]
+name = "naviduck-oracle-spike"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+# Keep the experimental driver out of the application's dependency graph.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+oracledb = "=26.0.0-beta.6"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }

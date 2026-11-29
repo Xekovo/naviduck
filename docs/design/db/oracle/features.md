@@ -1,5 +1,9 @@
 # Oracle 专属功能
 
+M14 阶段 0 的驱动选型与技术验证见 [144-oracle.md](../../144-oracle.md)，基础接入边界见 [145-oracle-integration.md](../../145-oracle-integration.md)。以下保留完整目标清单，未实现的特性后续补齐。
+
+2026-11-29：应用已接入 TCP + 服务名普通认证、模式导航、常用对象目录与只读 DDL，以及共享表查看器/读写事务/分页/SQL 编辑/文本解释能力，见 [基础接入验收](../../../pr/acceptance-oracle-integration.md)。F-ORA-001/002/004/005/006 为部分完成：TNS/SID/管理员认证、完整对象分类和各类设计器暂缓。F-ORA-003、007～013 未开始；普通账号取消、TLS/SSH、复杂类型与原始时区编辑同样暂缓，均不再阻塞基础接入。
+
 | 编号 | 功能 | 摘要与验收要点 | 帮助页 |
 | --- | --- | --- | --- |
 | F-ORA-001 | 连接常规设置 | 连接类型（Basic、TNS），主机、端口、服务名或 SID，角色（Default、SYSDBA、SYSOPER）。 | con_gen_settings_oracle |

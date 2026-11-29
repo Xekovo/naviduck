@@ -1,0 +1,19 @@
+[package]
+name = "naviduck-oracle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Oracle Thin driver and SQL dialect for naviduck."
+
+[dependencies]
+naviduck-model.workspace = true
+naviduck-sql = { path = "../naviduck-sql" }
+naviduck-db = { path = "../naviduck-db" }
+rust-i18n.workspace = true
+tokio.workspace = true
+futures.workspace = true
+hex.workspace = true
+# Official Thin client, Apache-2.0 license option. See 145-oracle-integration.md.
+oracledb = "=26.0.0-beta.6"

@@ -15,6 +15,7 @@ naviduck-ui.workspace = true
 naviduck-model.workspace = true
 naviduck-app-state.workspace = true
 naviduck-db.workspace = true
+naviduck-sql = { path = "../naviduck-sql" }
 naviduck-connection.workspace = true
 naviduck-navigator.workspace = true
 naviduck-grid.workspace = true

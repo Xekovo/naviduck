@@ -118,11 +118,12 @@ impl TableViewer {
     pub(crate) fn commit_statements(&self, cx: &App) -> Option<Commit> {
         let d = self.dialect.clone()?;
         let m = self.view.grid.read(cx).model(cx);
-        let statements = d.render_changes(
+        let statements = d.render_typed_changes(
             &self.object.scope,
             &self.object.name,
             &m.change_set(),
             m.has_primary_key(),
+            &m.column_types(),
         );
         Some(Commit::new(d, statements))
     }

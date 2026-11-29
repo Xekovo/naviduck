@@ -66,6 +66,11 @@ impl ConnectionForm {
         let g = &mut c.general;
         g.host = Self::value(&self.host, cx);
         g.database = Self::opt(&self.database, cx);
+        if super::driver_flag(cx, &self.draft.driver, |info| info.service_name)
+            && g.database.as_deref().is_none_or(|s| s.trim().is_empty())
+        {
+            return Err(t!("conn.required_service").to_string().into());
+        }
         g.file = Self::opt(&self.file, cx);
         g.user = Self::value(&self.user, cx);
         if self.multi_node(cx) {

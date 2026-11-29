@@ -73,6 +73,8 @@ pub enum ExplainStyle {
     /// `SET SHOWPLAN_TEXT ON` before the query and `SET SHOWPLAN_TEXT OFF` after it (SQL Server).
     /// Produces indented text lines in the text tab.
     ShowplanText,
+    /// EXPLAIN PLAN writes a plan table; DBMS_XPLAN reads its text.
+    PlanTable,
 }
 
 /// What a product can do, apart from the SQL it writes. Grouped rather than one trait method per
@@ -174,6 +176,10 @@ pub struct DialectFeatures {
     pub supports_partitions: bool,
     /// Row caps use `SELECT TOP N` rather than trailing `LIMIT N` (T-SQL / SQL Server).
     pub top_limit: bool,
+    /// Row caps use the SQL-standard FETCH FIRST N ROWS ONLY clause.
+    pub fetch_first: bool,
+    /// The shared table designer can safely generate DDL for this product.
+    pub table_designer: bool,
 }
 
 impl Default for DialectFeatures {
@@ -223,6 +229,8 @@ impl Default for DialectFeatures {
             supports_exclude: false,
             supports_partitions: false,
             top_limit: false,
+            fetch_first: false,
+            table_designer: true,
         }
     }
 }
@@ -240,6 +248,14 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     /// Database or schema prefixed before an object name, when the dialect wants one.
     fn qualify_prefix<'a>(&self, scope: &'a Scope) -> Option<&'a str>;
     fn object_kinds(&self) -> &'static [ObjectKind];
+    /// Whether the shared designer can safely edit this object's definition.
+    fn designs_object(&self, kind: ObjectKind) -> bool {
+        if kind == ObjectKind::Table {
+            self.features().table_designer
+        } else {
+            self.definition_family().is_some()
+        }
+    }
     fn begin_transaction(&self) -> &'static str;
     fn is_system_database(&self, name: &str) -> bool;
     fn is_system_schema(&self, name: &str) -> bool;
@@ -456,6 +472,15 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         }
     }
 
+    /// A grid value with its catalog type, needed for binary and temporal conversions.
+    fn typed_literal(&self, value: Option<&str>, _type_name: &str) -> String {
+        if self.features().empty_string_is_null && value == Some("") {
+            "NULL".into()
+        } else {
+            self.literal(value)
+        }
+    }
+
     fn written_sql(&self, written: &Written) -> String {
         if written.raw
             && let Some(expr) = written
@@ -634,7 +659,31 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         changes: &ChangeSet,
         has_primary_key: bool,
     ) -> Vec<String> {
+        self.render_typed_changes(scope, table, changes, has_primary_key, &[])
+    }
+
+    fn render_typed_changes(
+        &self,
+        scope: &Scope,
+        table: &str,
+        changes: &ChangeSet,
+        has_primary_key: bool,
+        types: &[(String, String)],
+    ) -> Vec<String> {
         let target = self.qualified(scope, table);
+        let type_name = |name: &str| {
+            types
+                .iter()
+                .find(|(n, _)| n == name)
+                .map_or("", |(_, ty)| ty.as_str())
+        };
+        let written = |name: &str, v: &Written| {
+            if v.raw {
+                self.written_sql(v)
+            } else {
+                self.typed_literal(v.value.as_deref(), type_name(name))
+            }
+        };
         let limit = if self.features().limit_unkeyed_writes && !has_primary_key {
             " LIMIT 1"
         } else {
@@ -644,7 +693,7 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         for key in &changes.deletes {
             out.push(format!(
                 "DELETE FROM {target} WHERE {}{limit}",
-                assignments(self, &key.0, Assign::Key)
+                key_sql(self, &key.0, types)
             ));
         }
         for u in &changes.updates {
@@ -653,13 +702,17 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
             }
             out.push(format!(
                 "UPDATE {target} SET {} WHERE {}{limit}",
-                written_list(self, &u.values),
-                assignments(self, &u.key.0, Assign::Key)
+                u.values
+                    .iter()
+                    .map(|(name, v)| format!("{} = {}", self.quote_ident(name), written(name, v)))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                key_sql(self, &u.key.0, types)
             ));
         }
         for row in &changes.inserts {
             let cols: Vec<_> = row.iter().map(|(c, _)| self.quote_ident(c)).collect();
-            let vals: Vec<_> = row.iter().map(|(_, v)| self.written_sql(v)).collect();
+            let vals: Vec<_> = row.iter().map(|(name, v)| written(name, v)).collect();
             out.push(format!(
                 "INSERT INTO {target} ({}) VALUES ({})",
                 cols.join(", "),
@@ -761,12 +814,30 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     }
 }
 
-fn written_list<D: Dialect + ?Sized>(dialect: &D, values: &Writes) -> String {
+fn key_sql<D: Dialect + ?Sized>(
+    dialect: &D,
+    values: &Values,
+    types: &[(String, String)],
+) -> String {
     values
         .iter()
-        .map(|(c, v)| format!("{} = {}", dialect.quote_ident(c), dialect.written_sql(v)))
+        .map(|(name, value)| {
+            if value.is_none() {
+                format!("{} IS NULL", dialect.quote_ident(name))
+            } else {
+                let ty = types
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map_or("", |(_, ty)| ty.as_str());
+                format!(
+                    "{} = {}",
+                    dialect.quote_ident(name),
+                    dialect.typed_literal(value.as_deref(), ty)
+                )
+            }
+        })
         .collect::<Vec<_>>()
-        .join(", ")
+        .join(" AND ")
 }
 
 /// How a [`Values`] list is used: `WHERE` predicates match NULL with `IS NULL`, while assignments

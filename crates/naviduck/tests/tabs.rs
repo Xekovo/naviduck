@@ -246,5 +246,65 @@ fn close_tabs(cx: &mut TestAppContext) {
         1,
         "disconnect closes both design and data tabs"
     );
+    // A closed Oracle profile still supplies capabilities during layout restoration.
+    cx.update(|cx| {
+        use naviduck_app_state::store::ConnectionStore;
+        use naviduck_model::connection::Connection;
+        ConnectionStore::global(cx).update(cx, |store, cx| {
+            let mut conn = Connection::new("oracle");
+            conn.id = "ora".into();
+            conn.general.database = Some("FREEPDB1".into());
+            store.upsert(conn, &[], cx).unwrap();
+        });
+    });
+    let oracle_table = ObjectRef {
+        scope: Scope::new("ora", "FREEPDB1", Some("APP".into())),
+        kind: ObjectKind::Table,
+        name: "T".into(),
+    };
+    dispatch(
+        cx,
+        Box::new(naviduck_app_state::actions::DesignTable {
+            object: Some(oracle_table.clone()),
+        }),
+    );
+    dispatch(
+        cx,
+        Box::new(naviduck_app_state::actions::DesignField {
+            object: oracle_table.clone(),
+            column: "ID".into(),
+        }),
+    );
+    dispatch(
+        cx,
+        Box::new(naviduck_app_state::actions::OpenDefinition {
+            scope: oracle_table.scope.clone(),
+            kind: "view".into(),
+            name: None,
+        }),
+    );
+    assert_eq!(tab_count(cx), 1, "unsupported designers stay closed");
+    for kind in [ObjectKind::View, ObjectKind::Function, ObjectKind::Sequence] {
+        dispatch(
+            cx,
+            Box::new(OpenObject {
+                object: ObjectRef {
+                    kind,
+                    ..oracle_table.clone()
+                },
+            }),
+        );
+        cx.update(|cx| {
+            let active = tabs::active(cx).unwrap();
+            let group = tabs::group_of(active, cx).unwrap();
+            let panel = group
+                .read(cx)
+                .panels()
+                .iter()
+                .find(|p| p.panel_id(cx) == active)
+                .unwrap();
+            assert_eq!(panel.panel_name(cx), "DdlPanel");
+        });
+    }
     let _ = std::fs::remove_dir_all(home);
 }

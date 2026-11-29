@@ -136,7 +136,11 @@ pub fn referenced_values_sql(
     if let Some(limit) = limit
         && !dialect.features().top_limit
     {
-        sql.push_str(&format!(" LIMIT {limit}"));
+        if dialect.features().fetch_first {
+            sql.push_str(&format!(" FETCH FIRST {limit} ROWS ONLY"));
+        } else {
+            sql.push_str(&format!(" LIMIT {limit}"));
+        }
     }
     sql
 }
