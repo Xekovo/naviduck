@@ -303,7 +303,7 @@ impl QueryEditor {
                     )
                     .child(
                         button("query-stop", "circle-stop", t!("query.stop").to_string())
-                            .disabled(!self.running)
+                            .disabled(!self.can_stop())
                             .on_click(cx.listener(|this, _, _, cx| this.stop(cx))),
                     )
                     .child(

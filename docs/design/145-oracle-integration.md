@@ -28,9 +28,9 @@
 
 ## 4. 验收
 
-- [ ] Oracle 注册、默认值、连接服务名保存/读取和能力开关有可运行检查。
-- [ ] 实库通过正式 Driver/Session/Relational 入口验证连接诊断、目录八方法、DDL、中文/类型/LOB、公共提交路径、保存点、分页、上下文和无取消句柄。
-- [ ] q 引用与 PL/SQL 单元切分、方言 SQL、错误映射有回归。
-- [ ] 连接表单与停止/设计入口有 headless 检查；浅深色截图逐张查看。
-- [ ] progress 第 5 节检查执行，受环境限制的检查明确记录；Kiri 测试容器清理。
-- [ ] 更新 progress 和 F-ORA 状态，验收记录在 `docs/pr/acceptance-oracle-integration.md`；遗留不标完成。
+- [x] Oracle 注册、默认值、连接服务名保存/读取和能力开关有可运行检查。
+- [x] 实库通过正式 Driver/Session/Relational 入口验证连接诊断、目录八方法、DDL、中文/类型/LOB、公共提交路径、保存点、分页、上下文和无取消句柄。
+- [x] q 引用与 PL/SQL 单元切分、方言 SQL、错误映射有回归。
+- [x] 连接表单与停止/设计入口有 headless 检查；浅深色截图逐张查看。
+- [x] progress 第 5 节检查执行，受环境限制的检查明确记录；Kiri 测试容器清理。
+- [x] 更新 progress 和 F-ORA 状态，验收记录在 [基础接入验收](../pr/acceptance-oracle-integration.md)；遗留不标完成。

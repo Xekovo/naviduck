@@ -16,6 +16,5 @@ tracing.workspace = true
 hex.workspace = true
 # `custom` and the core client live in ClientLike; command interfaces and mocking
 # layers stay out. RESP2 (the default) keeps one reply shape across server versions.
-# The ring crypto provider matches mysql_async's `default-rustls-ring`: the workspace
-# pulls in both providers, so rustls would otherwise refuse to pick one at runtime.
+# Select ring explicitly before creating fred's TLS connector when Oracle also enables aws-lc-rs.
 fred = { version = "10.1", default-features = false, features = ["enable-rustls-ring"] }

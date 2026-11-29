@@ -300,3 +300,24 @@ fn mssql_lex_handles_brackets_nested_comments_and_go_batches() {
         ["[a]]b]", "'c''d'", "/* outer /* inner */ outer */"]
     );
 }
+#[test]
+fn alternative_strings_protect_every_delimiter_and_report_unclosed_quotes() {
+    for text in [
+        "q'[a';/]'",
+        "Q'{a';/}'",
+        "nq'(a';/)'",
+        "NQ'<a';/>'",
+        "q'!a';/!'",
+        "q'界a';/界'",
+    ] {
+        let scanned = super::spans(text, Lex::ORACLE);
+        assert_eq!(scanned.len(), 1, "{text}: {scanned:?}");
+        assert_eq!(scanned[0].kind, SpanKind::String);
+        assert_eq!(super::check(text, Lex::ORACLE), Ok(()));
+    }
+    assert_eq!(
+        super::check("q'[unterminated'", Lex::ORACLE),
+        Err(super::LexError::UnclosedQuote)
+    );
+    assert_eq!(super::spans("xq'[x]'", Lex::ORACLE)[0].kind, SpanKind::Word);
+}

@@ -1,0 +1,17 @@
+_version: 2
+database:
+  oracle_service_required:
+    en: Oracle requires a service name.
+    zh-CN: Oracle 需要填写服务名。
+  oracle_transport_unsupported:
+    en: This Oracle driver currently supports direct TCP connections only; SSL and SSH are unavailable.
+    zh-CN: Oracle 驱动目前仅支持直接 TCP 连接，暂不支持 SSL 和 SSH。
+  oracle_address_invalid:
+    en: Enter a host and service name, without a connection descriptor or URL parameters.
+    zh-CN: 请填写主机和服务名，不要包含连接描述符或 URL 参数。
+  oracle_session_closed:
+    en: The Oracle session is closed.
+    zh-CN: Oracle 会话已关闭。
+  oracle_type_unsupported:
+    en: "This Oracle value type is not supported: %{type_name}."
+    zh-CN: "暂不支持此 Oracle 值类型：%{type_name}。"

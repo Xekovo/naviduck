@@ -611,6 +611,8 @@ pub fn data_probe(
     };
     let tail = if dialect.features().top_limit {
         ""
+    } else if dialect.features().fetch_first {
+        " FETCH FIRST 100 ROWS ONLY"
     } else {
         " LIMIT 100"
     };

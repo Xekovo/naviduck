@@ -245,6 +245,14 @@ pub fn driver_defaults(driver: &str) -> DriverDefaults {
             file_based: false,
             supports_network: true,
         },
+        "oracle" => DriverDefaults {
+            host: "localhost",
+            port: Some(1521),
+            user: "",
+            database: None,
+            file_based: false,
+            supports_network: true,
+        },
         "dameng" => DriverDefaults {
             host: "localhost",
             port: Some(5236),

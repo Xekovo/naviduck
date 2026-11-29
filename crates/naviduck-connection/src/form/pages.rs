@@ -92,12 +92,19 @@ impl ConnectionForm {
             // PostgreSQL takes an initial database name; Redis a numeric index; MongoDB an
             // initial/authentication database. All three share the `database` input.
             let database_flag = super::driver_flag(cx, &self.draft.driver, |info| {
-                info.multi_host || info.database_number || info.initial_database
+                info.multi_host
+                    || info.database_number
+                    || info.initial_database
+                    || info.service_name
             });
             if database_flag {
                 rows.push(
                     FormRow::new(
-                        t!("conn.initial_database").to_string(),
+                        if super::driver_flag(cx, &self.draft.driver, |info| info.service_name) {
+                            t!("conn.service_name").to_string()
+                        } else {
+                            t!("conn.initial_database").to_string()
+                        },
                         Input::new(&self.database).w(w),
                     )
                     .into_any_element(),

@@ -81,6 +81,7 @@ fn mysql_disconnected(e: &mysql_async::Error) -> bool {
 }
 
 fn build_opts(p: &ConnectParams) -> Opts {
+    naviduck_db::runtime::init_tls_provider();
     let mut b = OptsBuilder::default()
         .ip_or_hostname(p.host.clone())
         .tcp_port(p.port)

@@ -76,6 +76,27 @@ pub fn run() {
         cx.update_window(prefs, |_, window, _| window.remove_window())
             .unwrap();
         cx.run_until_parked();
+        cx.update_window(main, |_, window, cx| {
+            window.render_frame(cx);
+            window.focus(&view.focus_handle(cx), cx);
+            window.dispatch_action(
+                Box::new(naviduck_app_state::actions::NewConnectionOf {
+                    driver: "oracle".into(),
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+        capture(
+            &mut cx,
+            main,
+            &out.join(format!("linux-oracle-connection-{name}.png")),
+        );
+        cx.update_window(main, |_, window, cx| {
+            window.click("cancel", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
     }
     std::fs::remove_dir_all(home).unwrap();
 }

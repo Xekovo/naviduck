@@ -20,6 +20,10 @@ icon_assets!(pub ExtraIcons, [
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).
 const OWN: &[(&str, &[u8])] = &[
     (
+        "icons/db/oracle.svg",
+        include_bytes!("../assets/icons/db/oracle.svg"),
+    ),
+    (
         "icons/db/mysql.svg",
         include_bytes!("../assets/icons/db/mysql.svg"),
     ),
@@ -100,7 +104,7 @@ mod tests {
         assert!(a.load("icons/db/sqlite.svg").unwrap().is_some());
         assert!(a.load("icons/plug.svg").unwrap().is_some());
         assert!(a.load("icons/check.svg").unwrap().is_some());
-        assert!(a.list("icons/db/").unwrap().len() == 8);
+        assert_eq!(a.list("icons/db/").unwrap().len(), 9);
     }
 
     /// A missing icon only logs an error and draws nothing, so check every name the sources use.

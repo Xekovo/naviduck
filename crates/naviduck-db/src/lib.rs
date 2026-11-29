@@ -175,6 +175,11 @@ pub fn connect(
     mut params: ConnectParams,
 ) -> BoxFuture<'static, DbResult<Box<dyn Session>>> {
     async move {
+        if params.ssh.is_some() && !driver.info().supports_ssh {
+            return Err(DbError::msg(
+                rust_i18n::t!("database.ssh_unsupported").to_string(),
+            ));
+        }
         let Some(ssh) = params.ssh.take() else {
             return driver.connect(params).await;
         };

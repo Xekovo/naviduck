@@ -537,8 +537,12 @@ impl QueryEditor {
         })
     }
 
+    pub(crate) fn can_stop(&self) -> bool {
+        self.running && self.live.as_ref().is_some_and(|l| l.cancel.is_some())
+    }
+
     pub(crate) fn stop(&mut self, _: &mut Context<Self>) {
-        if !self.running {
+        if !self.can_stop() {
             return;
         }
         self.stop_flag.store(true, Ordering::Release);

@@ -52,6 +52,8 @@ impl Dialect for DamengDialect {
             nested_block_comments: false,
             delimiter_command: false,
             go_batches: false,
+            alternative_quotes: false,
+            slash_blocks: false,
         }
     }
     fn quote_ident(&self, name: &str) -> String {

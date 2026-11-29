@@ -29,6 +29,8 @@ lsp-types = "0.97"
 uuid.workspace = true
 
 [dev-dependencies]
+futures.workspace = true
+naviduck-oracle = { path = "../naviduck-oracle" }
 naviduck-mysql = { path = "../naviduck-mysql" }
 naviduck-postgres = { path = "../naviduck-postgres" }
 naviduck-sqlite = { path = "../naviduck-sqlite" }

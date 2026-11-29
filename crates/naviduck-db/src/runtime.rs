@@ -9,6 +9,15 @@ use tokio::task::JoinHandle;
 
 pub use tokio::task::AbortHandle;
 
+/// Select the existing ring backend when dependencies also enable aws-lc-rs.
+/// Respect a provider already installed by the host application.
+pub fn init_tls_provider() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
+
 static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     Builder::new_multi_thread()
         .worker_threads(2)

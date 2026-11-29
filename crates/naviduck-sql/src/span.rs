@@ -37,6 +37,10 @@ pub struct Lex {
     pub delimiter_command: bool,
     /// A standalone `GO` line ends the current batch (T-SQL / SQL Server).
     pub go_batches: bool,
+    /// Alternative q and nq string quoting.
+    pub alternative_quotes: bool,
+    /// Procedural units keep semicolons and end at a standalone slash line.
+    pub slash_blocks: bool,
 }
 
 impl Lex {
@@ -53,6 +57,8 @@ impl Lex {
         nested_block_comments: false,
         delimiter_command: true,
         go_batches: false,
+        alternative_quotes: false,
+        slash_blocks: false,
     };
 
     /// PostgreSQL: `$tag$` bodies, `E'…'` strings and nested block comments. Backticks and
@@ -68,6 +74,8 @@ impl Lex {
         nested_block_comments: true,
         delimiter_command: false,
         go_batches: false,
+        alternative_quotes: false,
+        slash_blocks: false,
     };
 
     /// No connection is bound: accept PostgreSQL rules plus backticks, so formatting an unbound
@@ -83,6 +91,8 @@ impl Lex {
         nested_block_comments: true,
         delimiter_command: false,
         go_batches: false,
+        alternative_quotes: false,
+        slash_blocks: false,
     };
 
     /// SQLite: `"ident"`, `` `ident` `` and `[ident]`.
@@ -97,6 +107,8 @@ impl Lex {
         nested_block_comments: false,
         delimiter_command: false,
         go_batches: false,
+        alternative_quotes: false,
+        slash_blocks: false,
     };
 
     /// Microsoft SQL Server (T-SQL): `[ident]`, `"ident"`, nested block comments and `GO` batch
@@ -112,6 +124,17 @@ impl Lex {
         nested_block_comments: true,
         delimiter_command: false,
         go_batches: true,
+        alternative_quotes: false,
+        slash_blocks: false,
+    };
+
+    pub const ORACLE: Self = Self {
+        bracket_idents: false,
+        nested_block_comments: false,
+        go_batches: false,
+        alternative_quotes: true,
+        slash_blocks: true,
+        ..Self::MSSQL
     };
 }
 
@@ -318,6 +341,9 @@ struct Scanner<'a> {
     delimiter: Option<String>,
     /// Whether the current statement has content yet (`DELIMITER` lines only appear before it)
     has_code: bool,
+    /// Prefix words distinguish a procedural unit from an ordinary SQL statement.
+    prefix: Vec<String>,
+    procedural: bool,
     error: Option<LexError>,
 }
 
@@ -335,6 +361,8 @@ impl<'a> Scanner<'a> {
             statement_start: 0,
             delimiter: None,
             has_code: false,
+            prefix: Vec::new(),
+            procedural: false,
             error: None,
         }
     }
@@ -342,6 +370,22 @@ impl<'a> Scanner<'a> {
     fn run(mut self) -> (Vec<Span>, Option<LexError>) {
         let mut i = 0;
         while i < self.bytes.len() {
+            if self.lex.slash_blocks && at_line_start(self.bytes, i) {
+                let end = self.sql[i..].find('\n').map_or(self.sql.len(), |n| i + n);
+                if self.sql[i..end].trim() == "/" {
+                    self.push(i..end, SpanKind::StatementEnd);
+                    self.boundary(end);
+                    i = end;
+                    continue;
+                }
+            }
+            if self.lex.alternative_quotes
+                && !after_identifier(self.sql, i)
+                && let Some(quote) = alternative_quote(self.bytes, i)
+            {
+                i = self.alternative_quoted(i, quote);
+                continue;
+            }
             if self.lex.delimiter_command
                 && !self.has_code
                 && at_line_start(self.bytes, i)
@@ -415,7 +459,7 @@ impl<'a> Scanner<'a> {
                     self.depth = self.depth.saturating_sub(1);
                     i += 1;
                 }
-                b';' if self.delimiter.is_none() && self.block == 0 => {
+                b';' if self.delimiter.is_none() && self.block == 0 && !self.procedural => {
                     self.push(i..i + 1, SpanKind::StatementEnd);
                     i += 1;
                     self.boundary(i);
@@ -449,6 +493,34 @@ impl<'a> Scanner<'a> {
         self.block = 0;
         self.case = 0;
         self.end_case = false;
+        self.prefix.clear();
+        self.procedural = false;
+    }
+
+    fn alternative_quoted(&mut self, start: usize, quote: usize) -> usize {
+        let open = self.sql[quote + 1..].chars().next();
+        let Some(open) = open else {
+            self.push(start..self.sql.len(), SpanKind::String);
+            self.error(LexError::UnclosedQuote);
+            return self.sql.len();
+        };
+        let close = match open {
+            '[' => ']',
+            '{' => '}',
+            '(' => ')',
+            '<' => '>',
+            c => c,
+        };
+        let tail = format!("{close}'");
+        let body = quote + 1 + open.len_utf8();
+        let end = if let Some(n) = self.sql[body..].find(&tail) {
+            body + n + tail.len()
+        } else {
+            self.error(LexError::UnclosedQuote);
+            self.sql.len()
+        };
+        self.push(start..end, SpanKind::String);
+        end
     }
 
     fn error(&mut self, error: LexError) {
@@ -562,6 +634,19 @@ impl<'a> Scanner<'a> {
             i += 1;
         }
         let word = &self.sql[start..i];
+        if self.lex.slash_blocks && self.prefix.len() < 6 {
+            self.prefix.push(word.to_ascii_uppercase());
+            let words: Vec<_> = self.prefix.iter().map(String::as_str).collect();
+            self.procedural |= matches!(words.as_slice(), ["BEGIN"] | ["DECLARE"])
+                || (matches!(words.first(), Some(&"CREATE"))
+                    && matches!(
+                        words.last(),
+                        Some(&"FUNCTION" | &"PROCEDURE" | &"TRIGGER" | &"PACKAGE" | &"TYPE")
+                    )
+                    && words[1..words.len() - 1].iter().all(|w| {
+                        matches!(*w, "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE")
+                    }));
+        }
         if self.delimiter.is_none() {
             if word.eq_ignore_ascii_case("BEGIN")
                 && is_routine(&self.sql[self.statement_start..start])
@@ -650,6 +735,15 @@ fn after_identifier(sql: &str, start: usize) -> bool {
             sql.as_bytes()[start - 1],
             b if b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
         )
+}
+
+fn alternative_quote(bytes: &[u8], start: usize) -> Option<usize> {
+    let q = if bytes.get(start)?.eq_ignore_ascii_case(&b'n') {
+        start + 1
+    } else {
+        start
+    };
+    (bytes.get(q)?.eq_ignore_ascii_case(&b'q') && bytes.get(q + 1) == Some(&b'\'')).then_some(q + 1)
 }
 
 /// The end of a dollar-quoted string starting at `start`, or `None` when `start` is not a valid

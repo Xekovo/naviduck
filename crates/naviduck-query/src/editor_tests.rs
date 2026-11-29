@@ -29,6 +29,60 @@ struct Host {
     editor: Entity<QueryEditor>,
 }
 
+#[gpui_kit::test]
+fn stop_action_preserves_running_state_without_a_cancel_handle(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        naviduck_app_state::init(cx);
+        naviduck_ui::theme::init(cx);
+        naviduck_session::init(cx);
+        naviduck_grid::init(cx);
+        crate::init(cx);
+    });
+    let (handle, host) = cx.update(|cx| {
+        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let editor = QueryEditor::new(
+                QuerySource::Untitled(1),
+                Target::default(),
+                "SELECT 1".into(),
+                window,
+                cx,
+            );
+            cx.new(|_| Host { editor })
+        })
+        .unwrap()
+    });
+    cx.update_window(handle, |_, window, cx| {
+        let editor = host.read(cx).editor.clone();
+        editor.update(cx, |e, cx| {
+            e.running = true;
+            e.live = Some(crate::run::Live {
+                session: Arc::new(tokio::sync::Mutex::new(None)),
+                cancel: None,
+                connection: "fixture".into(),
+                database: None,
+                used: None,
+                context: None,
+            });
+            assert!(!e.can_stop());
+            e.stop(cx);
+            assert!(!e.stop_flag.load(std::sync::atomic::Ordering::Acquire));
+            assert!(e.running);
+        });
+        window.render_frame(cx);
+        window.focus(&editor.read(cx).focus_handle(cx), cx);
+        window.dispatch_action(Box::new(crate::editor::Stop), cx);
+        assert!(
+            !editor
+                .read(cx)
+                .stop_flag
+                .load(std::sync::atomic::Ordering::Acquire)
+        );
+        editor.update(cx, |e, _| e.running = false);
+    })
+    .unwrap();
+}
+
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(self.editor.clone())
