@@ -1,0 +1,18 @@
+services:
+  oracle:
+    image: ghcr.io/gvenzl/oracle-free:23-slim-faststart@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268
+    ports:
+      - "127.0.0.1:15240:1521"
+    environment:
+      ORACLE_PASSWORD: "${NAVIDUCK_ORACLE_PASSWORD:?Set a disposable test password}"
+      APP_USER: NAVIDUCK_SPIKE
+      APP_USER_PASSWORD: "${NAVIDUCK_ORACLE_PASSWORD:?Set a disposable test password}"
+    volumes:
+      - ./init:/container-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+    stop_grace_period: 45s

@@ -26,7 +26,7 @@
 | M11 AI 助手 | 未开始 | | | |
 | M12 同步（替代 Cloud） | 未开始 | | | |
 | M13 HTTP 隧道 | 未开始 | | | |
-| M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql` | db/、140-dameng、141-redis、142-mongodb、143-mssql | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试与浅深色截图 7 张通过，Docker `mongo` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + native-tls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图通过，Docker `mssql` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)） |
+| M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql`、`m14-oracle-spike` | db/、140-dameng、141-redis、142-mongodb、143-mssql、144-oracle | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试与浅深色截图 7 张通过，Docker `mongo` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + native-tls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图通过，Docker `mssql` 实库测试 `tests/live.rs` 已就绪待启动容器运行（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)）。Oracle 阶段 0 已完成，官方 Thin 驱动结论为「有条件继续」，普通账号取消、超时恢复及 TLS/SSH 待正式接入处理，应用尚未接入（[验收记录](pr/acceptance-oracle-spike.md)） |
 | M15 发布 | 部分 | `codex/macos-adhoc-signing` | 150-macos-distribution | 工作流、安装包、`latest.json`、应用内更新已在仓库里；无证书时免费临时签名与验签已接入并经本机验证。正式公证仍需证书与凭据（第 4 节），配置迁移（F-REL-004）未做 |
 
 ## 2. 当前里程碑：M4（表设计器）
@@ -174,7 +174,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
 | 阶段 0 规格 | 完成 | 连接、目录、中文与类型、LOB、事务、分页、解释、取消及执行模型的判据先独立提交 |
-| 官方 Thin 驱动实库技术验证 | 进行中 | 精确锁定 `oracledb 26.0.0-beta.6`；使用 kiri 准备 Oracle Free 23，探针与结果随实测补齐 |
+| 官方 Thin 驱动实库技术验证 | 完成 | `oracledb 26.0.0-beta.6` + kiri / Oracle `23.26.4.0.0`；空库与重复运行各 16 项探针完成且清理成功（含限制确认和一项配置核对）。结论：有条件继续 Thin 路线；普通账号取消、超时后的会话失效、TLS/SSH 为接入条件，见 [验收记录](pr/acceptance-oracle-spike.md) |
 | 应用驱动与界面接入 | 未开始 | 待阶段 0 结论确定后另立完整接入任务 |
 
 ### chrono → jiff（RUSTSEC-2026-0543）
@@ -371,6 +371,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
+| Oracle Thin beta.6 未公开 cancel/break，普通账号取消无权限；短调用超时可关闭会话并丢失事务，TLS/SSH 尚未实测，带时区时间被转换为 UTC | M14 阶段 0 | 技术验证有条件通过，应用仍未接入；正式接入前确定停止/恢复/时间映射及 TLS 目标名策略，见 [验收记录](pr/acceptance-oracle-spike.md) |
 | Linux/Windows 窗口内菜单高 28pt 为暂定适配值；本轮仅在 Linux 验证，Windows 与 macOS 原生回归、窄窗口及各动态菜单组合待验 | M1 跨平台修复 | 按 [验收记录](pr/acceptance-cross-platform-settings.md) 在对应平台补验；除设置 Ctrl+, 外，其余历史 Cmd 快捷键的跨平台适配另行处理 |
 | Redis 键编辑器成员区是简单行列表（无 DataTable 列宽/单元格编辑器），String 用单行输入；命令面板（批次 3）、浅深色截图、headless UI 测试未做 | M14 | 批次 3 补命令面板与截图；DataTable 化与分页读值按 Navicat 并排实测后决定 |
 | 键编辑器成员列表最多渲染 500 行，大键的分页读值（read 的 offset/count）未接界面 | M14 | 编辑器接 `read` 分页与「加载更多」时一并处理 |
