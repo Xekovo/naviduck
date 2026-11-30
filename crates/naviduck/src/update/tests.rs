@@ -1,5 +1,8 @@
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use naviduck_util::update::hex_encode;
 use naviduck_util::update_manifest::Asset as ManifestAsset;
@@ -10,8 +13,6 @@ use super::http::*;
 use super::install::*;
 use super::manifest::*;
 
-use std::path::Path;
-
 fn asset(os: &str, arch: &str, kind: &str, name: &str) -> ManifestAsset {
     ManifestAsset {
         os: os.into(),
@@ -21,7 +22,129 @@ fn asset(os: &str, arch: &str, kind: &str, name: &str) -> ManifestAsset {
         url: format!("https://example.test/{name}"),
         sha256: "abc".into(),
         size: 0,
+        id: None,
+        updated_at: String::new(),
+        digest: String::new(),
     }
+}
+
+fn update_asset(url: String, name: String, body: &[u8]) -> UpdateAsset {
+    UpdateAsset {
+        url,
+        sha256: hex_encode(&Sha256::digest(body)),
+        name,
+        size: body.len() as u64,
+        tag: "v1.0.0".into(),
+        built_at: String::new(),
+        asset_id: Some(1001),
+        updated_at: "2026-10-20T00:00:00Z".into(),
+    }
+}
+
+fn fast_policy() -> RetryPolicy {
+    RetryPolicy {
+        max_consecutive_failures: 4,
+        max_total_attempts: 16,
+        base_backoff: Duration::from_millis(5),
+        max_backoff: Duration::from_millis(20),
+    }
+}
+
+struct TempUpdateDir(PathBuf);
+
+impl TempUpdateDir {
+    fn new(label: &str) -> Self {
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "naviduck-update-test-{label}-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempUpdateDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[derive(Debug)]
+struct RecordedRequest {
+    path: String,
+    range: Option<String>,
+    if_range: Option<String>,
+}
+
+fn read_http_request(sock: &mut std::net::TcpStream) -> RecordedRequest {
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 1024];
+    loop {
+        match sock.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let mut lines = text.lines();
+    let path = lines
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .unwrap_or("/")
+        .to_string();
+    let mut range = None;
+    let mut if_range = None;
+    for line in lines {
+        if let Some((name, val)) = line.split_once(':') {
+            if name.eq_ignore_ascii_case("range") {
+                range = Some(val.trim().to_string());
+            } else if name.eq_ignore_ascii_case("if-range") {
+                if_range = Some(val.trim().to_string());
+            }
+        }
+    }
+    RecordedRequest {
+        path,
+        range,
+        if_range,
+    }
+}
+
+fn spawn_mock_server(
+    handler: impl Fn(RecordedRequest, &mut std::net::TcpStream, usize) + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<RecordedRequest>>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let requests_bg = Arc::clone(&requests);
+    let handler = Arc::new(handler);
+    std::thread::spawn(move || {
+        let mut seq = 0usize;
+        while let Ok((mut sock, _)) = listener.accept() {
+            let req = read_http_request(&mut sock);
+            requests_bg.lock().unwrap().push(RecordedRequest {
+                path: req.path.clone(),
+                range: req.range.clone(),
+                if_range: req.if_range.clone(),
+            });
+            let idx = seq;
+            seq += 1;
+            handler(req, &mut sock, idx);
+        }
+    });
+    (format!("http://{addr}"), requests)
 }
 
 #[test]
@@ -40,6 +163,24 @@ fn picks_the_preferred_kind_for_the_machine() {
         pick_asset_for(&assets, "linux", "x86_64").unwrap().url,
         "https://example.test/a.AppImage.tar.gz"
     );
+}
+
+#[test]
+fn pick_asset_for_accepts_sha256_digest_prefix() {
+    let mut a = asset("macos", "aarch64", "dmg", "Naviduck-aarch64.dmg");
+    a.sha256.clear();
+    a.digest = "sha256:AABBCCDD".into();
+    let picked = pick_asset_for(&[a], "macos", "aarch64").unwrap();
+    assert_eq!(picked.sha256, "aabbccdd");
+}
+
+#[test]
+fn rate_limit_detection_matches_429_and_exhausted_403() {
+    let mut headers = ureq::http::HeaderMap::new();
+    assert!(is_rate_limited(429, &headers));
+    assert!(!is_rate_limited(403, &headers));
+    headers.insert("x-ratelimit-remaining", "0".parse().unwrap());
+    assert!(is_rate_limited(403, &headers));
 }
 
 #[test]
@@ -186,14 +327,13 @@ fn serve(body: &'static [u8]) -> String {
     let addr = listener.local_addr().unwrap();
     std::thread::spawn(move || {
         let (mut sock, _) = listener.accept().unwrap();
-        let mut buf = [0u8; 2048];
-        let _ = std::io::Read::read(&mut sock, &mut buf);
+        let _ = read_http_request(&mut sock);
         let header = format!(
             "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         );
-        let _ = std::io::Write::write_all(&mut sock, header.as_bytes());
-        let _ = std::io::Write::write_all(&mut sock, body);
+        let _ = sock.write_all(header.as_bytes());
+        let _ = sock.write_all(body);
     });
     format!("http://{addr}/pkg.dmg")
 }
@@ -203,12 +343,7 @@ fn cancelling_a_download_removes_the_partial_file() {
     let body: &'static [u8] = b"naviduck-update-cancel";
     let url = serve(body);
     let name = format!("naviduck-cancel-{}.dmg", std::process::id());
-    let asset = UpdateAsset {
-        url,
-        sha256: hex_encode(&Sha256::digest(body)),
-        name: name.clone(),
-        size: body.len() as u64,
-    };
+    let asset = update_asset(url, name.clone(), body);
     let cancel = AtomicBool::new(false);
     let err = download_verified(&asset, &cancel, |done, _| {
         if done == 0 {
@@ -218,6 +353,8 @@ fn cancelling_a_download_removes_the_partial_file() {
     assert_eq!(err, Err(InstallError::Cancelled));
     let path = std::env::temp_dir().join("naviduck-update").join(&name);
     assert!(!path.exists(), "{}", path.display());
+    assert!(!part_path_for(&path).exists());
+    assert!(!meta_path_for(&path).exists());
 }
 
 #[test]
@@ -227,6 +364,10 @@ fn download_verified_checks_the_checksum_and_the_file_name() {
         sha256: "  ".into(),
         name: "naviduck.dmg".into(),
         size: 0,
+        tag: "v1.0.0".into(),
+        built_at: String::new(),
+        asset_id: None,
+        updated_at: String::new(),
     };
     assert_eq!(
         download_verified(&empty, &AtomicBool::new(false), |_, _| {}),
@@ -241,18 +382,20 @@ fn download_verified_checks_the_checksum_and_the_file_name() {
         sha256: "deadbeef".into(),
         name: format!("../../naviduck-bad-{}.dmg", std::process::id()),
         size: 0,
+        tag: "v1.0.0".into(),
+        built_at: String::new(),
+        asset_id: None,
+        updated_at: String::new(),
     };
     assert_eq!(
         download_verified(&wrong, &AtomicBool::new(false), |_, _| {}),
         Err(InstallError::Checksum)
     );
     let bad_name = download_file_name(&wrong.name).unwrap();
-    assert!(
-        !std::env::temp_dir()
-            .join("naviduck-update")
-            .join(bad_name)
-            .exists()
-    );
+    let bad_final = std::env::temp_dir().join("naviduck-update").join(bad_name);
+    assert!(!bad_final.exists());
+    assert!(!part_path_for(&bad_final).exists());
+    assert!(!meta_path_for(&bad_final).exists());
 
     let url = serve(body);
     let name = format!("../../naviduck-ok-{}.dmg", std::process::id());
@@ -261,6 +404,10 @@ fn download_verified_checks_the_checksum_and_the_file_name() {
         sha256: good,
         name: name.clone(),
         size: 0,
+        tag: "v1.0.0".into(),
+        built_at: String::new(),
+        asset_id: None,
+        updated_at: String::new(),
     };
     let mut ticks = Vec::new();
     let path = download_verified(&right, &AtomicBool::new(false), |done, total| {
@@ -284,6 +431,537 @@ fn download_verified_checks_the_checksum_and_the_file_name() {
     assert!(!path.components().any(|c| c.as_os_str() == ".."));
     assert_eq!(std::fs::read(&path).unwrap(), body);
     cleanup_download(&path);
+}
+
+#[test]
+fn pause_and_resume_across_302_redirect_preserves_range_and_if_range() {
+    let dir = TempUpdateDir::new("redirect-resume");
+    let body: Arc<Vec<u8>> = Arc::new((0..4096u32).map(|i| (i % 251) as u8).collect());
+    let split = 1500usize;
+    let body_srv = Arc::clone(&body);
+    let (base, requests) = spawn_mock_server(move |req, sock, _| {
+        if req.path == "/release/download/pkg.dmg" {
+            let loc = if req.range.is_some() {
+                "/cdn/signed-v2"
+            } else {
+                "/cdn/signed-v1"
+            };
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: {loc}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        } else if req.path == "/cdn/signed-v1" {
+            let hdr = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nETag: \"etag-1\"\r\nLast-Modified: Wed, 21 Oct 2026 07:28:00 GMT\r\nConnection: close\r\n\r\n",
+                body_srv.len()
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            let _ = sock.write_all(&body_srv[..split]);
+            let _ = sock.flush();
+            // Simulate pause/abort after sending the first slice.
+            std::thread::sleep(Duration::from_millis(40));
+        } else if req.path == "/cdn/signed-v2" {
+            let start = req
+                .range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let hdr = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nETag: \"etag-1\"\r\nConnection: close\r\n\r\n",
+                start,
+                body_srv.len() - 1,
+                body_srv.len(),
+                body_srv.len() - start
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            let _ = sock.write_all(&body_srv[start..]);
+        }
+    });
+
+    let orig_url = format!("{base}/release/download/pkg.dmg");
+    let asset = update_asset(orig_url.clone(), "pkg.dmg".into(), &body);
+
+    // 1. Pause mid-download after receiving the first chunk.
+    let cancel = AtomicBool::new(false);
+    let pause = AtomicBool::new(false);
+    let err = download_resumable_in(
+        dir.path(),
+        &asset,
+        &cancel,
+        &pause,
+        fast_policy(),
+        |done, _| {
+            if done >= split as u64 {
+                pause.store(true, Ordering::Relaxed);
+            }
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err, InstallError::Paused);
+
+    let final_path = dir.path().join("pkg.dmg");
+    let part_path = part_path_for(&final_path);
+    let meta_path = meta_path_for(&final_path);
+    assert_eq!(std::fs::read(&part_path).unwrap(), &body[..split]);
+    let saved_meta: ResumeMeta =
+        serde_json::from_slice(&std::fs::read(&meta_path).unwrap()).unwrap();
+    // Original URL is stored, never the redirected CDN path.
+    assert_eq!(saved_meta.url, orig_url);
+    assert_eq!(saved_meta.etag.as_deref(), Some("\"etag-1\""));
+    assert_eq!(
+        inspect_resume_state_in(dir.path(), &asset),
+        ResumeState::Partial {
+            downloaded: split as u64,
+            total: body.len() as u64,
+        }
+    );
+
+    // 2. Resume download; verifies 302 redirect keeps Range and If-Range headers.
+    let mut resume_ticks = Vec::new();
+    let resumed_path = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |done, total| resume_ticks.push((done, total)),
+    )
+    .unwrap();
+    assert_eq!(resumed_path, final_path);
+    assert_eq!(std::fs::read(&final_path).unwrap(), *body);
+    assert!(!part_path.exists());
+    assert!(!meta_path.exists());
+    assert_eq!(
+        resume_ticks.first().copied(),
+        Some((split as u64, body.len() as u64))
+    );
+    assert_eq!(
+        resume_ticks.last().copied(),
+        Some((body.len() as u64, body.len() as u64))
+    );
+
+    let recorded = requests.lock().unwrap();
+    let cdn2 = recorded
+        .iter()
+        .find(|r| r.path == "/cdn/signed-v2")
+        .expect("redirected request to /cdn/signed-v2");
+    assert_eq!(cdn2.range.as_deref(), Some("bytes=1500-"));
+    assert_eq!(cdn2.if_range.as_deref(), Some("\"etag-1\""));
+}
+
+#[test]
+fn expired_signed_redirect_403_re_resolves_and_resumes() {
+    let dir = TempUpdateDir::new("expired-403");
+    let body: Arc<Vec<u8>> = Arc::new(b"0123456789abcdefghij".to_vec());
+    let body_srv = Arc::clone(&body);
+    let redirect_count = Arc::new(AtomicUsize::new(0));
+    let redirect_count_srv = Arc::clone(&redirect_count);
+
+    let (base, _) = spawn_mock_server(move |req, sock, _| match req.path.as_str() {
+        "/download" => {
+            let n = redirect_count_srv.fetch_add(1, Ordering::Relaxed);
+            let loc = if n == 0 { "/cdn-expired" } else { "/cdn-fresh" };
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: {loc}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        }
+        "/cdn-expired" => {
+            let _ = sock.write_all(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        }
+        "/cdn-fresh" => {
+            let start = req
+                .range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let hdr = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                start,
+                body_srv.len() - 1,
+                body_srv.len(),
+                body_srv.len() - start
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            let _ = sock.write_all(&body_srv[start..]);
+        }
+        _ => {}
+    });
+
+    let orig_url = format!("{base}/download");
+    let asset = update_asset(orig_url.clone(), "pkg.dmg".into(), &body);
+    let final_path = dir.path().join("pkg.dmg");
+    std::fs::write(part_path_for(&final_path), &body[..8]).unwrap();
+    let meta = ResumeMeta {
+        version: 1,
+        tag: asset.tag.clone(),
+        built_at: asset.built_at.clone(),
+        asset_id: asset.asset_id,
+        name: asset.name.clone(),
+        url: orig_url,
+        size: asset.size,
+        sha256: asset.sha256.clone(),
+        updated_at: asset.updated_at.clone(),
+        etag: Some("\"old\"".into()),
+        last_modified: None,
+    };
+    std::fs::write(
+        meta_path_for(&final_path),
+        serde_json::to_vec(&meta).unwrap(),
+    )
+    .unwrap();
+
+    let path = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), *body);
+    assert_eq!(redirect_count.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn mid_stream_disconnect_retries_and_resumes() {
+    let dir = TempUpdateDir::new("disconnect");
+    let body: Arc<Vec<u8>> = Arc::new(b"abcdefghijklmnopqrstuvwxyz0123456789".to_vec());
+    let body_srv = Arc::clone(&body);
+    let (base, requests) = spawn_mock_server(move |req, sock, seq| {
+        if seq == 0 {
+            let hdr = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n",
+                body_srv.len()
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            // Send only 10 bytes and drop socket early.
+            let _ = sock.write_all(&body_srv[..10]);
+        } else {
+            let start = req
+                .range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let hdr = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                start,
+                body_srv.len() - 1,
+                body_srv.len(),
+                body_srv.len() - start
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            let _ = sock.write_all(&body_srv[start..]);
+        }
+    });
+
+    let asset = update_asset(format!("{base}/pkg.dmg"), "pkg.dmg".into(), &body);
+    let path = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), *body);
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[1].range.as_deref(), Some("bytes=10-"));
+}
+
+#[test]
+fn server_200_downgrade_truncates_and_downloads_from_zero() {
+    let dir = TempUpdateDir::new("downgrade-200");
+    let body: Arc<Vec<u8>> = Arc::new(b"brand-new-full-payload".to_vec());
+    let body_srv = Arc::clone(&body);
+    let (base, requests) = spawn_mock_server(move |_req, sock, _| {
+        let hdr = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nETag: \"v2\"\r\nConnection: close\r\n\r\n",
+            body_srv.len()
+        );
+        let _ = sock.write_all(hdr.as_bytes());
+        let _ = sock.write_all(&body_srv);
+    });
+
+    let url = format!("{base}/pkg.dmg");
+    let asset = update_asset(url.clone(), "pkg.dmg".into(), &body);
+    let final_path = dir.path().join("pkg.dmg");
+    // Seed a partial file whose size < total, matching metadata, but server ignores Range and sends 200 OK.
+    std::fs::write(part_path_for(&final_path), b"stale-prefix").unwrap();
+    let meta = ResumeMeta {
+        version: 1,
+        tag: asset.tag.clone(),
+        built_at: asset.built_at.clone(),
+        asset_id: asset.asset_id,
+        name: asset.name.clone(),
+        url,
+        size: asset.size,
+        sha256: asset.sha256.clone(),
+        updated_at: asset.updated_at.clone(),
+        etag: Some("\"v1\"".into()),
+        last_modified: None,
+    };
+    std::fs::write(
+        meta_path_for(&final_path),
+        serde_json::to_vec(&meta).unwrap(),
+    )
+    .unwrap();
+
+    let path = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), *body);
+    assert_eq!(
+        requests.lock().unwrap()[0].range.as_deref(),
+        Some("bytes=12-")
+    );
+}
+
+#[test]
+fn handles_416_for_both_valid_complete_part_and_corrupt_part() {
+    // Case A: valid complete .part when asset.size was omitted (0) -> 416 triggers SHA-256 verification and succeeds.
+    let dir_ok = TempUpdateDir::new("416-ok");
+    let body: Arc<Vec<u8>> = Arc::new(b"complete-via-416".to_vec());
+    let len = body.len();
+    let (base_ok, _) = spawn_mock_server(move |_req, sock, _| {
+        let resp = format!(
+            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{len}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let _ = sock.write_all(resp.as_bytes());
+    });
+    let mut asset_ok = update_asset(format!("{base_ok}/pkg.dmg"), "pkg.dmg".into(), &body);
+    asset_ok.size = 0;
+    let final_ok = dir_ok.path().join("pkg.dmg");
+    std::fs::write(part_path_for(&final_ok), &*body).unwrap();
+    let meta_ok = ResumeMeta {
+        version: 1,
+        tag: asset_ok.tag.clone(),
+        built_at: asset_ok.built_at.clone(),
+        asset_id: asset_ok.asset_id,
+        name: asset_ok.name.clone(),
+        url: asset_ok.url.clone(),
+        size: 0,
+        sha256: asset_ok.sha256.clone(),
+        updated_at: asset_ok.updated_at.clone(),
+        etag: None,
+        last_modified: None,
+    };
+    std::fs::write(
+        meta_path_for(&final_ok),
+        serde_json::to_vec(&meta_ok).unwrap(),
+    )
+    .unwrap();
+    let verified = download_resumable_in(
+        dir_ok.path(),
+        &asset_ok,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&verified).unwrap(), *body);
+
+    // Case B: corrupt .part gets 416, discards partial and re-downloads full file.
+    let dir_bad = TempUpdateDir::new("416-bad");
+    let body_bad = Arc::clone(&body);
+    let (base_bad, reqs_bad) = spawn_mock_server(move |req, sock, _| {
+        if req.range.is_some() {
+            let resp = format!(
+                "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{len}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        } else {
+            let hdr = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body_bad.len()
+            );
+            let _ = sock.write_all(hdr.as_bytes());
+            let _ = sock.write_all(&body_bad);
+        }
+    });
+    let mut asset_bad = update_asset(format!("{base_bad}/pkg.dmg"), "pkg.dmg".into(), &body);
+    asset_bad.size = 0;
+    let final_bad = dir_bad.path().join("pkg.dmg");
+    std::fs::write(part_path_for(&final_bad), b"CORRUPT-BYTES-16").unwrap();
+    let meta_bad = ResumeMeta {
+        version: 1,
+        tag: asset_bad.tag.clone(),
+        built_at: asset_bad.built_at.clone(),
+        asset_id: asset_bad.asset_id,
+        name: asset_bad.name.clone(),
+        url: asset_bad.url.clone(),
+        size: 0,
+        sha256: asset_bad.sha256.clone(),
+        updated_at: asset_bad.updated_at.clone(),
+        etag: None,
+        last_modified: None,
+    };
+    std::fs::write(
+        meta_path_for(&final_bad),
+        serde_json::to_vec(&meta_bad).unwrap(),
+    )
+    .unwrap();
+    let recovered = download_resumable_in(
+        dir_bad.path(),
+        &asset_bad,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&recovered).unwrap(), *body);
+    assert_eq!(reqs_bad.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn mismatched_tag_asset_id_or_corrupt_meta_discards_old_part() {
+    let dir = TempUpdateDir::new("mismatch");
+    let body: Arc<Vec<u8>> = Arc::new(b"new-release-payload".to_vec());
+    let body_srv = Arc::clone(&body);
+    let (base, requests) = spawn_mock_server(move |_req, sock, _| {
+        let hdr = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body_srv.len()
+        );
+        let _ = sock.write_all(hdr.as_bytes());
+        let _ = sock.write_all(&body_srv);
+    });
+
+    let mut new_asset = update_asset(format!("{base}/pkg.dmg"), "pkg.dmg".into(), &body);
+    new_asset.tag = "v2.0.0".into();
+    new_asset.asset_id = Some(2002);
+
+    let final_path = dir.path().join("pkg.dmg");
+    std::fs::write(part_path_for(&final_path), b"old-partial-data").unwrap();
+    let old_meta = ResumeMeta {
+        version: 1,
+        tag: "v1.0.0".into(),
+        built_at: String::new(),
+        asset_id: Some(1001),
+        name: "pkg.dmg".into(),
+        url: new_asset.url.clone(),
+        size: body.len() as u64,
+        sha256: new_asset.sha256.clone(),
+        updated_at: String::new(),
+        etag: None,
+        last_modified: None,
+    };
+    std::fs::write(
+        meta_path_for(&final_path),
+        serde_json::to_vec(&old_meta).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        inspect_resume_state_in(dir.path(), &new_asset),
+        ResumeState::Fresh
+    );
+
+    let path = download_resumable_in(
+        dir.path(),
+        &new_asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), *body);
+    assert!(requests.lock().unwrap()[0].range.is_none());
+
+    // Also test corrupt metadata JSON.
+    let _ = std::fs::remove_file(&final_path);
+    std::fs::write(part_path_for(&final_path), b"orphan").unwrap();
+    std::fs::write(meta_path_for(&final_path), b"{not-valid-json").unwrap();
+    assert_eq!(
+        inspect_resume_state_in(dir.path(), &new_asset),
+        ResumeState::Fresh
+    );
+    let path = download_resumable_in(
+        dir.path(),
+        &new_asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), *body);
+    assert!(requests.lock().unwrap()[1].range.is_none());
+}
+
+#[test]
+fn already_verified_installer_skips_download() {
+    let dir = TempUpdateDir::new("already-verified");
+    let body = b"already-on-disk";
+    let asset = update_asset("http://127.0.0.1:9/unused".into(), "pkg.dmg".into(), body);
+    let final_path = dir.path().join("pkg.dmg");
+    std::fs::write(&final_path, body).unwrap();
+
+    assert_eq!(
+        inspect_resume_state_in(dir.path(), &asset),
+        ResumeState::ReadyToInstall {
+            total: body.len() as u64,
+        }
+    );
+
+    let mut ticks = Vec::new();
+    let path = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |done, total| ticks.push((done, total)),
+    )
+    .unwrap();
+    assert_eq!(path, final_path);
+    assert_eq!(ticks, vec![(body.len() as u64, body.len() as u64)]);
+}
+
+#[test]
+fn concurrent_download_for_same_file_is_rejected() {
+    let dir = TempUpdateDir::new("lock");
+    let body = b"locked-payload";
+    let asset = update_asset("http://127.0.0.1:9/unused".into(), "pkg.dmg".into(), body);
+    let lock_path = dir.path().join("pkg.dmg.lock");
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap();
+    lock_file.try_lock().unwrap();
+
+    let err = download_resumable_in(
+        dir.path(),
+        &asset,
+        &AtomicBool::new(false),
+        &AtomicBool::new(false),
+        fast_policy(),
+        |_, _| {},
+    )
+    .unwrap_err();
+    assert!(matches!(err, InstallError::Other(_)), "{err:?}");
 }
 
 #[test]

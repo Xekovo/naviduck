@@ -3,11 +3,12 @@ use super::*;
 use std::time::Duration;
 
 use gpui_kit::Window;
-use naviduck_util::update::{newer_version, nightly_is_newer};
+use naviduck_util::update::{newer_version, nightly_is_newer, normalize_sha256, parse_sha256sums};
 use naviduck_util::update_manifest::Asset as ManifestAsset;
 use serde::Deserialize;
 
-use super::http::{listed_releases, read_updates};
+use super::download::{ResumeState, inspect_resume_state};
+use super::http::{http_get, listed_releases, read_updates};
 
 pub(super) fn manifest_url() -> String {
     format!("https://github.com/{REPO}/releases/download/nightly/latest.json")
@@ -76,6 +77,14 @@ pub struct UpdateAsset {
     pub name: String,
     /// Advertised size from `latest.json`. `0` when the manifest omitted it.
     pub size: u64,
+    /// Release tag that owns this asset (`vX.Y.Z` or `nightly`).
+    pub tag: String,
+    /// Build timestamp for rolling `nightly` releases.
+    pub built_at: String,
+    /// Optional GitHub asset ID when supplied.
+    pub asset_id: Option<u64>,
+    /// Optional asset `updated_at` timestamp when supplied.
+    pub updated_at: String,
 }
 
 #[derive(Clone, Debug)]
@@ -85,10 +94,11 @@ pub struct UpdateInfo {
     pub page_url: String,
     pub notes: String,
     pub asset: Option<UpdateAsset>,
+    pub(super) resume: ResumeState,
 }
 
 pub(crate) enum Availability {
-    Available(UpdateInfo),
+    Available(Box<UpdateInfo>),
     Current,
     Unpublished,
 }
@@ -106,8 +116,10 @@ pub(super) enum Listed<'a> {
 pub(crate) enum InstallError {
     /// The checksum was missing or did not match.
     Checksum,
-    /// The user cancelled before the installer was applied.
+    /// The user cancelled before the installer was applied (removes partial data).
     Cancelled,
+    /// The user paused or closed the dialog before completion (preserves partial data).
+    Paused,
     Other(String),
 }
 
@@ -176,18 +188,27 @@ pub(super) fn pick_asset_for(
         .clone()
         .find(|a| a.kind == preferred)
         .or_else(|| here.find(|_| true))?;
+    let sha256 = if !chosen.sha256.trim().is_empty() {
+        normalize_sha256(&chosen.sha256)
+    } else {
+        normalize_sha256(&chosen.digest)
+    };
     Some(UpdateAsset {
         url: chosen.url.clone(),
-        sha256: chosen.sha256.clone(),
+        sha256,
         name: chosen.name.clone(),
         size: chosen.size,
+        tag: String::new(),
+        built_at: String::new(),
+        asset_id: chosen.id,
+        updated_at: chosen.updated_at.clone(),
     })
 }
 
 /// The installer for this machine. `None` when the release has none, or the
 /// checksum is empty: those are not installed. The dialog then offers the page.
 pub(super) fn installer_for(release: &UpdateRelease) -> Option<UpdateAsset> {
-    let Some(asset) = pick_asset_for(
+    let Some(mut asset) = pick_asset_for(
         &release.assets,
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -200,6 +221,15 @@ pub(super) fn installer_for(release: &UpdateRelease) -> Option<UpdateAsset> {
         );
         return None;
     };
+    asset.tag = release.tag.clone();
+    asset.built_at = release.built_at.clone();
+    if asset.sha256.trim().is_empty()
+        && let Some(sums_asset) = release.assets.iter().find(|a| a.name == "SHA256SUMS")
+        && let Ok(sums_text) = http_get(&sums_asset.url, Duration::from_secs(15))
+        && let Some(found) = parse_sha256sums(&sums_text, &asset.name)
+    {
+        asset.sha256 = found;
+    }
     if asset.sha256.trim().is_empty() {
         tracing::warn!(tag = %release.tag, "update: installer has no checksum");
         return None;
@@ -308,11 +338,17 @@ pub fn fetch_latest_release(include_prerelease: bool) -> Result<Availability, St
         Listed::Current => return Ok(Availability::Current),
         Listed::Chosen(release) => release,
     };
-    Ok(Availability::Available(UpdateInfo {
+    let asset = installer_for(release);
+    let resume = asset
+        .as_ref()
+        .map(inspect_resume_state)
+        .unwrap_or(ResumeState::Fresh);
+    Ok(Availability::Available(Box::new(UpdateInfo {
         version: offered_version(release),
         current: current_label(),
         page_url: release_page(&release.tag),
         notes: release.body.trim().to_string(),
-        asset: installer_for(release),
-    }))
+        asset,
+        resume,
+    })))
 }

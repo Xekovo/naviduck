@@ -720,6 +720,15 @@ update:
   download:
     en: Update
     zh-CN: 更新
+  resume:
+    en: Resume Update
+    zh-CN: 继续更新
+  install_now:
+    en: Install Update
+    zh-CN: 立即安装
+  pause:
+    en: Pause
+    zh-CN: 暂停
   later:
     en: Later
     zh-CN: 以后再说
@@ -729,12 +738,30 @@ update:
   no_asset:
     en: No installer for this computer could be read. Open the release page to download it.
     zh-CN: 没有读到适用于这台电脑的安装包。可以打开发布页下载。
+  resume_hint:
+    en: "Incomplete update detected; download will resume from %{done} / %{total}."
+    zh-CN: "检测到未完成的更新，将从 %{done} / %{total} 继续下载。"
+  resume_hint_unknown:
+    en: "Incomplete update detected; download will resume from %{done}."
+    zh-CN: "检测到未完成的更新，将从 %{done} 继续下载。"
+  ready_hint:
+    en: "Update package is already downloaded and verified; click to install."
+    zh-CN: "检测到已下载完成的更新包，可直接安装。"
   downloading:
     en: Downloading…
     zh-CN: 正在下载…
   downloading_progress:
     en: "Downloading %{percent}% · %{done} / %{total}"
     zh-CN: "正在下载 %{percent}% · %{done} / %{total}"
+  disk_full:
+    en: "Not enough free disk space (need %{need}, available %{available})."
+    zh-CN: "磁盘空间不足，无法下载更新（需要 %{need}，可用 %{available}）。"
+  already_running:
+    en: Another update download is already in progress.
+    zh-CN: 另一个更新下载任务正在进行中。
+  rate_limited:
+    en: GitHub API rate limit reached. Please try again later.
+    zh-CN: GitHub 请求频率受限，请稍后再试。
   installing:
     en: Installing…
     zh-CN: 正在安装…

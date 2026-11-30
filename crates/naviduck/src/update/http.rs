@@ -1,6 +1,8 @@
-use super::manifest::*;
-
 use std::time::Duration;
+
+use rust_i18n::t;
+
+use super::manifest::*;
 
 pub(super) fn read_updates() -> Result<String, HttpFail> {
     match http_get(&manifest_url(), Duration::from_secs(15)) {
@@ -37,9 +39,20 @@ pub(super) struct HttpFail {
     pub(super) detail: String,
 }
 
+pub(super) fn is_rate_limited(status: u16, headers: &ureq::http::HeaderMap) -> bool {
+    status == 429
+        || (status == 403
+            && headers
+                .get("x-ratelimit-remaining")
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.trim() == "0"))
+}
+
 pub(super) fn http_get(url: &str, timeout: Duration) -> Result<String, HttpFail> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
+        .http_status_as_error(false)
+        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
         .build()
         .into();
     let mut response = agent
@@ -47,12 +60,22 @@ pub(super) fn http_get(url: &str, timeout: Duration) -> Result<String, HttpFail>
         .header("User-Agent", USER_AGENT)
         .call()
         .map_err(|err| HttpFail {
-            status: match &err {
-                ureq::Error::StatusCode(code) => Some(*code),
-                _ => None,
-            },
+            status: None,
             detail: err.to_string(),
         })?;
+    let status = response.status().as_u16();
+    if is_rate_limited(status, response.headers()) {
+        return Err(HttpFail {
+            status: Some(status),
+            detail: t!("update.rate_limited").to_string(),
+        });
+    }
+    if status >= 400 {
+        return Err(HttpFail {
+            status: Some(status),
+            detail: format!("http status: {status}"),
+        });
+    }
     response
         .body_mut()
         .read_to_string()
