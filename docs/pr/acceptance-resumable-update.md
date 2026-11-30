@@ -27,5 +27,5 @@
 
 ## 验证边界
 
-- 本地环境未安装 `cargo-deny` / `cargo-audit`，依赖审计由 CI `audit.yml` 覆盖（仅在 `crates/naviduck/Cargo.toml` 的 unix 目标下声明既有的 `libc = "0.2"`，未新增 `Cargo.lock` crate 版本）。
+- CI `Security Audit`（`cargo-deny` / `cargo-audit`）因上游新增漏洞 `RUSTSEC-2026-0620`（`curve25519-dalek 5.0.0`）失败，已通过 `cargo update -p curve25519-dalek` 升级至 `5.1.0` 修复，未新增豁免项；本地未安装 `cargo-deny` / `cargo-audit`，升级后由 CI 复跑验证。
 - 网络流转与状态码由本地 `127.0.0.1` mock HTTP 服务实测验证；真实 GitHub Releases CDN 端到端链路及 Windows `GetDiskFreeSpaceExW` 分支待对应平台/发版验证。
