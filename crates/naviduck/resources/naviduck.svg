@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Naviduck app icon: duck embracing a 3-tier database cylinder. -->
+  <defs>
+    <linearGradient id="crestGrad" gradientUnits="userSpaceOnUse" x1="255" y1="70" x2="295" y2="112">
+      <stop offset="0" stop-color="#FDE438"/>
+      <stop offset="1" stop-color="#FDA606"/>
+    </linearGradient>
+    <radialGradient id="headGrad" gradientUnits="userSpaceOnUse" cx="275" cy="145" r="105">
+      <stop offset="0" stop-color="#FDE033"/>
+      <stop offset="0.65" stop-color="#FDBE05"/>
+      <stop offset="1" stop-color="#FC850D"/>
+    </radialGradient>
+    <linearGradient id="bodyGrad" gradientUnits="userSpaceOnUse" x1="165" y1="195" x2="225" y2="438">
+      <stop offset="0" stop-color="#FEE034"/>
+      <stop offset="0.45" stop-color="#FEA005"/>
+      <stop offset="1" stop-color="#FC4E05"/>
+    </linearGradient>
+    <linearGradient id="innerCurveShadow" gradientUnits="userSpaceOnUse" x1="215" y1="226" x2="170" y2="265">
+      <stop offset="0" stop-color="#D44C02" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#F77F05" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="wingGrad" gradientUnits="userSpaceOnUse" x1="150" y1="265" x2="275" y2="375">
+      <stop offset="0" stop-color="#FDE53A"/>
+      <stop offset="1" stop-color="#FBB80A"/>
+    </linearGradient>
+    <linearGradient id="beakUpper" gradientUnits="userSpaceOnUse" x1="355" y1="148" x2="410" y2="195">
+      <stop offset="0" stop-color="#FD9B18"/>
+      <stop offset="1" stop-color="#F96809"/>
+    </linearGradient>
+    <linearGradient id="beakLower" gradientUnits="userSpaceOnUse" x1="355" y1="185" x2="395" y2="215">
+      <stop offset="0" stop-color="#EC4B02"/>
+      <stop offset="1" stop-color="#CE2800"/>
+    </linearGradient>
+    <radialGradient id="dbTop" gradientUnits="userSpaceOnUse" cx="305" cy="266" r="100">
+      <stop offset="0" stop-color="#A8DAFD"/>
+      <stop offset="0.65" stop-color="#87C9FC"/>
+      <stop offset="1" stop-color="#56ADFA"/>
+    </radialGradient>
+    <linearGradient id="dbBody" gradientUnits="userSpaceOnUse" x1="220" y1="290" x2="408" y2="425">
+      <stop offset="0" stop-color="#1491F7"/>
+      <stop offset="0.55" stop-color="#1B75ED"/>
+      <stop offset="1" stop-color="#0E56DF"/>
+    </linearGradient>
+    <linearGradient id="dbBand" gradientUnits="userSpaceOnUse" x1="219" y1="350" x2="408" y2="350">
+      <stop offset="0" stop-color="#D7EFFD"/>
+      <stop offset="0.5" stop-color="#C4E9FD"/>
+      <stop offset="1" stop-color="#E2F4FE"/>
+    </linearGradient>
+    <clipPath id="dbClip">
+      <path d="M 219,264 L 219,401 A 94.5,29 0 0 0 408,401 L 408,264 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Crest tufts -->
+  <path fill="url(#crestGrad)" d="M 244,111 C 224,104 226,86 248,86 C 266,86 279,94 287,104 Z"/>
+  <path fill="url(#crestGrad)" d="M 280,100 C 272,80 275,69 287,70 C 304,72 318,86 323,106 Z"/>
+
+  <!-- Head and upper neck -->
+  <path fill="url(#headGrad)" d="M 194,195 C 190,138 234,96 291,96 C 338,96 369,129 374,173 C 378,203 356,228 318,232 C 268,237 215,244 185,268 L 194,195 Z"/>
+
+  <!-- Sweeping crescent body -->
+  <path fill="url(#bodyGrad)" d="M 257,228 C 234,190 175,180 132,216 C 85,256 79,330 116,383 C 155,436 238,452 316,431 C 274,428 242,404 226,380 C 174,362 152,300 185,266 C 206,244 233,234 257,228 Z"/>
+  <!-- Soft shadow beneath the upper crescent shoulder -->
+  <path fill="url(#innerCurveShadow)" d="M 257,228 C 228,225 184,233 156,264 L 165,282 C 185,252 225,235 257,228 Z"/>
+  <!-- Upper crescent rim highlight -->
+  <path fill="#FEE23A" opacity="0.65" d="M 255,227 C 233,191 176,182 134,217 C 108,239 95,271 95,305 C 98,274 114,244 142,223 C 181,193 230,200 255,227 Z"/>
+
+  <!-- 3-tier database cylinder -->
+  <g>
+    <g clip-path="url(#dbClip)">
+      <path fill="url(#dbBody)" d="M 219,264 L 408,264 L 408,430 L 219,430 Z"/>
+      <!-- Tier separator bands -->
+      <path fill="url(#dbBand)" d="M 219,306 A 94.5,27.5 0 0 0 408,306 L 408,315 A 94.5,27.5 0 0 1 219,315 Z"/>
+      <path fill="url(#dbBand)" d="M 219,353 A 94.5,27.5 0 0 0 408,353 L 408,362 A 94.5,27.5 0 0 1 219,362 Z"/>
+    </g>
+    <!-- Top cap ellipse -->
+    <ellipse cx="313.5" cy="263.5" rx="94.5" ry="27.5" fill="url(#dbTop)"/>
+  </g>
+
+  <!-- Wing wrapping around the cylinder -->
+  <path fill="url(#wingGrad)" d="M 163,257 C 176,257 186,267 194,282 C 213,315 247,331 277,339 C 292,343 295,358 286,369 C 272,384 234,390 202,384 C 154,375 129,336 135,293 C 138,270 149,257 163,257 Z"/>
+
+  <!-- Beak -->
+  <path fill="url(#beakLower)" d="M 318,187 C 330,213 360,217 392,208 C 418,200 432,185 431,174 C 404,190 355,193 318,187 Z"/>
+  <path fill="url(#beakUpper)" d="M 318,187 C 334,180 344,162 356,152 C 365,146 376,154 388,162 C 402,169 418,167 427,170 C 433,172 431,180 419,185 C 392,196 346,198 318,187 Z"/>
+
+  <!-- Eye -->
+  <ellipse cx="305.5" cy="154.5" rx="14.5" ry="18.5" fill="#34291E"/>
+  <ellipse cx="310" cy="147" rx="4.2" ry="5.5" fill="#FAFAFC"/>
+</svg>
