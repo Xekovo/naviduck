@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use naviduck_util::update::hex_encode;
 use sha2::{Digest as _, Sha256};
 
-use super::cache::{Cache, regular_file_len, saved_bytes};
+#[cfg(unix)]
+use super::cache::regular_file_len;
+use super::cache::{Cache, saved_bytes};
 use super::download::download_verified_in;
 use super::manifest::{InstallError, MAX_DOWNLOAD, UpdateAsset};
 
@@ -91,7 +93,10 @@ impl Server {
                 let deadline = Instant::now() + Duration::from_secs(15);
                 let mut socket = loop {
                     match listener.accept() {
-                        Ok((socket, _)) => break socket,
+                        Ok((socket, _)) => {
+                            socket.set_nonblocking(false).unwrap();
+                            break socket;
+                        }
                         Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                             assert!(Instant::now() < deadline, "no update request arrived");
                             std::thread::sleep(Duration::from_millis(5));
@@ -213,7 +218,10 @@ fn pausing_during_a_failed_request_is_not_reported_as_a_transport_error() {
             let deadline = Instant::now() + Duration::from_secs(15);
             let mut socket = loop {
                 match listener.accept() {
-                    Ok((socket, _)) => break socket,
+                    Ok((socket, _)) => {
+                        socket.set_nonblocking(false).unwrap();
+                        break socket;
+                    }
                     Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                         assert!(Instant::now() < deadline, "no update request arrived");
                         std::thread::sleep(Duration::from_millis(5));
