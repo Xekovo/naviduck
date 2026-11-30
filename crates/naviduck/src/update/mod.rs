@@ -15,6 +15,7 @@ const REPO: &str = "ekovovo/naviduck";
 mod download;
 mod http;
 mod manifest;
+mod resume;
 mod ui;
 
 #[cfg(test)]

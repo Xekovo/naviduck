@@ -81,6 +81,9 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage"] }
 objc2-foundation = { version = "0.3", features = ["NSData"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [package.metadata.generate-rpm]
 name = "naviduck"
 assets = [

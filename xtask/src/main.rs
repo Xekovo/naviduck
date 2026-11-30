@@ -85,6 +85,9 @@ fn manifest(args: &[String]) -> Result<()> {
             size: size
                 .parse()
                 .map_err(|_| format!("{}:{}: bad size", meta, line + 1))?,
+            id: None,
+            updated_at: String::new(),
+            digest: String::new(),
         });
     }
     let manifest = Manifest {

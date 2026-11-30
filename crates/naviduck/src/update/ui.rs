@@ -56,7 +56,7 @@ fn show_check(
         Settings::update(cx, |s| s.update_checked_unix = Some(at));
     }
     match found {
-        Ok(Availability::Available(info)) => open_dialog(info, window, cx),
+        Ok(Availability::Available(info)) => open_dialog(*info, window, cx),
         Ok(Availability::Current) if manual => {
             window.push_notification(t!("update.uptodate").to_string(), cx);
         }
@@ -71,12 +71,15 @@ fn show_check(
 }
 
 fn open_dialog(info: UpdateInfo, window: &mut Window, cx: &mut App) {
+    let resume = info.resume.clone();
     let view = cx.new(|_| UpdateDialog {
         info,
+        resume,
         progress: None,
         installing: false,
         phase: None,
         cancel: Arc::new(AtomicBool::new(false)),
+        pause: Arc::new(AtomicBool::new(false)),
     });
     let version = view.read(cx).info.version.clone();
     window.open_dialog(cx, move |dialog, window, _| {
@@ -89,24 +92,36 @@ fn open_dialog(info: UpdateInfo, window: &mut Window, cx: &mut App) {
 
 struct UpdateDialog {
     info: UpdateInfo,
+    resume: ResumeState,
     /// `(downloaded, total)` while a download is in flight. `total` is 0 when
     /// the size is unknown. `None` shows the action buttons.
     progress: Option<(u64, u64)>,
-    /// The file is on disk and install has started. Cancel no longer applies.
+    /// The file is on disk and install has started. Cancel and pause no longer apply.
     installing: bool,
     /// The install step currently running. `None` until the installer reports one.
     phase: Option<InstallPhase>,
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+}
+
+impl Drop for UpdateDialog {
+    fn drop(&mut self) {
+        // Closing the dialog mid-download pauses instead of cancelling so `.part` is preserved.
+        if self.progress.is_some() && !self.installing && !self.cancel.load(Ordering::Relaxed) {
+            self.pause.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Applies download ticks to the dialog. Percentage-sized steps only, so a
 /// 64 KiB chunk does not repaint on its own.
 async fn watch_download(
     view: gpui_kit::WeakEntity<UpdateDialog>,
+    initial: Option<(u64, u64)>,
     rx: std::sync::mpsc::Receiver<(u64, u64)>,
     cx: &mut gpui_kit::AsyncWindowContext,
 ) {
-    let mut shown: Option<(u64, u64)> = None;
+    let mut shown: Option<(u64, u64)> = initial;
     loop {
         let mut latest = None;
         let mut closed = false;
@@ -229,21 +244,28 @@ impl UpdateDialog {
             return;
         };
         self.cancel.store(false, Ordering::Relaxed);
+        self.pause.store(false, Ordering::Relaxed);
         self.installing = false;
         self.phase = None;
-        // Show the bar on the click itself. The first byte waits on DNS and
-        // TLS, and a still-enabled button looks like the click did nothing.
-        self.progress = Some((0, asset.size));
+        // Start the bar from any resumed byte offset so the UI does not flash 0% while connecting.
+        let initial = match self.resume {
+            ResumeState::Partial { downloaded, total } => (downloaded, total),
+            ResumeState::ReadyToInstall { total } => (total, total),
+            ResumeState::Fresh => (0, asset.size),
+        };
+        self.progress = Some(initial);
         cx.notify();
         let page = self.info.page_url.clone();
         let cancel = Arc::clone(&self.cancel);
+        let pause = Arc::clone(&self.pause);
+        let asset_for_resume = asset.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         cx.spawn_in(window, async move |this, cx| {
             let view = this.clone();
-            let watch = cx.spawn(async move |cx| watch_download(view, rx, cx).await);
+            let watch = cx.spawn(async move |cx| watch_download(view, Some(initial), rx, cx).await);
             let downloaded = cx
                 .background_spawn(async move {
-                    download_verified(&asset, &cancel, |done, total| {
+                    download_resumable(&asset, &cancel, &pause, |done, total| {
                         let _ = tx.send((done, total));
                     })
                 })
@@ -251,12 +273,19 @@ impl UpdateDialog {
             let result = match downloaded {
                 Err(err) => Err(err),
                 Ok(path) => {
-                    let cancelled = this
-                        .update_in(cx, |dialog, _, _| dialog.cancel.load(Ordering::Relaxed))
-                        .unwrap_or(false);
+                    let (cancelled, paused) = this
+                        .update_in(cx, |dialog, _, _| {
+                            (
+                                dialog.cancel.load(Ordering::Relaxed),
+                                dialog.pause.load(Ordering::Relaxed),
+                            )
+                        })
+                        .unwrap_or((false, false));
                     if cancelled {
                         cleanup_download(&path);
                         Err(InstallError::Cancelled)
+                    } else if paused {
+                        Err(InstallError::Paused)
                     } else {
                         let (phase_tx, phase_rx) = std::sync::mpsc::channel();
                         let view = this.clone();
@@ -279,10 +308,7 @@ impl UpdateDialog {
                                         }
                                         Ok(delivery)
                                     }
-                                    Err(detail) => {
-                                        cleanup_download(&path);
-                                        Err(InstallError::Other(detail))
-                                    }
+                                    Err(detail) => Err(InstallError::Other(detail)),
                                 }
                             })
                             .await;
@@ -292,10 +318,18 @@ impl UpdateDialog {
                 }
             };
             watch.await;
+            let next_resume = match &result {
+                Err(InstallError::Cancelled | InstallError::Checksum) | Ok(_) => ResumeState::Fresh,
+                Err(InstallError::Paused | InstallError::Other(_)) => {
+                    cx.background_spawn(async move { inspect_resume_state(&asset_for_resume) })
+                        .await
+                }
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.progress = None;
                 this.installing = false;
                 this.phase = None;
+                this.resume = next_resume;
                 match result {
                     #[cfg(target_os = "macos")]
                     Ok(Delivery::Replaced) => {
@@ -306,21 +340,58 @@ impl UpdateDialog {
                         window.push_notification(t!("update.handed_off").to_string(), cx);
                         window.close_dialog(cx);
                     }
-                    Err(InstallError::Cancelled) => {}
+                    Err(InstallError::Cancelled | InstallError::Paused) => {
+                        cx.notify();
+                    }
                     Err(InstallError::Checksum) => {
                         window.push_notification(t!("update.bad_checksum").to_string(), cx);
                         cx.open_url(&page);
+                        cx.notify();
                     }
                     Err(InstallError::Other(detail)) => {
                         window.push_notification(
                             t!("update.install_failed", detail = detail).to_string(),
                             cx,
                         );
+                        cx.notify();
                     }
                 }
             });
         })
         .detach();
+    }
+}
+
+fn resume_hint_text(resume: &ResumeState) -> Option<String> {
+    match resume {
+        ResumeState::Fresh => None,
+        ResumeState::Partial { downloaded, total } if *total > 0 => Some(
+            t!(
+                "update.resume_hint",
+                done = format_bytes(*downloaded),
+                total = format_bytes(*total)
+            )
+            .to_string(),
+        ),
+        ResumeState::Partial { downloaded, .. } => Some(
+            t!(
+                "update.resume_hint_unknown",
+                done = format_bytes(*downloaded)
+            )
+            .to_string(),
+        ),
+        ResumeState::ReadyToInstall { .. } => Some(t!("update.ready_hint").to_string()),
+    }
+}
+
+fn primary_action_label(has_asset: bool, resume: &ResumeState) -> String {
+    if !has_asset {
+        return t!("update.open_page").to_string();
+    }
+    match resume {
+        ResumeState::Fresh => t!("update.download").to_string(),
+        ResumeState::Partial { .. } => t!("update.resume").to_string(),
+        ResumeState::ReadyToInstall { .. } => t!("update.install_now").to_string(),
     }
 }
 
@@ -334,6 +405,13 @@ impl Render for UpdateDialog {
         let installing = self.installing;
         let phase = self.phase;
         let cancel = Arc::clone(&self.cancel);
+        let pause = Arc::clone(&self.pause);
+        let hint = if progress.is_none() && has_asset && !installing {
+            resume_hint_text(&self.resume)
+        } else {
+            None
+        };
+        let go_label = primary_action_label(has_asset, &self.resume);
         v_flex()
             .gap_2()
             .w_full()
@@ -343,17 +421,29 @@ impl Render for UpdateDialog {
             .when(progress.is_none() && !has_asset && !installing, |col| {
                 col.child(t!("update.no_asset").to_string())
             })
+            .when_some(hint, |col, text| col.child(text))
             .when(installing, |col| col.child(install_progress(phase)))
             .when(!installing, |col| {
                 col.when_some(progress, |col, (done, total)| {
                     col.child(download_progress_bar(done, total)).child(
-                        h_flex().justify_end().w_full().child(
-                            Button::new("update-cancel")
-                                .label(t!("dialog.cancel").to_string())
-                                .on_click(move |_, _, _| {
-                                    cancel.store(true, Ordering::Relaxed);
-                                }),
-                        ),
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .w_full()
+                            .child(
+                                Button::new("update-pause")
+                                    .label(t!("update.pause").to_string())
+                                    .on_click(move |_, _, _| {
+                                        pause.store(true, Ordering::Relaxed);
+                                    }),
+                            )
+                            .child(
+                                Button::new("update-cancel")
+                                    .label(t!("dialog.cancel").to_string())
+                                    .on_click(move |_, _, _| {
+                                        cancel.store(true, Ordering::Relaxed);
+                                    }),
+                            ),
                     )
                 })
             })
@@ -368,27 +458,16 @@ impl Render for UpdateDialog {
                                 .label(t!("update.later").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
-                        .child(
-                            Button::new("update-go")
-                                .primary()
-                                .label(
-                                    if has_asset {
-                                        t!("update.download")
-                                    } else {
-                                        t!("update.open_page")
-                                    }
-                                    .to_string(),
-                                )
-                                .on_click(move |_, window, cx| {
-                                    if has_asset {
-                                        let _ =
-                                            weak.update(cx, |this, cx| this.download(window, cx));
-                                    } else {
-                                        cx.open_url(&page);
-                                        window.close_dialog(cx);
-                                    }
-                                }),
-                        ),
+                        .child(Button::new("update-go").primary().label(go_label).on_click(
+                            move |_, window, cx| {
+                                if has_asset {
+                                    let _ = weak.update(cx, |this, cx| this.download(window, cx));
+                                } else {
+                                    cx.open_url(&page);
+                                    window.close_dialog(cx);
+                                }
+                            },
+                        )),
                 )
             })
     }
