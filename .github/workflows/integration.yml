@@ -18,7 +18,8 @@ env:
   RUST_TOOLCHAIN: 1.99.0
 
 jobs:
-  live:
+  # ── Relational databases (MySQL, MariaDB, PostgreSQL) ──────────────
+  relational:
     name: mysql mariadb postgres
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -35,9 +36,84 @@ jobs:
         with:
           key: linux-integration
       - name: start databases
-        run: docker compose up -d --wait
+        run: docker compose up -d --wait mysql mariadb postgres ssh
       - name: live tests
         run: NAVIDUCK_LIVE=1 cargo test -p naviduck-db -p naviduck-schema -p naviduck-query --lib --test live --locked
       - name: stop databases
+        if: always()
+        run: docker compose down
+
+  # ── Redis ──────────────────────────────────────────────────────────
+  redis:
+    name: redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-integration-redis
+      - name: start redis
+        run: docker compose up -d --wait redis
+      - name: live tests
+        run: NAVIDUCK_REDIS_LIVE=1 cargo test -p naviduck-redis --test live --locked
+      - name: stop redis
+        if: always()
+        run: docker compose down
+
+  # ── MongoDB ────────────────────────────────────────────────────────
+  mongodb:
+    name: mongodb
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-integration-mongodb
+      - name: start mongodb
+        run: docker compose up -d --wait mongo
+      - name: live tests
+        run: NAVIDUCK_MONGO_LIVE=1 cargo test -p naviduck-mongodb --test live --locked
+      - name: stop mongodb
+        if: always()
+        run: docker compose down
+
+  # ── Microsoft SQL Server ───────────────────────────────────────────
+  mssql:
+    name: mssql
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-integration-mssql
+      - name: start mssql
+        run: docker compose up -d --wait mssql
+      - name: live tests
+        run: NAVIDUCK_MSSQL_LIVE=1 cargo test -p naviduck-mssql --test live --locked
+      - name: stop mssql
         if: always()
         run: docker compose down

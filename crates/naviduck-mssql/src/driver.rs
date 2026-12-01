@@ -115,8 +115,52 @@ fn parse_ado_params(raw: &str) -> DbResult<HashMap<String, String>> {
     Ok(map)
 }
 
+/// How the server certificate is validated during the TLS handshake.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum CertTrust {
+    /// Validate against the system trust roots.
+    System,
+    /// Skip validation (`TrustServerCertificate=true`).
+    Any,
+    /// Validate against this CA file (`TrustServerCertificateCA=...`).
+    Ca(String),
+}
+
+/// Maps the ADO.NET trust options onto a [`CertTrust`]. `tiberius` panics when both
+/// `trust_cert` and `trust_cert_ca` are set, so a conflicting pair is a parameter error.
+fn ado_trust(ado: &HashMap<String, String>) -> DbResult<CertTrust> {
+    let trust_any = ado
+        .get("trustservercertificate")
+        .is_some_and(|v| is_truthy(v));
+    let ca = ado
+        .get("trustservercertificateca")
+        .filter(|ca| !ca.trim().is_empty());
+    match (trust_any, ca) {
+        (true, Some(_)) => Err(DbError::coded(
+            "naviduck.bad_params",
+            rust_i18n::t!(
+                "database.mssql_bad_params",
+                detail =
+                    "TrustServerCertificate and TrustServerCertificateCA are mutually exclusive"
+            ),
+        )),
+        (true, None) => Ok(CertTrust::Any),
+        (false, Some(ca)) => Ok(CertTrust::Ca(ca.clone())),
+        (false, None) => Ok(CertTrust::System),
+    }
+}
+
+fn apply_trust(cfg: &mut Config, trust: &CertTrust) {
+    match trust {
+        CertTrust::System => {}
+        CertTrust::Any => cfg.trust_cert(),
+        CertTrust::Ca(ca) => cfg.trust_cert_ca(ca.clone()),
+    }
+}
+
 pub(crate) fn build_config(params: &ConnectParams) -> DbResult<Config> {
     let ado = parse_ado_params(&params.params)?;
+    let trust = ado_trust(&ado)?;
     let mut cfg = Config::new();
     let tls_host = params.tls_host.as_deref().unwrap_or(&params.host);
     cfg.host(tls_host);
@@ -143,37 +187,32 @@ pub(crate) fn build_config(params: &ConnectParams) -> DbResult<Config> {
             );
         }
         cfg.encryption(EncryptionLevel::Required);
-        // `tiberius` panics if both `trust_cert` and `trust_cert_ca` are called on one Config.
         if !ssl.verify_server_cert {
             cfg.trust_cert();
         } else if let Some(ca) = &ssl.ca_cert {
             cfg.trust_cert_ca(ca.to_string_lossy().into_owned());
-        } else if ado
-            .get("trustservercertificate")
-            .is_some_and(|v| is_truthy(v))
-        {
-            cfg.trust_cert();
+        } else {
+            apply_trust(&mut cfg, &trust);
         }
     } else if let Some(enc) = ado.get("encrypt") {
         let lower = enc.trim().to_ascii_lowercase();
         match lower.as_str() {
             "true" | "yes" | "strict" => {
                 cfg.encryption(EncryptionLevel::Required);
-                if ado
-                    .get("trustservercertificate")
-                    .is_some_and(|v| is_truthy(v))
-                {
-                    cfg.trust_cert();
-                } else if let Some(ca) = ado.get("trustservercertificateca") {
-                    cfg.trust_cert_ca(ca);
-                }
+                apply_trust(&mut cfg, &trust);
             }
             "danger_plaintext" => cfg.encryption(EncryptionLevel::NotSupported),
-            _ => cfg.encryption(EncryptionLevel::Off),
+            _ => {
+                // `Encrypt=false` is TDS ENCRYPT_OFF: the login packet is still encrypted.
+                cfg.encryption(EncryptionLevel::Off);
+                apply_trust(&mut cfg, &trust);
+            }
         }
     } else {
-        // Explicit plaintext when SSL is disabled in naviduck's SSL tab.
+        // ENCRYPT_OFF still encrypts the login packet, so a self-signed server
+        // certificate is rejected unless the ADO.NET parameters trust it.
         cfg.encryption(EncryptionLevel::Off);
+        apply_trust(&mut cfg, &trust);
     }
 
     Ok(cfg)
@@ -673,6 +712,48 @@ mod tests {
         assert!(build_config(&params).is_err());
 
         params.params = "Authentication=ActiveDirectoryPassword".into();
+        assert!(build_config(&params).is_err());
+    }
+
+    #[test]
+    fn ado_trust_reads_trust_server_certificate() {
+        let mut ado = HashMap::new();
+        assert_eq!(ado_trust(&ado).unwrap(), CertTrust::System);
+
+        ado.insert("trustservercertificate".into(), "false".into());
+        assert_eq!(ado_trust(&ado).unwrap(), CertTrust::System);
+
+        ado.insert("trustservercertificate".into(), "yes".into());
+        assert_eq!(ado_trust(&ado).unwrap(), CertTrust::Any);
+
+        let mut ado = HashMap::new();
+        ado.insert("trustservercertificateca".into(), "/tmp/ca.pem".into());
+        assert_eq!(
+            ado_trust(&ado).unwrap(),
+            CertTrust::Ca("/tmp/ca.pem".into())
+        );
+
+        ado.insert("trustservercertificate".into(), "true".into());
+        assert!(ado_trust(&ado).is_err());
+    }
+
+    #[test]
+    fn config_applies_trust_without_encrypt() {
+        let mut params = ConnectParams {
+            host: "127.0.0.1".into(),
+            port: 1433,
+            user: "sa".into(),
+            password: Some("Secret".into()),
+            ..ConnectParams::default()
+        };
+        // ENCRYPT_OFF still encrypts the login packet, so trust must apply alone.
+        params.params = "TrustServerCertificate=true".into();
+        assert!(build_config(&params).is_ok());
+
+        params.params = "Encrypt=false;TrustServerCertificateCA=/tmp/ca.pem".into();
+        assert!(build_config(&params).is_ok());
+
+        params.params = "TrustServerCertificate=true;TrustServerCertificateCA=/tmp/ca.pem".into();
         assert!(build_config(&params).is_err());
     }
 
