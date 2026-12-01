@@ -24,6 +24,9 @@ fn mssql_params() -> ConnectParams {
         user: "sa".into(),
         password: Some("naviduck!123A".into()),
         database: Some("master".into()),
+        // The container generates a self-signed certificate, and even ENCRYPT_OFF
+        // encrypts the login packet, so the certificate must be trusted.
+        params: "TrustServerCertificate=true".into(),
         ..ConnectParams::default()
     }
 }
