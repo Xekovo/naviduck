@@ -15,7 +15,7 @@
 | M0 参考资料与设计文档 | 完成 | `m0-reference-and-specs` | 00 ~ 03、10、11 | |
 | M1 应用外壳和连接管理 | 完成 | `m1-shell-connection` | 10-shell、11-connection | 部分 token 仍是暂定值，待 AX 实测（见第 3 节） |
 | M2 对象树、对象选项卡、表查看器 | 完成 | `m2-specs`、`m2-objects-grid`、`m2-visual-acceptance` | 20-objects、21-table-viewer | 并排目测、AX 实测 token 修正、10 万行滚动 spike 与实库数据走查均已补齐；见 [M2 视觉验收记录](pr/acceptance-m2-visual.md) |
-| M3 查询编辑器 | 进行中 | `feat/m3`、`codex/m3-completion` | 30-query-editor、31-query-results | 运行/选择/当前语句/停止、存储过程、结果上限和命令列交互验收已补齐；剩配色、解释视图和消息措辞的目测项。见 [本机验收记录](pr/acceptance-m3.md)。查询创建工具（F-QRY-013）移到 M7 |
+| M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 未开始 | | 03-plugin-api | |
 | M6 导入导出 | 未开始 | | | |
@@ -46,7 +46,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 结果：结果选项卡、消息、摘要、固定、位置、命名、可编辑结果、保留之前的查询结果 | 完成 | 提交流程提成 `naviduck_grid::commit`；结果有单元格编辑器和只读表单视图。保留结果时标签有关闭按钮；右键动作挂在查询编辑器上 |
 | 查询分析和状态 [My] | 完成 | 31 第 4.5 节 |
 | 查询解释：网格、文本、JSON、可视化、统计信息 | 完成 | 计划解析、占比、统计和布局在 `naviduck_util::explain` |
-| 编辑：查找替换、格式菜单、美化 SQL、简化 SQL、剪贴板堆栈、缩放、语法配色实测 | 部分 | 功能都已完成；语法配色与 Navicat 的并排实测未做，偏好设置可自定义 |
+| 编辑：查找替换、格式菜单、美化 SQL、简化 SQL、剪贴板堆栈、缩放、语法配色实测 | 完成 | 语法配色已按 Navicat 17 并排实测更新 `themes/navicat.json`（浅/深色），偏好设置仍可自定义 |
 | 代码补全与代码补全信息 | 完成 | `naviduck_db::outline`，关键字和内置函数在 `naviduck-db` 的方言里 |
 | 代码段，信息窗格的预览、代码段、标识符页 | 完成 | 存储在 `naviduck_app_state::snippets` |
 | 保存查询、对象分类“查询”、外部文件 | 完成 | `naviduck_model::queries` |
@@ -406,7 +406,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 | SQLite 加密数据库、新建 SQLite 2 不支持 | M1 | 已决定不做。见上一行 |
 | 结果网格每个可排序列的表头都显示默认排序图标，Navicat 只在已排序的列上显示 | M2 | 自绘表头，或向 gpui-component 提议选项 |
 | 修改标记颜色（已修改单元格、待删除行）是暂定值 | M2 | 与 Navicat 并排实测后替换 |
-| SQL 编辑器的语法配色未与 Navicat 并排实测 | M2 | 与 Navicat 并排实测后替换 `themes/navicat.json`；偏好设置“编辑器”页可以自定义 |
+| SQL 编辑器的语法配色未与 Navicat 并排实测 | M2 | 已于 M3 视觉验收按 Navicat 17 并排实测替换 `themes/navicat.json`（浅/深色）；偏好设置“编辑器”页仍可自定义 |
 | 表查看器的总行数查询和数据查询共用一个会话，按顺序执行 | M2 | 大表 COUNT 拖慢翻页时另开会话 |
 | 关闭有未提交修改的表查看器时，gpui-kit 的关闭按钮隐藏，标题里用 ● 代替：gpui-kit 没有关闭前询问的钩子，靠 `Panel::closable` 拒绝关闭再由 `naviduck_ui::tabs` 的关闭守卫询问 | M2 | gpui-kit 提供关闭前钩子后改用它 |
 | MySQL 的 UPDATE 不检查是否匹配到行：它报告的是实际改变的行数 | M2 | 需要时对会话打开 `CLIENT_FOUND_ROWS` |

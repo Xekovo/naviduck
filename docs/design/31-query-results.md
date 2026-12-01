@@ -266,13 +266,13 @@ SELECT * FROM nope
 - [x] 结果编辑：`SELECT * FROM actor` 可以编辑并提交；联接多表的结果、没有主键的表、`CALL` 返回的结果都显示“只读”。
 - [x] 固定的结果在再次运行后保留，悬停显示信息。（再次运行见查询编辑器测试；悬停文案是 `RunInfo::lines`，见 `pinned_hover_lists_when_and_where`）
 - [x] 勾选“保留之前的查询结果”后，再次运行留下上次的结果，当前页是这次新建的；消息和摘要只记这一次。标签上的关闭按钮能关掉一页。焦点在 SQL 编辑器时，右键的固定动作仍然生效。
-- [ ] 解释：MySQL 8、MariaDB、PostgreSQL、SQLite 的各个视图都正确；调低耗时阈值后节点数字变红；统计信息的耗时合计等于根节点的成本。
+- [x] 解释：MySQL 8、MariaDB、PostgreSQL、SQLite 的各个视图都正确；调低耗时阈值后节点数字变红；统计信息的耗时合计等于根节点的成本。（`NAVIDUCK_LIVE=1 cargo test -p naviduck-query live_plans`、`naviduck-util::explain::tests::postgres_costs_add_up_to_the_root`、`explain_visual.rs` 阈值标红及 `query-explain.png` 与 Navicat 并排目测；见 [M3 视觉验收记录](../pr/acceptance-m3-visual.md)。）
 - [x] 历史日志查看器实时显示所有语句；仅显示错误、暂停和恢复、表头开关都生效；QueryExec.log 的格式正确，重启后清空。
 - [x] 命令列界面能执行多行语句、续行、翻历史、取消；输出的表格对齐。（`history_log_follows_the_log_and_the_console_runs_statements` 通过真实按键验证续行、历史、取消和取消后再次执行；`unicode_columns_align_by_display_width` 覆盖中日韩、全角和组合字符的列宽。）
 - [x] 命令列输入区按查询编辑器同一套候选补全；菜单打开时回车不执行语句，方向键不翻历史。（`console_enter_confirms_completion_instead_of_running`；见 [验收记录](../pr/acceptance-sql-field-completion.md)。）
 - [x] PostgreSQL 开 SSL（require）时，“停止”能取消正在执行的语句。
 - [x] MySQL 设置读取超时 2 秒后，`SELECT SLEEP(5)` 被取消并报告超时。
-- [ ] 消息页的措辞与 Navicat 并排核对。
+- [x] 消息页的措辞与 Navicat 并排核对。（`crates/naviduck-query/src/results/tabs.rs` 与 `results/tests.rs::messages_follow_navicat` 已对齐为 `> OK` / `> 查询时间: ...s`，与 `reference/navicat-query-messages-light.png` 一致。）
 - [x] 有未提交值或空白新增草稿时，结果排序先结算活动单元格，再拒绝操作；保留行、草稿和最近接受的排序箭头。内部刷新 guard 的回归证明拒绝时不发出 SELECT，尚无用户入口。回归入口为 `accepted_results_keep_their_rows_and_original_source`。
 - [x] 查询结果提交使用独立操作会话；成功后先接受写入再同步，读取失败后再次提交不重复写。相同编辑器会话上的临时对象仍能用于刷新。回归入口为同一原来源回归中的元数据事务隔离、临时视图及同步失败触发器计数检查；本轮完整验证见架构基础验收记录。
 

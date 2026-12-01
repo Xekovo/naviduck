@@ -229,7 +229,7 @@ Navicat 的 nib 中几乎所有颜色都是 AppKit 语义色。在 718 个 nib �
 | `color.icon_teal` | 同上 | `#0e8a80ff` | `#4ecdc4ff` |
 | `color.find_highlight` | `findHighlightColor`（即 systemYellow，管理连接窗口等处的搜索高亮，文字固定用黑色） | `#ffcc00ff` | `#ffd60aff` |
 
-SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底色、文字、当前行、行号分别取 `color.control_bg`、`color.label`、`color.fill_tertiary`、`color.label_tertiary`，写在 `themes/navicat.json` 的 `highlight` 中；语法配色暂用 gpui-component 默认主题的值，待与 Navicat 并排实测后替换。
+SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底色、文字、当前行、行号分别取 `color.control_bg`、`color.label`、`color.fill_tertiary`、`color.label_tertiary`，写在 `themes/navicat.json` 的 `highlight` 中；浅深色语法配色已按 Navicat 17 并排实测对齐（注释灰 `#808080`/`#9D9D9D`、字符串红 `#C41A16`/`#F28B82`、数字绿 `#1C7D43`/`#81C995`、关键字蓝 `#0433ff`/`#87B1F6`）。
 
 连接颜色（F-CONN-014）的候选色板使用 systemRed、systemOrange、systemYellow、systemGreen、systemBlue、systemPurple、systemGray，取值见 `reference/colors.json`，具体列表在 M1 连接规格中确认。
 

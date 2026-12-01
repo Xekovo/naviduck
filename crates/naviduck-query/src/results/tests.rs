@@ -93,7 +93,7 @@ fn messages_follow_navicat() {
         message_block("SELECT 1", &ok, Duration::from_millis(2)),
         format!(
             "SELECT 1\n> NOTICE: hi\n> OK\n> {}: 0.002s\n\n",
-            t!("query.time")
+            t!("query.info_query_time")
         )
     );
     let upd: naviduck_db::DbResult<Vec<ResultSet>> = Ok(vec![ResultSet {
