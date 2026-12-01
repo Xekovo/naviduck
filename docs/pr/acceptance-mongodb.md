@@ -26,7 +26,7 @@
 - 静态检查：`scripts/check-raw-px.sh`、`scripts/check-i18n.sh`、`scripts/check-dialect-branches.sh`、`scripts/check-deps.sh`、`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings` 全过。
 - 离线测试：`cargo test --workspace --offline` 全工作区通过（含 `naviduck-mongodb` 8 项单测、`naviduck-doc` headless UI 测试、`naviduck-headless`、`naviduck-navigator`、`naviduck-ui`、`naviduck` 全套用例）。
 - 截图目测（`target/snapshots/`）：`picker.png`（NoSQL 分类与 MongoDB 图标）、`mongo-navigator.png`、`mongo-viewer-tree.png`、`mongo-viewer-table.png`、`mongo-viewer-json.png`、`mongo-viewer-dark.png`、`mongo-console.png`、`mongo-console-dark.png` 共 8 张截图全部逐张查看通过，浅深色对比度、截断与图标显示正常。
-- 实库测试（`docker-compose.yml` `mongo:8` 服务与 `crates/naviduck-mongodb/tests/live.rs`）：测试套件已编译通过检查，但当前环境未运行 Docker / OrbStack 守护进程（`~/.orbstack/run/docker.sock` 不存在），`NAVIDUCK_MONGO_LIVE=1` 实库用例待启动 Docker 后补跑。
+- 实库测试（`docker-compose.yml` `mongo:8` 服务与 `crates/naviduck-mongodb/tests/live.rs`）：启动 OrbStack 后执行 `docker compose up -d --wait mongo && NAVIDUCK_MONGO_LIVE=1 cargo test -p naviduck-mongodb --test live && docker compose down`，2 项实库用例（`connects_reports_version_and_rejects_bad_credentials`、`collection_lifecycle_crud_query_and_commands_round_trip`）全部通过。
 
 ## 已知偏差（详见 142-mongodb.md 第 6 节）
 

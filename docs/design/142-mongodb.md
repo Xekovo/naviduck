@@ -217,4 +217,4 @@ GPUI feature crate，遵守依赖方向规则（仅依赖 `naviduck-session`、`
 - [x] 命令面板：支持 `show`、`db.runCommand` 与 `db.<coll>.*` 语句、切换数据库、结果渲染与错误标红；历史日志记录（`FakeDocDriver` 截图与命令解析/执行单测通过）。
 - [x] 能力字段 `initial_database` 驱动表单；无产品名分支；`check-dialect-branches.sh`、`check-deps.sh`、`check-i18n.sh`、`check-raw-px.sh` 全过。
 - [x] 第 5 节离线检查全过（fmt/clippy/全工作区测试）；`progress.md` 更新；验收记录 `../pr/acceptance-mongodb.md`。
-- [ ] `NAVIDUCK_MONGO_LIVE=1` 实库测试（10 项：连接/认证失败、系统库过滤、集合增删改名、find 过滤排序分页、文档增改删、索引只读、命令执行、URI 连入）待本机 Docker/OrbStack 启动后执行。
+- [x] `NAVIDUCK_MONGO_LIVE=1` 实库测试（连接/认证失败、系统库过滤、集合增删改名、find 过滤排序分页、文档增改删、索引只读、命令执行）在 Docker `mongo:8` 容器中通过（`connects_reports_version_and_rejects_bad_credentials`、`collection_lifecycle_crud_query_and_commands_round_trip`）。
