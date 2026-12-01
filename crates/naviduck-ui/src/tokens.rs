@@ -54,8 +54,8 @@ pub mod menubar {
 
 pub mod toolbar {
     use super::Pt;
-    // Provisional until measured with AX
-    pub const HEIGHT: Pt = Pt(52.);
+    // ax: main window / AXToolbar (height 55)
+    pub const HEIGHT: Pt = Pt(55.);
     pub const ITEM_ICON: Pt = Pt(24.);
     pub const ITEM_MIN_WIDTH: Pt = Pt(52.);
     pub const ITEM_GAP: Pt = Pt(8.);
@@ -83,7 +83,7 @@ pub mod navigator {
     pub const FILTER_SEARCH_HEIGHT: Pt = Pt(24.);
     pub const FILTER_ICON: Pt = Pt(16.);
     pub const FILTER_ICON_GAP: Pt = Pt(8.);
-    // Provisional until measured with AX
+    // ax: main window / AXOutline / AXRow (height 22)
     pub const ROW_HEIGHT: Pt = Pt(22.);
     pub const ROW_INDENT: Pt = Pt(16.);
     pub const ROW_ICON: Pt = Pt(16.);
@@ -100,7 +100,8 @@ pub mod tabbar {
 
 pub mod list {
     use super::Pt;
-    pub const HEADER_HEIGHT: Pt = Pt(23.);
+    // ax: main window / objects tab / detail header (height 28)
+    pub const HEADER_HEIGHT: Pt = Pt(28.);
     // Provisional until measured with AX
     pub const ROW_HEIGHT: Pt = Pt(22.);
     pub const NAME_COLUMN_WIDTH: Pt = Pt(220.);
@@ -137,17 +138,17 @@ pub mod designer {
 pub mod grid {
     use super::Pt;
     pub const HEADER_HEIGHT: Pt = Pt(28.);
-    /// Header height while the type line is shown. Body rows stay at `ROW_HEIGHT`.
-    /// Taller than `HEADER_HEIGHT` because two lines do not fit in the nib's 28pt.
-    pub const TYPE_HEADER_HEIGHT: Pt = Pt(34.);
+    /// Header height while the type line is shown (ax: main window / table viewer / header height 48).
+    /// Body rows stay at `ROW_HEIGHT`.
+    pub const TYPE_HEADER_HEIGHT: Pt = Pt(48.);
     /// Provisional. Line heights of the two header lines (name, then type) and the gap between
     /// the type glyph and its label; together they fit `TYPE_HEADER_HEIGHT`.
     pub const HEADER_NAME_LINE: Pt = Pt(15.);
     pub const HEADER_TYPE_LINE: Pt = Pt(13.);
     pub const HEADER_TYPE_GAP: Pt = Pt(3.);
     pub const ROW_NUMBER_WIDTH: Pt = Pt(20.);
-    // Provisional until measured with AX
-    pub const ROW_HEIGHT: Pt = Pt(20.);
+    // ax: main window / table viewer / AXRow (height 22)
+    pub const ROW_HEIGHT: Pt = Pt(22.);
     pub const COLUMN_WIDTH: Pt = Pt(140.);
     // nib:NAVDateTimePicker/NSWindowRect (317 × 247)
     pub const DATE_PICKER_WIDTH: Pt = Pt(317.);

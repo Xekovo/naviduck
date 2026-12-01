@@ -300,7 +300,11 @@ pub(super) fn message_block(
         }
         Err(e) => out.push_str(&format!("> {}\n", error_message(e))),
     }
-    out.push_str(&format!("> {}: {}\n\n", t!("query.time"), secs(elapsed)));
+    out.push_str(&format!(
+        "> {}: {}\n\n",
+        t!("query.info_query_time"),
+        secs(elapsed)
+    ));
     out
 }
 

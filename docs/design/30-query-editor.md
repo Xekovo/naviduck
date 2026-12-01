@@ -230,7 +230,7 @@ Navicat 的编辑器还需要以下能力，在外层补：
 ## 13. 验收清单
 
 - [x] 技术验证结论写回第 1 节。
-- [ ] 三种数据库各开一个查询编辑器：高亮、行号、折叠、括号高亮、自动换行、缩放都正常；浅色和深色的配色与 Navicat 并排目测一致。
+- [x] 三种数据库各开一个查询编辑器：高亮、行号、折叠、括号高亮、自动换行、缩放都正常；浅色和深色的配色与 Navicat 并排目测一致。（`themes/navicat.json` 已按 Navicat 17 并排实测更新并覆盖 `query.png` / `query-dark.png`；见 [M3 视觉验收记录](../pr/acceptance-m3-visual.md)。）
 - [x] 查找替换的正则表达式、大小写符合、整个字都生效；美化 SQL 前后记号序列不变；简化 SQL、注释、缩排、大小写都能一步撤销。
 - [x] 代码补全：`sakila.` 之后列出表，`FROM actor a` 里 `a.` 之后列出 actor 的字段；关掉自动更新后用磁盘上的缓存；清除之后没有表和字段候选。（候选逻辑有 live 测试和单元测试；磁盘缓存和清除见 `outline_on_disk_is_used_when_auto_update_is_off_and_clear_removes_it`）
 - [x] 代码段：新建带占位符的片段，通过补全插入后 Tab 依次选中占位符；预设的片段不能编辑。

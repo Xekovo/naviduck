@@ -33,7 +33,7 @@
 | `window.default_size` | 1240 × 800（内容区） | nib:MainWindowController/NSWindowTemplate.NSWindowRect |
 | `window.toolbar_style` | Expanded（大图标加文字，位于标题下方） | nib:MainWindowController/NSWindowToolbarStyle = 1 |
 | `menubar.height` | 28 | 暂定的平台适配值：Linux/Windows 的窗口内 `AppMenuBar`，容纳 Small 菜单按钮；macOS 使用系统菜单栏 |
-| `toolbar.height` | 52 | 暂定：Expanded 样式工具栏的典型高度，待 `ax:主窗口/AXToolbar` |
+| `toolbar.height` | 55 | `ax:主窗口/AXToolbar`（高 55） |
 | `toolbar.item_icon` | 24 | 暂定，待 AX |
 | `toolbar.item_min_width` | 52 | 暂定，待 AX |
 | `toolbar.item_gap` | 8 | 暂定，待 AX |
@@ -55,7 +55,7 @@
 | `navigator.filter.icon` | 16 | nib:NAVConnectionTreeViewController/筛选图标（16×16） |
 | `navigator.filter.icon_gap` | 8 | nib:NAVConnectionTreeViewController/筛选图标间距（x=0、24、48） |
 | `navigator.filter.search_icon_gap` | 8 | nib:NAVConnectionTreeViewController（搜索框宽 490，图标组 x=498） |
-| `navigator.row.height` | 22 | 暂定，待 `ax:主窗口/AXOutline/AXRow` |
+| `navigator.row.height` | 22 | `ax:主窗口/AXOutline/AXRow`（高 22） |
 | `navigator.row.indent` | 16 | 暂定，待 AX |
 | `navigator.row.icon` | 16 | 暂定，待 AX |
 
@@ -67,7 +67,7 @@
 | `tabbar.separator` | 1 | nib:NAVContentTabBarViewController/NSBox（分隔线，框高 5，线宽 1） |
 | `tab.min_width` | 120 | 暂定，待 AX |
 | `object_toolbar.height` | 36 | 暂定，待 AX |
-| `list.header.height` | 23 | nib:MainObjectViewController/NSTableHeaderView（高 23） |
+| `list.header.height` | 28 | `ax:主窗口/对象选项卡/详细信息表头`（高 28；旧 nib 为 23） |
 | `list.row.height` | 22 | 暂定，待 AX |
 | `list.name_column_width` | 220 | 暂定，待 AX（详细信息视图的名称列） |
 | `list.detail_column_width` | 130 | 暂定，待 AX（详细信息视图的属性列） |
@@ -77,12 +77,12 @@
 | token | 值 | 来源 |
 | --- | --- | --- |
 | `grid.header.height` | 28 | nib:GridViewController/NSTableHeaderView（高 28） |
-| `grid.type_header.height` | 34 | 暂定。显示类型时表头单独用这个高度（`DataTable::header_row_height`）；28 放不下字段名加类型。数据行仍用 `grid.row.height` |
+| `grid.type_header.height` | 48 | `ax:主窗口/表查看器/列头`（高 48）。显示类型时表头单独用这个高度（`DataTable::header_row_height`）；数据行仍用 `grid.row.height` |
 | `grid.header.name_line` | 15 | 暂定。表头第一行（字段名）的行高 |
 | `grid.header.type_line` | 13 | 暂定。表头第二行（类型图标和类型名）的行高，与上一行合起来放进 34 |
 | `grid.header.type_gap` | 3 | 暂定。类型图标与类型名之间的间距 |
 | `grid.row_number_width` | 20 | nib:GridViewController/行号 NSScrollView（宽 20） |
-| `grid.row.height` | 20 | 暂定，待 AX |
+| `grid.row.height` | 22 | `ax:主窗口/表查看器/AXRow`（高 22） |
 | `grid.date_picker.width` | 317 | nib:NAVDateTimePicker/NSWindowRect（317 × 247） |
 | `viewer.bottom_bar.height` | 28 | nib:TableViewViewController/底部栏（1153 × 28） |
 | `viewer.bottom_bar.button` | 20 × 16 | nib:TableViewViewController/NSButton |
@@ -229,7 +229,7 @@ Navicat 的 nib 中几乎所有颜色都是 AppKit 语义色。在 718 个 nib �
 | `color.icon_teal` | 同上 | `#0e8a80ff` | `#4ecdc4ff` |
 | `color.find_highlight` | `findHighlightColor`（即 systemYellow，管理连接窗口等处的搜索高亮，文字固定用黑色） | `#ffcc00ff` | `#ffd60aff` |
 
-SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底色、文字、当前行、行号分别取 `color.control_bg`、`color.label`、`color.fill_tertiary`、`color.label_tertiary`，写在 `themes/navicat.json` 的 `highlight` 中；语法配色暂用 gpui-component 默认主题的值，待与 Navicat 并排实测后替换。
+SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底色、文字、当前行、行号分别取 `color.control_bg`、`color.label`、`color.fill_tertiary`、`color.label_tertiary`，写在 `themes/navicat.json` 的 `highlight` 中；浅深色语法配色已按 Navicat 17 并排实测对齐（注释灰 `#808080`/`#9D9D9D`、字符串红 `#C41A16`/`#F28B82`、数字绿 `#1C7D43`/`#81C995`、关键字蓝 `#0433ff`/`#87B1F6`）。
 
 连接颜色（F-CONN-014）的候选色板使用 systemRed、systemOrange、systemYellow、systemGreen、systemBlue、systemPurple、systemGray，取值见 `reference/colors.json`，具体列表在 M1 连接规格中确认。
 
