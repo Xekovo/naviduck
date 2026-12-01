@@ -236,6 +236,20 @@ mod macos {
             Workspace::global(cx).update(cx, |w, cx| w.select(Selection::Object(actor.clone()), cx))
         });
         shot(&mut cx, "objects.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot(&mut cx, "objects-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("view-list", cx);
+        })
+        .unwrap();
+        shot(&mut cx, "objects-list.png");
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("view-detail", cx);
+        })
+        .unwrap();
         let view = ObjectRef {
             scope,
             kind: ObjectKind::View,

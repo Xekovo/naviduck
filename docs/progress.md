@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | M0 参考资料与设计文档 | 完成 | `m0-reference-and-specs` | 00 ~ 03、10、11 | |
 | M1 应用外壳和连接管理 | 完成 | `m1-shell-connection` | 10-shell、11-connection | 部分 token 仍是暂定值，待 AX 实测（见第 3 节） |
-| M2 对象树、对象选项卡、表查看器 | 进行中 | `m2-specs`、`m2-objects-grid` | 20-objects、21-table-viewer | 任务都已完成，剩两份规格验收清单里的并排目测 |
+| M2 对象树、对象选项卡、表查看器 | 完成 | `m2-specs`、`m2-objects-grid`、`m2-visual-acceptance` | 20-objects、21-table-viewer | 并排目测、AX 实测 token 修正、10 万行滚动 spike 与实库数据走查均已补齐；见 [M2 视觉验收记录](pr/acceptance-m2-visual.md) |
 | M3 查询编辑器 | 进行中 | `feat/m3`、`codex/m3-completion` | 30-query-editor、31-query-results | 运行/选择/当前语句/停止、存储过程、结果上限和命令列交互验收已补齐；剩配色、解释视图和消息措辞的目测项。见 [本机验收记录](pr/acceptance-m3.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 未开始 | | 03-plugin-api | |
@@ -272,8 +272,8 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-NAV-006 右键菜单 | 完成 | 目测 | 后续里程碑的菜单项显示为禁用 |
 | F-NAV-007 虚拟组 | 完成 | vgroups 单元测试 | 对象的虚拟组在连接目录的 `.vgroups.json`；连接的分组就是连接组 |
 | F-NAV-008 键盘操作 | 完成 | navigator keys 测试 | M2 加入 Delete / ⌘⌫ 删除。方向键能走过表下的字段和文件夹行 |
-| F-OBJ-001 对象列表视图 | 完成 | snapshot | 连接打开把列表清掉后，下一帧会重新请求 |
-| F-OBJ-002 详细信息视图 | 完成 | 目测 | 可按列排序、选择列 |
+| F-OBJ-001 对象列表视图 | 完成 | snapshot（`objects-list.png`）、目测 | 连接打开把列表清掉后，下一帧会重新请求 |
+| F-OBJ-002 详细信息视图 | 完成 | snapshot（`objects.png`、`objects-dark.png`）、目测 | 可按列排序、选择列 |
 | F-OBJ-004 对象工具栏 | 部分 | snapshot | 打开、删除、清空、截断已完成；设计、新建在 M4 |
 | F-OBJ-005 对象组与扁平列表 | 完成 | 目测 | |
 | F-OBJ-006 显示隐藏项和已删除项 | 部分 | live 测试 | 显示隐藏项目（系统库和系统模式）已完成；“已删除的项目”属于 Navicat Cloud，不实现 |
@@ -282,7 +282,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-INFO-001 常规 | 完成 | snapshot | 含“共享”按钮；有多个配置文件时显示当前配置文件 |
 | F-INFO-002 DDL | 完成 | live 测试、snapshot | |
 | F-INFO-007 字段 | 完成 | info 单元测试 | 信息窗格字段页在表查看器选中列时只显示该列，没有对应列时显示全部 |
-| F-DATA-001 网格视图 | 完成 | grid UI 测试、spike、snapshot | 表头排序图标与基线不同（见第 4 节） |
+| F-DATA-001 网格视图 | 完成 | grid UI 测试、spike（0/300 帧超 8.3ms）、snapshot、目测 | 表头排序图标与基线不同（见第 4 节） |
 | F-DATA-002 表单视图 | 完成 | 目测 | 当前页逐字段编辑，上一条/下一条。单元格编辑器见 F-DATA-011 |
 | F-DATA-011 单元格编辑器 | 完成 | editor 单元测试 | 网格下方的文本、十六进制、图像、网页、JSON、枚举/集合。JSON 页有语法高亮。二进制图像只预览；网页只显示源码；枚举值只来自类型字符串 |
 | F-DATA-012 外键数据选择 | 完成 | metadata 单元测试、sqlite 测试 | 右键打开被引用列的值。同一列多条外键用第一条；单击写入；默认 1000 条 |
@@ -402,7 +402,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 | 不做加密 SQLite，不换 `bundled`，不做就地加密或解密，不做 SQLite 2 | M4 | 保持 rusqlite `bundled` |
 | 发行版没有编入 SQLite 用户认证扩展 | M4 | F-SEC-005 保持部分：面板说明原因，不执行 SQL |
 | 类型选择和连接表单是窗口内的模态对话框，而不是独立窗口 | M1 | AX 实测后决定 |
-| 暂定 token：工具栏、导航树行、按钮高度、连接表单尺寸、偏好设置分类栏宽度 | M1 | 运行 `tools/ax-dump.swift` 后替换。偏好设置窗口已按 nib 改为 640 × 480 |
+| 暂定 token：按钮高度、连接表单尺寸、偏好设置分类栏宽度（`toolbar.height`、`navigator.row.height`、`list.header.height`、`grid.row.height`、`grid.type_header.height` 已在 M2 视觉验收按 AX 实测替换） | M1 | 运行 `tools/ax-dump.swift` 替换其余暂定值。偏好设置窗口已按 nib 改为 640 × 480 |
 | SQLite 加密数据库、新建 SQLite 2 不支持 | M1 | 已决定不做。见上一行 |
 | 结果网格每个可排序列的表头都显示默认排序图标，Navicat 只在已排序的列上显示 | M2 | 自绘表头，或向 gpui-component 提议选项 |
 | 修改标记颜色（已修改单元格、待删除行）是暂定值 | M2 | 与 Navicat 并排实测后替换 |

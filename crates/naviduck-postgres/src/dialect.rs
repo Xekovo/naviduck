@@ -336,4 +336,19 @@ mod tests {
     fn postgres_has_no_master_table() {
         assert!(PostgresDialect.master_table_sql("pagila").is_none());
     }
+
+    #[test]
+    fn copy_as_insert_and_update_statements_format() {
+        let scope = Scope::new("c", "pagila", Some("public".into()));
+        let cols = vec!["actor_id".into(), "first_name".into(), "note".into()];
+        let rows = vec![vec![Some("1".into()), Some("O'Hara".into()), None]];
+        assert_eq!(
+            PostgresDialect.insert_statements(&scope, "actor", &cols, &rows),
+            "INSERT INTO \"public\".\"actor\" (\"actor_id\", \"first_name\", \"note\") VALUES ('1', 'O''Hara', NULL);"
+        );
+        assert_eq!(
+            PostgresDialect.update_statements(&scope, "actor", &cols, &["actor_id".into()], &rows),
+            "UPDATE \"public\".\"actor\" SET \"first_name\" = 'O''Hara', \"note\" = NULL WHERE \"actor_id\" = '1';"
+        );
+    }
 }
