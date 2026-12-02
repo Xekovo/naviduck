@@ -13,6 +13,8 @@ struct Command {
     title_key: Option<String>,
     shortcut: Option<String>,
     action: String,
+    show_in_palette: bool,
+    enabled: bool,
 }
 
 #[gpui_kit::test]
@@ -38,22 +40,42 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     let ids: HashSet<_> = commands.iter().map(|command| command.id.as_str()).collect();
     assert_eq!(ids.len(), commands.len(), "command ids must be unique");
 
-    for command in &commands {
-        assert!(!command.id.is_empty());
-        assert!(!command.group.is_empty(), "{} has no group", command.id);
-        assert!(!command.action.is_empty(), "{} has no action", command.id);
-        assert!(!command.label.is_empty(), "{} has no label", command.id);
-        assert_ne!(
-            Some(command.label.as_str()),
-            command.title_key.as_deref(),
-            "{} resolves to its raw i18n key",
-            command.id
-        );
-        if let Some(shortcut) = &command.shortcut {
-            Keystroke::parse(shortcut)
-                .unwrap_or_else(|error| panic!("{} has an invalid shortcut: {error}", command.id));
+    for locale in ["en", "zh-CN"] {
+        cx.update(|_| rust_i18n::set_locale(locale));
+        for command in read_commands(cx) {
+            assert!(!command.id.is_empty());
+            assert!(
+                !command.group.is_empty() && !command.group.starts_with("command.group."),
+                "{} has raw/empty group `{}` in {locale}",
+                command.id,
+                command.group
+            );
+            assert!(!command.action.is_empty(), "{} has no action", command.id);
+            assert!(
+                !command.label.is_empty(),
+                "{} has no label in {locale}",
+                command.id
+            );
+            assert_ne!(
+                Some(command.label.as_str()),
+                command.title_key.as_deref(),
+                "{} resolves to its raw i18n key in {locale}",
+                command.id
+            );
+            if let Some(shortcut) = &command.shortcut {
+                Keystroke::parse(shortcut).unwrap_or_else(|error| {
+                    panic!("{} has an invalid shortcut: {error}", command.id)
+                });
+            }
+            assert!(
+                command.show_in_palette,
+                "built-in catalog command {} should be visible in palette unless explicitly hidden",
+                command.id
+            );
         }
     }
+
+    cx.update(|_| rust_i18n::set_locale("en"));
 
     for id in [
         "app.about",
@@ -70,6 +92,45 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     ] {
         assert!(ids.contains(id), "missing command {id}");
     }
+
+    // Explicit exclusions must stay out of the static command catalog:
+    // dynamic favorites, recent objects, per-driver connection items, parameterized actions,
+    // system edit actions, and the palette toggle itself.
+    let excluded_actions = [
+        naviduck::actions::OpenCommandPalette::name_for_type(),
+        naviduck::actions::OpenFavorite { ix: 0 }.name(),
+        naviduck::actions::OpenFavoriteId { id: 1 }.name(),
+        naviduck::actions::AddFavoriteWithId { id: 1 }.name(),
+        naviduck::actions::OpenRecent { ix: 0 }.name(),
+        naviduck_app_state::actions::NewConnectionOf {
+            driver: "mysql".into(),
+        }
+        .name(),
+        gpui_kit::base::input::Undo.name(),
+        gpui_kit::base::input::Cut.name(),
+        gpui_kit::base::input::Copy.name(),
+        gpui_kit::base::input::Paste.name(),
+        gpui_kit::base::input::SelectAll.name(),
+    ];
+    for command in &commands {
+        assert!(
+            !excluded_actions.contains(&command.action.as_str()),
+            "excluded action `{}` leaked into CommandRegistry as `{}`",
+            command.action,
+            command.id
+        );
+    }
+
+    // Target-dependent built-ins must evaluate their `enabled` predicate safely and reflect
+    // missing workspace scope.
+    let tables = commands
+        .iter()
+        .find(|command| command.id == "objects.tables")
+        .unwrap();
+    assert!(
+        !tables.enabled,
+        "objects.tables is disabled with no database selected"
+    );
 
     let english = commands
         .iter()
@@ -95,6 +156,8 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         .label;
     assert_eq!(chinese, "新建查询");
 
+    Keystroke::parse("secondary-shift-p").expect("command palette shortcut must parse");
+
     cx.update(|_| rust_i18n::set_locale("en"));
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -111,6 +174,8 @@ fn read_commands(cx: &mut TestAppContext) -> Vec<Command> {
                 title_key: info.title.key().map(str::to_string),
                 shortcut: info.shortcut.as_ref().map(ToString::to_string),
                 action: (info.action)().name().to_string(),
+                show_in_palette: info.show_in_palette,
+                enabled: info.is_enabled(cx),
             })
             .collect()
     })

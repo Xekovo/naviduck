@@ -6,6 +6,7 @@ extern crate gpui_kit as gpui;
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod actions;
+mod command_palette;
 mod editors;
 pub mod main_window;
 mod menu_catalog;

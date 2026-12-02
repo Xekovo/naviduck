@@ -9,7 +9,7 @@ use gpui_kit::component::dock::{
 };
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::{TitleBar, h_flex, v_flex};
+use gpui_kit::component::{TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -869,6 +869,14 @@ impl Render for MainWindow {
             .size_full()
             .bg(p.window_bg)
             .text_color(p.label)
+            .on_action(cx.listener(|this, _: &OpenCommandPalette, window, cx| {
+                if !window.has_active_dialog(cx) {
+                    let return_focus = window
+                        .focused(cx)
+                        .unwrap_or_else(|| this.focus_handle.clone());
+                    crate::command_palette::open(return_focus, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, a: &OpenObject, window, cx| {
                 this.open_object(&a.object, window, cx)
             }))
@@ -974,7 +982,6 @@ impl Render for MainWindow {
                     let editor = naviduck_designer::TableDesigner::new(scope, window, cx);
                     this.add_editor(panel_handle(editor), window, cx);
                 } else {
-                    use gpui_kit::component::WindowExt as _;
                     window.push_notification(rust_i18n::t!("app.choose_database").to_string(), cx);
                 }
             }))

@@ -883,3 +883,46 @@ migration:
   reason_io:
     en: "read error (%{detail})"
     zh-CN: "读取失败（%{detail}）"
+palette:
+  placeholder:
+    en: Type a command or search by title, ID, keyword, or target…
+    zh-CN: 输入命令，按标题、ID、关键词或目标过滤…
+  empty_available:
+    en: No commands available
+    zh-CN: 没有可用的命令
+  empty_match:
+    en: "No commands match “%{query}”"
+    zh-CN: "没有与“%{query}”匹配的命令"
+  empty_hint:
+    en: Press Esc to clear search
+    zh-CN: 按 Esc 清空搜索
+  reset_target:
+    en: Show all commands
+    zh-CN: 显示全部命令
+  target_all:
+    en: All
+    zh-CN: 全部
+  target_none:
+    en: Global
+    zh-CN: 全局
+  target_workspace:
+    en: Workspace
+    zh-CN: 工作区
+  target_connection:
+    en: Connection
+    zh-CN: 连接
+  target_database:
+    en: Database
+    zh-CN: 数据库
+  target_object:
+    en: Object
+    zh-CN: 对象
+  target_panel:
+    en: Panel
+    zh-CN: 面板
+  target_tab:
+    en: Tab
+    zh-CN: 选项卡
+  count:
+    en: "%{count} commands"
+    zh-CN: "%{count} 条命令"
