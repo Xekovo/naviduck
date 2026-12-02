@@ -1,6 +1,6 @@
 # M1 规格：应用外壳
 
-覆盖功能：F-APP-001 ~ F-APP-007、F-APP-009、F-APP-010、F-APP-017（应用日志）、F-APP-018、F-APP-019、F-PREF-001、F-PREF-002、F-PREF-010、F-NAV-001（到数据库层级）、F-NAV-003（搜索）、F-NAV-006（连接与组的右键菜单）、F-NAV-008。
+覆盖功能：F-APP-001 ~ F-APP-007、F-APP-009、F-APP-010、F-APP-017（应用日志）、F-APP-018、F-APP-019、F-PREF-001、F-PREF-002、F-PREF-010、F-NAV-001（到数据库层级）、F-NAV-003（搜索）、F-NAV-006（连接与组的右键菜单）、F-NAV-008、F-REL-004。
 
 行为来源：`main_window.html`、`navigation_pane.html`、`object_pane.html`、`information_pane.html`、`hot_keys.html`、`preferences_gen.html`。尺寸来源见 [02-design-tokens.md](02-design-tokens.md)。
 
@@ -8,17 +8,18 @@
 
 外壳 `naviduck` 的 `main` 依次执行：
 
-1. 初始化 `tracing`，日志写入 `~/Library/Logs/naviduck/naviduck.log`，按天滚动。
-2. 调用 `rust_i18n::extend!(gpui_component)`，从偏好设置中读取语言（默认跟随系统，`zh-*` 用简体中文，其余用英文）。
-3. `application().with_assets(NaviduckAssets)`，其中 `NaviduckAssets` 先查找 naviduck 自有的图标，找不到再回退 gpui-kit 的 `Assets`。
-4. 在 `run` 回调中依次执行：
+1. 在读取配置初始化各存储前，对配置目录执行版本检查与自动迁移（见第 11.1 节），收集迁移报告（成功项与失败项）。
+2. 从 `settings.json` 读取日志目录与诊断开关，初始化 `tracing`（日志写入 `~/Library/Logs/naviduck/naviduck.log`，按天滚动），并把第 1 步的迁移摘要与失败详情写入日志。
+3. 调用 `rust_i18n::extend!(gpui_component)`，从偏好设置中读取语言（默认跟随系统，`zh-*` 用简体中文，其余用英文）。
+4. `application().with_assets(NaviduckAssets)`，其中 `NaviduckAssets` 先查找 naviduck 自有的图标，找不到再回退 gpui-kit 的 `Assets`。
+5. 在 `run` 回调中依次执行：
    1. `gpui_kit::init(cx)`；
    2. `cx.set_app_identity(...)`，Bundle ID 为 `com.ekovovo.naviduck`。Dock 图标用 `crates/naviduck/resources/naviduck.png`。本地 `scripts/bundle-macos.sh` 把 `crates/naviduck/icons/naviduck.icns` 做进应用包。GitHub Actions 的 `cargo bundle` 在仓库根目录解析图标路径，使用 `crates/naviduck/icons/naviduck.icns`；打包后检查 `Contents/Resources/naviduck.icns` 存在，且 `CFBundleIconFile` 为 `naviduck.icns`。`cargo run` 启动时用同一张 PNG 调用 `setApplicationIconImage`（gpui 在 macOS 上忽略窗口的 `icon`）；
    3. 加载主题（默认 gpui-kit 的 Default；偏好设置可选 Navicat），`font_size` 设为 13，外观跟随系统或使用偏好设置中固定的外观；
    4. 初始化各 crate：`naviduck_app_state::init`、`naviduck_db::init`（启动 tokio 运行时）、`naviduck_connection::init`；
    5. 先 `cx.bind_keys(...)`，再 `cx.set_menus(...)`；
-   6. 打开主窗口。
-5. 主窗口打开后，自动打开设置了“自动连接”的连接（F-CONN-012）。
+   6. 打开主窗口；若第 1 步有迁移失败，在主窗口打开后向用户弹出错误提示（说明受影响文件、原文件已保留及备份目录位置）。
+6. 主窗口打开后，自动打开设置了“自动连接”的连接（F-CONN-012）。
 
 ## 2. 主窗口
 
@@ -207,6 +208,7 @@ Linux 菜单与偏好设置的交互回归、浅深色截图和平台验证边�
 | `favorites.json` | 收藏夹和最近打开。菜单直接读，不打开连接 | `naviduck-app-state` |
 | `snippets.json` | 自定义代码段，按数据库类型，不按连接 | `naviduck-app-state` |
 | `autosave/` | 未保存查询的自动恢复。启动时读，不打开连接 | `naviduck-query` |
+| `backups/` | 升级迁移触发时的迁移前原文件备份（按次分目录保存） | `naviduck-model` |
 | `plugins/` | 插件目录（M5） | `naviduck-plugin` |
 
 `profiles/<连接 ID>/`（连接表单里的设置位置；删除连接时整个目录删掉）：
@@ -220,7 +222,69 @@ Linux 菜单与偏好设置的交互回归、浅深色截图和平台验证边�
 
 以 `.` 开头的是本程序的元数据。数据库目录名会把开头的 `.` 编成 `%2E`，所以不会和这些文件或 `.outline` 目录撞名。
 
-JSON 写入时先写到临时文件，再原子替换，避免崩溃时损坏配置。`.column-widths.json` 和 `.vgroups.json` 带 `"version"` 字段。
+JSON 写入时先写到临时文件，再原子替换，避免崩溃时损坏配置。纳入版本化的配置文件都在顶层带 `"version": 1` 字段，具体规则见第 11.1 节。
+
+### 11.1 配置版本与迁移（F-REL-004）
+
+#### 版本标记与当前版本
+
+- **每文件自带版本标记**：所有纳入版本化的 JSON 配置文件均在顶层对象自带整型字段 `"version"`（`u32`），**不另设全局版本文件**作为唯一真相来源。理由：`settings.json`、`state.json`、`connections.json`、`.column-widths.json`、`.vgroups.json` 已经自带 `"version": 1`；各文件以及每个连接的 `profiles/<连接 ID>/` 目录独立创建、复制与演进，单文件自描述可避免局部拷贝或单文件升级时与全局标记脱节。
+- **当前格式版本**：统一规定为 **`v1`**（`"version": 1`）。本轮不改变各配置文件既有字段含义与数据结构语义，仅统一版本标记并建立可演进的迁移框架。
+- **无版本旧文件与边界版本规则**：
+  - 缺失 `"version"` 字段的旧 JSON 对象文件（例如早期的 `favorites.json`，或未写 `"version"` 的早期 `settings.json`/`state.json`/`connections.json`/`.column-widths.json`/`.vgroups.json`）一律按 **旧版 v1** 处理：迁移器在保留全部已有字段与未知键的前提下补写 `"version": 1`。
+  - 早期 `snippets.json` 直接序列化为顶层 JSON 数组 `[...]`，同样按 **旧版 v1** 处理：迁移器将其包装为 `{"version": 1, "snippets": [...]}`；`Snippets::load` 继续兼容读取顶层数组与带 `"version"` 的对象两种形式。
+  - `"version": 0` 或非正整数类型视为非法版本号：拒绝迁移、保留原文件不动并记录失败。
+  - `"version"` 已等于当前支持版本（`1` 且结构符合当前格式，如 `snippets.json` 为对象而非数组）时：**原样跳过（零写入、不创建备份）**，保证重复运行严格幂等。
+  - `"version"` 严格大于当前软件支持的最高版本（`version > 1`）时：视为高版本应用写入的配置文件，**拒绝降级与改写**，保留原文件不动并向用户报告不兼容错误，不静默丢弃数据。
+
+#### 纳入范围与排除边界
+
+| 路径 | 纳入本轮版本化 | 当前写格式与迁移处理 | 理由 |
+| --- | --- | --- | --- |
+| `settings.json` | 是 | 对象顶层带 `"version": 1`；缺 `"version"` 时补齐，保留已知设置及 `extra` 未知字段 | 核心应用偏好，需跨版本演进 |
+| `state.json` | 是 | 对象顶层带 `"version": 1`；缺 `"version"` 时补齐，保留窗口/Dock/视图状态及未知字段 | 窗口与布局状态长期保留 |
+| `connections.json` | 是 | 对象顶层带 `"version": 1`；缺 `"version"` 时仅在根对象补齐，其余原样保留 | 核心连接与加密配置，见下文兼容性约束 |
+| `favorites.json` | 是 | 由 `{ favorites, recent }` 补齐为 `{ "version": 1, "favorites": ..., "recent": ... }`；缺 `"version"` 兼容读取 | 用户长期维护的收藏夹与最近列表 |
+| `snippets.json` | 是 | 由顶层数组 `[...]` 规范化为 `{ "version": 1, "snippets": [...] }`；读取同时兼容数组与对象 | 用户自定义代码段长期保留 |
+| `profiles/<连接 ID>/.vgroups.json` | 是 | 对象顶层带 `"version": 1`；缺 `"version"` 时补齐 | 随连接目录长期保存的对象虚拟分组 |
+| `profiles/<连接 ID>/.column-widths.json` | 是 | 对象顶层带 `"version": 1`；缺 `"version"` 时补齐 | 随连接目录长期保存的表格列宽设置 |
+| `autosave/<editor id>.json` | 否（暂不纳入） | 保持现有瞬态结构 | 属于未保存查询的易失恢复草稿，正常保存或关闭即删除；读取失败跳过即可，不承诺跨版本迁移 |
+| `profiles/<连接 ID>/.outline/<数据库>[/<模式>].json` | 否（暂不纳入） | 保持现有结构 | 纯派生补全缓存，可随时清除并从数据库重新拉取；结构变动时直接淘汰缓存即可 |
+| `profiles/<连接 ID>/<数据库>[/<模式>]/<名称>.sql` | 否（暂不纳入） | 纯文本 `.sql` | 用户 SQL 源码文件，不得改写内容或注入元数据 |
+| `machine-key`（Linux/BSD） | 否（暂不纳入） | `0600` 权限原始密钥文件 | 本机加密密钥材料，迁移流程不得读取、重写或生成明文副本 |
+| `plugins/` | 否（暂不纳入） | 由插件 manifest 自定 | M5 插件体系尚未实现，插件清单独立管理 |
+
+与 `connections.json` 现有兼容路径的关系：
+- `Connection` 保留 [11-connection.md](11-connection.md) 第 6 节的**双布局兼容反序列化**（同时接受激活配置在顶层的旧布局和 `profiles + active` 新布局，写回仍保持旧布局）及 `extra` 未知字段透传，不推翻现有读取逻辑。
+- 当前 v1 迁移对已带 `"version": 1` 的 `connections.json` 原样放行；对缺 `"version"` 的旧文件仅在 JSON 根对象补齐 `"version": 1`，**不触碰、不重新序列化 `crypto` 字段与 `connections[*]` 及其 `profiles[*]` 每一项中的秘密信封 `{ nonce, ct }`（`general.password`、`ssh.password`、`ssh.passphrase`）**，也不在迁移阶段访问系统钥匙串或请求主密码。
+- 因此迁移前后连接 ID、关联数据（`{连接 ID}/general.password` 等）、主密码 Argon2 盐值及所有配置文件（`profiles` 每一项）的密文保持完整，迁移后仍可按 [12-secrets.md](12-secrets.md) 正常解锁、复制和执行全 `profiles` 的 `reencrypt` / `rekey`。未来若设计 `v1 -> v2` 迁移且涉及连接结构或加密信封调整，必须遍历 `profiles` 每一项并禁止静默丢弃无法解密的字段。
+
+#### 迁移框架设计
+
+- **依赖边界**：纯迁移逻辑置于不依赖 GPUI 的 `naviduck-model`（`naviduck_model::migration`），直接操作配置根目录路径与 JSON DOM（`serde_json::Value`），接受 `scripts/check-deps.sh` 检查并可由 `naviduck-headless` 直接运行。应用外壳 `naviduck` 只在启动时调用迁移器并处理 `MigrationReport`（写日志、在主窗口就绪后提示失败）。
+- **顺序迁移器（Sequential Migrator）**：
+  - 每类受管文件声明自己的目标版本（当前统一为 `CURRENT_VERSION = 1`）与单步递增迁移器表（先将无版本/旧形态规范化为 `v1`，未来依次经过 `v1 -> v2 -> v3 ...`，严禁跨版本跳步）。
+  - 扫描顺序：先检查顶层 5 个配置文件，再遍历 `profiles/` 下各连接子目录的 `.vgroups.json` 与 `.column-widths.json`。文件或目录不存在时跳过，首次使用时由对应模块以 `v1` 默认写入。
+  - 在 JSON DOM 上执行单步变换，保留未涉及的字段与未知键，避免通过强类型结构体往返时意外丢弃新/旧扩展字段。
+- **迁移前备份**：
+  - 仅当存在至少一个需要升级或规范化的文件时，创建本次迁移备份目录 `<config_dir>/backups/migration-<YYYYMMDDTHHMMSSZ>-<序号>/`（已是 `v1` 的文件不触发写入，也不创建空的 `backups/` 目录）。
+  - 写入新文件前，先将该文件原始字节按相同相对路径（如 `connections.json`、`profiles/c-1/.vgroups.json`）原子写入该备份目录；**若备份写入失败，立即中止该文件迁移并保留原文件不动**。
+  - 该备份目录独立于 `JsonStore` 遇到损坏 JSON 时在同目录留下的 `*.json.bak`，迁移成功后保留供用户回退，不自动静默删除。
+- **原子替换与失败隔离**：
+  - 所有迁移步骤成功且备份落盘后，通过 `paths::write_atomic`（同目录临时文件 + `sync_all` + 原子替换）更新目标文件。
+  - 若单个文件发生读取失败、JSON 解析错误、非法或过高版本号（`0` 或 `> 1`）、备份失败、步骤转换错误或写回失败：
+    1. **保留磁盘原文件字节不变**，不截断、不覆盖为默认值、不静默丢数据；
+    2. **记录到 `MigrationReport::failures`**（包含文件相对路径、检测到的版本、失败原因），并继续处理其余相互独立的文件；
+    3. 外壳在日志初始化后以 `tracing::error!` 记录全部失败项，并在主窗口打开后弹出本地化错误提示，列出受影响文件、说明原文件未修改及备份目录位置。
+  - 为避免后续模块加载时覆盖刚保留下来的高版本或不可迁移文件，各 store 在读写策略上不得因为配置迁移失败而把高版本原文件直接覆写成空默认值。
+
+#### 测试策略
+
+- **v1 原样通过**：构造均带 `"version": 1` 的全部 7 类文件，执行迁移后断言文件内容与字节完全一致、报告变更数为 0、未生成 `backups/` 目录、无失败项。
+- **旧格式 fixture → 迁移后断言**：为缺 `"version"` 的 `settings.json`、`state.json`、`connections.json`（覆盖旧布局、新 `profiles + active` 布局、未知字段 `extra`、`machine` 与 `master` 模式）、`favorites.json`、`.vgroups.json`、`.column-widths.json` 及顶层数组形式 `snippets.json` 建立旧格式 fixture，运行迁移后断言：均包含 `"version": 1`（`snippets.json` 转为 `{"version": 1, "snippets": [...]}`），原有数据与未知字段完整保留，且备份目录内保存了与迁移前完全一致的原文件内容。
+- **幂等性验证**：对迁移后的目录重复执行迁移，断言第二次变更数为 0、不再写入目标文件也不新增备份。
+- **失败注入验证**：覆盖损坏 JSON、`"version": 0`、高版本 `"version": 99`、只读文件/目录禁止写入、备份目标不可写（如预先在备份路径放置冲突文件或只读目录）等用例，断言迁移器返回对应失败项且原文件字节在失败后原封不动，同时同目录其他正常文件可独立完成迁移。
+- **含秘密字段文件的端到端兼容性**：构造含多配置文件（`profiles` 数组中多个 profile）密码密文的无版本旧 `connections.json`（分别覆盖本机密钥与主密码模式），经迁移后由 `ConnectionStore` 加载，验证可直接用原密钥/主密码解锁读取所有 profile 密码，且执行 `set_master_password` / `rekey` 重加密后全部 `profiles` 密文仍可正常解密。
 
 ## 12. 验收清单
 
@@ -236,4 +300,5 @@ JSON 写入时先写到临时文件，再原子替换，避免崩溃时损坏配
 - [ ] 右键菜单是原生 `NSMenu`，菜单项与本规格一致。
 - [ ] 切换语言后所有窗口立即刷新为对应语言。
 - [x] 更新下载支持断点续传：暂停或中断保留 `.part` 与 `.part.json`，取消与校验失败清理，302 重定向/`206`/`200`/`416`/`403` 与包变更判断正确；见 [验收记录](../pr/acceptance-resumable-update.md)。
+- [ ] 配置目录版本化与迁移（F-REL-004）：7 类版本化文件统一带 `"version": 1`，缺版本号旧文件与旧数组 `snippets.json` 迁移前先备份并保留字段、重复运行幂等、失败与高版本原文件不动并报告、含 `profiles` 秘密字段的 `connections.json` 迁移后可正常解锁与重加密。
 - [ ] `scripts/check-raw-px.sh` 通过。
