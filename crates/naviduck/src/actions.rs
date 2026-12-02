@@ -27,6 +27,7 @@ gpui_kit::actions!(
         BringAllToFront,
         OpenHelp,
         ReportIssue,
+        OpenCommandPalette,
         // Favorites (F-APP-011) and recent objects (F-APP-013)
         AddActiveToFavorites,
         ClearFavorites,

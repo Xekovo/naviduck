@@ -82,7 +82,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
 | 阶段 1：内置命令影子目录 | 完成 | `CommandRegistry` 登记菜单级内置命令及连接、导航分类命令；标题按 crate-local i18n 在语言切换后重新解析。`cargo test -p naviduck --test command_catalog` 检查唯一 ID、完整标题、可解析快捷键和真实 Action；`scripts/check-i18n.sh` 通过 |
-| 阶段 2：命令面板 | 未开始 | 只读目录并 dispatch 现有 typed Action；不改菜单、快捷键和 `on_action` 执行路径 |
+| 阶段 2：命令面板 | 完成 | `feat/command-palette`；外壳 `crates/naviduck` 组合只读命令面板（`secondary-shift-p` / `OpenCommandPalette`），按标题、ID、关键词与 `CommandTarget`（支持页脚 chip 与 `@<target>`/`target:<target>` 内联前缀）过滤排序，展示 `show_in_palette` 与 `enabled` 状态（禁用项置灰跳过不触发），语言切换后重解析标题，确认后恢复焦点并 `dispatch_action` 现有 typed Action；菜单栏与既有快捷键不变。`command_catalog`、`command_palette` UI 测试、浅深色截图目测与工作区全量测试通过，见 [验收记录](pr/acceptance-command-palette.md) |
 | 阶段 3：Quick Open | 未开始 | 复用 `CommandTarget` 解析连接、数据库和对象；带参数命令不进普通命令列表 |
 | 阶段 4：快捷键投影 | 未开始 | 替换手写 `bind_keys` 前必须先覆盖上下文谓词与同一 Action 的多绑定 |
 | 阶段 5：静态菜单投影 | 未开始 | 收藏夹、最近对象、checked 状态和数据库类型子菜单保持手写 |

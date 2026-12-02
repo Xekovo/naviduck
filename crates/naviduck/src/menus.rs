@@ -21,6 +21,8 @@ pub(crate) const PREFERENCES_SHORTCUT: &str = if cfg!(target_os = "macos") {
     "ctrl-,"
 };
 
+pub(crate) const COMMAND_PALETTE_SHORTCUT: &str = "secondary-shift-p";
+
 /// Window menu bars reload only when the application menu model changes.
 pub(crate) struct MenusChanged;
 impl Global for MenusChanged {}
@@ -28,6 +30,7 @@ impl Global for MenusChanged {}
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(PREFERENCES_SHORTCUT, Preferences, None),
+        KeyBinding::new(COMMAND_PALETTE_SHORTCUT, OpenCommandPalette, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-q", Quit, None),

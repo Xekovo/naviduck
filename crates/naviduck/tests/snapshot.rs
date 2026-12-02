@@ -101,6 +101,37 @@ mod macos {
             cx.update(|cx| Theme::change(mode, None, cx));
             shot(&mut cx, name);
         }
+        // Command palette (Stage 2): grouped overview and filtered results in light and dark mode.
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.focus(&view.focus_handle(cx), cx);
+            window.dispatch_action(Box::new(naviduck::actions::OpenCommandPalette), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        for (mode, name) in [
+            (ThemeMode::Light, "command-palette-light.png"),
+            (ThemeMode::Dark, "command-palette-dark.png"),
+        ] {
+            cx.update(|cx| Theme::change(mode, None, cx));
+            shot(&mut cx, name);
+        }
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.input("query", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        for (mode, name) in [
+            (ThemeMode::Light, "command-palette-filtered-light.png"),
+            (ThemeMode::Dark, "command-palette-filtered-dark.png"),
+        ] {
+            cx.update(|cx| Theme::change(mode, None, cx));
+            shot(&mut cx, name);
+        }
+        cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+            .unwrap();
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
         let dispatch = |cx: &mut HeadlessAppContext, action: Box<dyn gpui_kit::Action>| {
             cx.update_window(handle, |_, window, cx| {
                 window.focus(&view.focus_handle(cx), cx);

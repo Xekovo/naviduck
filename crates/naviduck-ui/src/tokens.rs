@@ -329,6 +329,14 @@ pub mod manage_conn {
     pub const SEARCH_WIDTH: Pt = Pt(200.);
 }
 
+/// Command palette modal (03-plugin-api.md §2.2).
+pub mod command_palette {
+    use super::Pt;
+    pub const WIDTH: Pt = Pt(560.);
+    pub const MAX_LIST_HEIGHT: Pt = Pt(320.);
+    pub const ID_MAX_WIDTH: Pt = Pt(170.);
+}
+
 /// Preferences window size (no rem exists yet when the window is created, so convert 1:1).
 pub fn preferences_window_size() -> Size<Pixels> {
     window_size(preferences::WIDTH, preferences::HEIGHT)

@@ -51,7 +51,7 @@ M1 建立了 `CommandRegistry`，但现有代码是先有菜单、快捷键和 `
 | --- | --- | --- |
 | 0 边界 | 完成 | 借鉴 Herdr 的单一命令表（菜单、快捷键、命令面板和文档共享）与可搜索入口；保留 typed GPUI Action，不引入字符串 dispatcher、QuickJS 受信 mod、可变 JSON 布局或独立 core daemon |
 | 1 影子目录 | 完成 | 静态内置菜单命令写入 `CommandRegistry`，补齐标题、分组、默认快捷键、搜索词、目标和执行条件。菜单仍由 `set_menus` 生成，快捷键仍由 `bind_keys` 绑定，执行仍走现有 typed GPUI `Action` |
-| 2 命令面板 | 未开始 | 新面板只读取 `CommandRegistry`，按标题、ID、关键词和目标过滤；选中后 dispatch 现有 Action。菜单和快捷键不动 |
+| 2 命令面板 | 完成 | 新面板只读取 `CommandRegistry`，按标题、ID、关键词和目标过滤；选中后 dispatch 现有 Action。菜单和快捷键不动（交互细节见第 2.2 节） |
 | 3 Quick Open | 未开始 | 对象 URI 与命令共享一个输入框时，用 `CommandTarget` 决定是否需要先选择连接、数据库或对象；补上命令参数 schema 和校验，由 Quick Open 解析后构造带参数的 typed Action，不进入普通命令列表 |
 | 4 快捷键目录 | 未开始 | 用一个可检查的快捷键投影替换手写 `bind_keys`，保留上下文谓词和同一 Action 的多个绑定；菜单只显示实际生效的绑定 |
 | 5 菜单投影 | 未开始 | 静态菜单项从目录投影；动态收藏夹、最近对象、checked 项和数据库类型子菜单继续手写，直到它们有明确的数据提供者 |
@@ -75,6 +75,37 @@ pub struct CommandInfo {
 `CommandInfo.action` 只构造已有的 Action，不执行命令；这样工具栏、菜单栏、命令面板和以后的 Quick Open 不会各自复制一遍业务回调。
 
 动态收藏夹、最近对象、数据库类型子菜单、带参数的上下文菜单项，以及 GPUI 自带的撤销、剪切、拷贝、粘贴和选择全部不在这份静态目录里。命令面板要等对应阶段具备目标解析或改为由输入框自身处理系统编辑命令后，再把它们显示出来。
+
+### 2.2 阶段 2：命令面板交互规格
+
+面板 UI 由应用外壳 `crates/naviduck` 组合，只读访问 `CommandRegistry`，不修改菜单栏、既有快捷键或业务 `on_action` 执行路径，也不引入 feature crate 之间的依赖。
+
+- **打开快捷键与生命周期**：
+  - 使用 `secondary-shift-p`（macOS 为 `⇧⌘P`，Linux/Windows 为 `Ctrl+Shift+P`）全局绑定到外壳动作 `OpenCommandPalette`，与现有 `bind_keys` 不冲突。`OpenCommandPalette` 自身不加入静态菜单目录，也不在命令面板中列出。
+  - 打开后以无遮罩滑入延迟的模态对话框呈现并自动聚焦搜索框；面板已打开时再次按下快捷键关闭面板。若当前已有其他模态对话框打开，不叠加弹出命令面板。
+  - 搜索框非空时按 `Escape` 先清空搜索内容并保持面板打开；搜索框为空时按 `Escape` 或点击遮罩关闭面板，并将焦点恢复到打开前记录的焦点元素。
+- **目标过滤**：
+  - 本阶段暂不提供阶段 3 的连接/数据库/对象选择器，列表展示全部 `show_in_palette == true` 的已注册命令（不含明确排除项）；各命令是否可执行仍只由 `CommandInfo::is_enabled(cx)` 决定。
+  - 支持两种目标过滤方式：
+    1. 面板底栏提供目标筛选按钮（`全部` / `All` 及当前目录中实际出现的 `CommandTarget`：`全局` / `Global`、`工作区` / `Workspace`、`连接` / `Connection`、`数据库` / `Database`、`对象` / `Object`、`面板` / `Panel`、`选项卡` / `Tab`），点击切换后保持搜索框焦点。
+    2. 搜索框内输入空白分隔的多个词（全部词均须命中，大小写不敏感），每个普通词同时匹配命令的本地化标题、`CommandId`、`keywords` 与目标名称（英文标准名与当前语言标签）；此外支持显式前缀 `target:<目标>` 或 `@<目标>` 仅过滤对应 `CommandTarget`。
+- **排序规则**：
+  - **无搜索词**（可带目标筛选）：按 `CommandGroup` 分组展示（目录既定分组顺序，无命中项的分组不显示）；同组内 `enabled == true` 排在 `enabled == false` 之前，同状态内保持注册顺序。
+  - **有搜索词**：扁平按相关度排序，不再按分组拆散，确保最佳命中固定在最上方：
+    1. `enabled == true` 优先于 `enabled == false`；
+    2. 全词/连续查询优先于分散词命中，且命中字段优先级为：标题精确匹配 > ID 精确匹配 > 标题前缀匹配 > 标题包含子串 > ID 前缀匹配 > ID 或关键词包含子串 > 目标名称包含子串；
+    3. 同等级按注册顺序稳定排序。
+  - 打开后与每次查询变化后默认高亮第一条可用命令（`enabled == true`）；`Up`/`Down` 移动高亮并自动跳过 `enabled == false` 的条目（到头/到尾回绕）。
+- **`enabled = false` 的呈现与行为**：
+  - 不可用命令保留在列表中（排在可用命令之后），使用 `palette(cx).disabled_text` 绘制图标、标题、ID/目标次要信息与快捷键提示，不加主题强调色。
+  - 不可选、不可悬停高亮、键盘上下移动自动跳过；单击或按回车不关闭面板、不派发 `Action`。当所有匹配项都不可用时，没有高亮项，回车无响应。
+- **空态**：
+  - 无搜索词但当前目标筛选下没有可显示命令：显示双语提示（`No commands available` / `没有可用的命令`）；若目标筛选非 `All`，提供重置为 `All` 的操作按钮。
+  - 有搜索词但无匹配结果：显示双语提示（`No commands match “%{query}”` / `没有与“%{query}”匹配的命令`）与操作提示（`Press Esc to clear search` / `按 Esc 清空搜索`）；若同时启用了非 `All` 目标筛选，同样提供重置入口。
+  - 空态下按回车不关闭面板、不派发 `Action`。
+- **选中执行与语言切换**：
+  - 确认选中命令时先再次校验 `info.is_enabled(cx)`，通过 `(info.action)()` 构造已有 typed `Action`，随后关闭面板、恢复打开前的焦点（若已失效则回退主窗口），并在恢复后的焦点路径上 `dispatch_action`，保证窗口级与面板级命令均走原有 `on_action` 路径。
+  - 命令标题、分组名、目标标签与面板提示文案不在打开期之外跨语言切换缓存，每次打开或语言设置变更时通过 `CommandInfo::label()`（`CommandTitle::resolve`）与当前 locale 重新解析。
 
 ## 3. 插件目录
 
