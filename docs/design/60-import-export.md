@@ -108,16 +108,15 @@ M6 拆分为 **A → B → C** 三个可独立合入 `main`、独立验收的交
 严格遵守 `00-overview.md` 第 4 节与 `AGENTS.md` 依赖方向规则：**feature crate 之间禁止互相依赖**（`naviduck-query → naviduck-grid` 为唯一既定例外）；所有跨 feature 协作通过 `naviduck-app-state::actions` 和纯数据结构体完成，由外壳 `crates/naviduck` 组合入口。
 
 1. **`naviduck-model`**（无 GPUI，受 `scripts/check-deps.sh` 检查）
-   - 存放跨 crate 共享的纯数据定义：`FormatId`、`FormatCapabilities`、`FormatMeta`、`ExportDataset`（列名、类型名、行数据快照，供 `naviduck-grid`/`naviduck-query` 经 Action 传递给外壳再交给 `naviduck-transfer`）、`TransferProfile` 配置数据结构（供未来 M9 自动化引用）。
+   - 存放跨 crate 共享的纯同步数据定义（全部使用标准 `String`/`Vec<u8>`，不使用 `gpui_kit::SharedString`）：`FormatId`、`FormatCapabilities`、`FormatMeta`、`FormatOptions`、`ExportValue`、`ExportColumn`、`ExportDataset`（供 `naviduck-grid`/`naviduck-query` 经 `Arc<ExportDataset>` 传给外壳，避免深拷贝大结果集）、`TransferProfile`、`TransferStats`、`TransferError`。
 2. **`naviduck-app-state`**（GPUI 状态层）
-   - 在 `registry.rs` 通过 `global_registry!(FormatRegistry, FormatEntry)` 提供 `FormatRegistry`（与 `CommandRegistry` 同构，支持 `Source::Builtin` 与 `Source::Plugin(PluginId)`，停用插件时 `unregister_source` 批量清理）；
-   - 定义统一异步格式桥接 trait `TransferFormat`（见第 3.2 节）；
-   - 在 `actions.rs` 定义导入导出相关 typed Actions：`RunSqlFile`、`DumpSqlFile`、`ExportResultSet`、`ExportConnections`、`ImportConnections`、`OpenImportWizard`、`OpenExportWizard`。
+   - 在 `registry.rs` 通过 `global_registry!(FormatRegistry, FormatEntry)` 提供 `FormatRegistry`（与 `CommandRegistry` 同构，支持 `Source::Builtin` 与 `Source::Plugin(PluginId)`，停用插件时 `unregister_source` 批量清理）；`FormatEntry` 包含 `meta: FormatMeta`、`title: CommandTitle`（语言切换后即时重新解析）及异步桥接 trait `Arc<dyn TransferFormat>`（使用标准库 `Pin<Box<dyn Future<...> + Send>>` 返回未来对象）；
+   - 在 `actions.rs` 定义导入导出相关 typed Actions：`RunSqlFile`、`DumpSqlFile`、`ExportResultSet`（携带 `Arc<ExportDataset>`）、`ExportConnections`、`ImportConnections`、`OpenImportWizard`、`OpenExportWizard`。
 3. **`naviduck-sql` / `naviduck-db`**（无 GPUI，受 `scripts/check-deps.sh` 检查）
-   - `naviduck-sql`：新增流式词法语句切分器 `ScriptSplitter`（复用 `span::Lex` 状态机，不另写扫描器）；在 `DialectFeatures` 与 `Dialect` 新增转储/导入/脚本执行所需能力方法（禁止任何产品 ID 分支）。
+   - `naviduck-sql`：新增流式词法语句切分器 `ScriptSplitter`（直接复用 `span::Lex` 状态机，禁止另写扫描器，并须有单元测试证明与 `split_script` 切分结果逐条等价）；在 `DialectFeatures`（如 `errors_abort_transaction`、`supports_multi_statement_batch`、`supports_multi_row_insert`、`needs_delimiter_for_routines`）与 `Dialect` 新增转储/导入/脚本执行所需能力方法（禁止任何产品 ID 分支）。
    - `naviduck-db`：在 `Relational` 新增无损流式/分批读值接口（携带原始 `Bytes` 而非有损显示文本）与只读/事务安全执行契约。
 4. **`naviduck-transfer`**（M6/M8 feature crate）
-   - **纯逻辑子模块（内部严格禁止 `use gpui_kit` / GPUI 类型，保持可独立在 `tokio` 单测与未来抽离为 `naviduck-transfer-core` 给 M9/CLI 使用）**：
+   - **纯逻辑子模块（内部严格禁止 `use gpui_kit` 与 `naviduck-app-state` 引用，保持可独立在 `tokio` 单测与未来抽离为 `naviduck-transfer-core` 给 M9/CLI 使用）**：
      - `codec/`：内置格式读写器（CSV、TXT 定宽/分隔、SQL、JSON、XML、HTML、Markdown、Excel `.xlsx`）；
      - `encoding/`：BOM 检测、UTF-8/UTF-16/GB18030/GBK/Big5/Windows-1252 转码流；
      - `runner/`：SQL 文件流式切分执行状态机；
@@ -212,11 +211,14 @@ flowchart TD
    - 后台任务通过共享 `TransferProgress`（`Arc<AtomicU64>` 已处理字节/行数/语句数 + 节流通道每 100ms 向 UI 推送状态与日志批次）汇报，避免每行一次 `cx.notify()` 拖垮界面。
    - 取消包含两层：① 本地 `CancellationFlag`（`Arc<AtomicBool>`），在批边界、行边界、文件读写边界立即生效；② 数据库侧调用 `session.cancel_handle()` 中断正在执行的 SQL。
    - UI 关闭对话框/选项卡时，若任务仍在运行，先弹出确认（「中止并关闭 / 继续运行」）；确认中止则先触发取消并等待本机清理完成。
-5. **与既有执行/结果/会话模块的复用点**：
-   - **SQL 切分**：`naviduck-sql::span::spans`（在 M6 包装成增量 `ScriptSplitter`，不复制词法规则）。
-   - **数据库执行与会话安全**：`Sessions::new_session`、`sessions::run_on`、`sessions::prepare_database`、`Relational::execute`（单次提交不重放、`outcome_unknown` 结构化标记）、`Dialect::set_search_path_sql` / `restore_search_path_sql`、`naviduck_db::log`（自动记录到 `QueryExec.log` 与历史日志查看器，M6 不另写日志体系）。
+5. **连接生命周期与代际守卫**：
+   - 凡涉及写入或长流式会话的任务（运行 SQL 文件、转储 SQL、导入/导出向导）一律通过 `Sessions::new_session` + `sessions::run_on` 自持独占会话，**绝不复用共享元数据会话 `Sessions::run_rel`**（`run_rel` 仅用于启动向导前的只读目录查询，如列库/模式/表/列信息）。
+   - 任务启动时记录 `Sessions::generation(&conn_id)`，并订阅 `SessionsEvent`。一旦收到同一连接的 `Closed` 或 `Reopening` 事件：立即置位 `CancellationFlag`、尝试调用 `session.cancel_handle()`、在当前调用结算后关闭自持会话并标为中断（若写语句已发出则按 `outcome_unknown` 提示），同时按代际丢弃过期界面更新与刷新。
+6. **与既有执行/结果/会话模块的复用点**：
+   - **SQL 切分**：`naviduck-sql::span::spans` 与 `naviduck_db::sql::split_script`（在 M6 基于同一 `Lex` 状态机包装成流式 `ScriptSplitter`，不复制词法规则）。
+   - **数据库执行与会话安全**：`Sessions::run_rel`（只读目录）、`Sessions::new_session` + `sessions::run_on`（独占执行）、`sessions::prepare_database`、`Relational::execute`（单次提交不重放、`outcome_unknown` 结构化标记）、`Dialect::set_search_path_sql` / `restore_search_path_sql`、`naviduck_db::log`（自动记录到 `QueryExec.log` 与历史日志查看器，M6 不另写日志体系）。
    - **表格与提交**：`naviduck-grid` 的选区边界与投影顺序读取（隐藏列不导出，除非用户另选完整表导出）；结果集导出直接消费当前已接受网格数据，不触及未提交空白新增草稿。
-   - **联动刷新**：运行 SQL 文件与导入向导只要向驱动提交过至少一条 SQL，无论成功、部分失败还是取消，结束时均沿用 `naviduck-query::run::RefreshAfterRun` 模式通知 `Workspace::database_changed(connection_id)`，同步更新导航树、DDL 与安全表查看器。
+   - **联动刷新**：运行 SQL 文件与导入向导只要向驱动提交过至少一条 SQL，无论成功、部分失败还是取消，若连接代际仍有效，结束时均沿用 `naviduck-query::run::RefreshAfterRun` 模式通知 `Workspace::database_changed(connection_id)`，同步更新导航树、DDL 与安全表查看器。
 
 ---
 
@@ -232,11 +234,12 @@ flowchart TD
   - **编码**：默认「自动检测 (UTF-8 / BOM)」，可选显式编码列表。
   - **批量大小（Batch Size）**：默认 `100`（控制一次进度刷新与批内语句数 / 多语句合并发送上限，仅在勾选「在每个运行中运行多个查询」时生效）。
   - **遇到错误时继续**：默认不勾选。勾选后单条普通 SQL 报错会记录完整 `DbError`（`[语句序号/行号] 代码 - 消息`）并继续下一条；**例外**：一旦发生 `error.is_session_lost()`（断连 / 超时杀会话）或文件解码/I/O 错误，**立即停止**，绝不忽略继续。
-  - **在每个运行中运行多个查询**：默认不勾选。勾选时，将不含事务控制/上下文切换（`USE` / `SET search_path` / `SET SCHEMA` / `ALTER SESSION` / `DELIMITER` / `BEGIN` / `COMMIT` / `ROLLBACK`）的连续普通语句按 `Batch Size`（且总字节不超过驱动上限，默认 1 MiB）合并执行，仅当方言 `DialectFeatures::supports_multi_statement_batch` 为 `true` 时启用；不支持多语句单包执行的驱动（如 Oracle）自动禁用该项并提示「此数据库按单条语句逐一执行」。
+  - **在每个运行中运行多个查询**：默认不勾选。勾选时，将不含事务控制/上下文切换（`USE` / `SET search_path` / `SET SCHEMA` / `ALTER SESSION` / `DELIMITER` / `BEGIN` / `COMMIT` / `ROLLBACK`）的连续普通语句按 `Batch Size`（且总字节不超过驱动上限，默认 1 MiB）合并执行，仅当方言 `DialectFeatures::supports_multi_statement_batch` 为 `true` 时启用；不支持多语句单包执行的驱动（如 Oracle）自动禁用该项并提示「此数据库按单条语句逐一执行」。**若同时勾选了「遇到错误时继续」**，强制退回按单条语句逐句执行（禁用多语句合并），避免同批首条失败吞掉后续语句并确保每条错误精确定位。
   - **不自动提交 / `SET AUTOCOMMIT=0`**：默认不勾选。勾选后：
     - 开始前向方言请求 `Dialect::script_autocommit_off_sql()`（例如 MySQL `SET autocommit = 0`，其他支持显式事务的方言用 `begin_transaction()`）；
+    - 若同时勾选了「遇到错误时继续」且 `DialectFeatures::errors_abort_transaction` 为 `true`（如 PostgreSQL 在语句出错后事务进入 `25P02` 中止态），每条普通语句前后使用方言保存点（`savepoint_sql` / `rollback_savepoint_sql` / `release_savepoint_sql`）隔离失败，避免后续全部语句因 `25P02` 级联失效；
     - 脚本执行期间若全部成功且未出现用户取消，结尾发送 `COMMIT`；
-    - 若中途出错中止（未勾选遇错继续）或用户取消，询问用户「回滚本次未提交的更改 / 提交已执行的更改」或默认执行 `ROLLBACK`（提示若脚本含隐式提交 DDL——当 `!dialect.features().transactional_ddl` 时——已执行的 DDL 无法回滚！）。
+    - 若中途出错中止或用户取消（且会话尚未断开），弹出确认对话框询问「回滚本次未提交的更改（默认安全选项）/ 提交已执行部分」，并在正文注明：脚本内部若包含 `COMMIT` 或隐式提交 DDL（当 `!dialect.features().transactional_ddl` 时），已提交的更改无法回滚；若会话已断开（`is_session_lost()`）则不再弹窗发 `ROLLBACK`，直接提示连接中断交由服务端回滚未提交事务。
 - **流式切分与进度**：
   - 使用 `naviduck-sql::ScriptSplitter` 增量喂入文件块，识别行号、字符/字节偏移，跳过纯注释与空白语句，`DELIMITER` 指令行即时生效而不发送给服务器。
   - 实时展示：当前已读取字节 / 总字节百分比、已执行语句数、成功数、失败数、耗时，以及滚动日志区（仅保留最近 2,000 行到内存滚动展示，完整执行摘要可复制/导出）。
@@ -313,16 +316,16 @@ flowchart TD
   - **勾选「导出密码」**：
     1. 弹出显式确认提示：说明导出文件将包含连接凭据；
     2. 若当前 `ConnectionStore` 处于主密码锁定状态（`is_locked()`），先走现有主密码解锁对话框；若本机密钥读取失败或某连接密文不可解，列出无法解密的连接名（与 `12-secrets.md` 一致，不静默伪造）；
-    3. 要求用户设置**导出加密口令**（使用与 `12-secrets.md` 相同的 Argon2id + XChaCha20-Poly1305 派发加密密钥，`crypto` 字段写为 `{"kind":"passphrase","salt":...,"m_kib":19456,"t":2,"p":1,"check":...}`，每个 profile 的每个秘密字段按 `{conn_id}/{profile_ix}/{field}` 或 `{conn_id}/{field}` AAD 单独加密，**绝不写入本机钥匙串密钥本身**）；若用户留空导出口令，必须进行二次明确确认并写入 `{"kind":"plain"}`（仅当用户明确同意明文存放时才写明文，见第 7 节开放问题 2）。
+    3. 要求用户设置**导出加密口令**（使用与 `12-secrets.md` 相同的 Argon2id + XChaCha20-Poly1305 派生密钥，`crypto` 字段写为 `{"kind":"passphrase","salt":...,"m_kib":19456,"t":2,"p":1,"check":...}`，每个 profile 的每个秘密字段固定以 `{conn_id}/{profile_ix}/{field}` 作为 AAD 单独加密，**绝不写入本机钥匙串密钥本身**）；若某连接部分秘密字段在本地已损坏/无法解密，先列出受影响连接与字段并要求用户确认是否清空该项后导出或取消；若用户留空导出口令，必须进行二次明确确认并写入 `{"kind":"plain"}`（仅当用户明确同意明文存放时才写明文，见第 7 节开放问题 2）。
 - **导入流程与冲突处理**：
-  - 读取与校验：检查 `format == "naviduck-connections"` 与 `version == 1`；`version > 1` 或损坏 JSON 立即报错拒绝，不动内存与磁盘。
+  - 读取与校验：检查 `format == "naviduck-connections"` 与 `version == 1`；`version > 1`、损坏 JSON 或存在连接组循环引用（`parent` 形成环或指向自身）时立即报错拒绝，不动内存与磁盘；若连接引用的 `group` 不存在，则置顶（`group = None`）并在导入摘要警告或按严格校验拒收（均不得造成树遍历死循环）。
   - 若 `crypto.kind == "passphrase"`，先弹出输入导出密码对话框校验 `check`；密码错允许重试，取消则中止导入。
   - 若本地 `ConnectionStore` 启用了主密码且锁定，先解锁；然后获取本地存储密钥。
   - **组与 ID 重映射**：
     - 忽略或重映射导入文件里的旧 `GroupId` / `ConnectionId`：对新增组生成新 `GroupId`（按名称+父组与本地现有组合并或新建，维持父子拓扑顺序）；对新增连接一律生成全新 `ConnectionId`（`new_connection_id()`），杜绝覆盖本地已有连接目录 `profiles/<id>/`！
   - **名称冲突处理**（对照 `ImportConnectionAskReplaceWindowController.nib`）：
     - 当目标组下已存在同名连接时弹出冲突询问：「连接“xxx”已存在。是否替换？（跳过 / 替换 / 保留两者 / 取消）」，带「对所有冲突执行此操作」复选框。
-    - 选「替换」：更新该目标连接配置（保留其目标 `ConnectionId`），对所有 `profiles` 的秘密字段用新密文按目标 ID 重新加密，不删除其既有本地查询文件夹；若目标连接当前处于打开状态，提示需要重新打开以生效；
+    - 选「替换」：更新该目标连接配置（保留其目标 `ConnectionId`），对所有 `profiles` 的秘密字段用目标 `ConnectionId`（AAD `{target_conn_id}/{field}`，走 `ConnectionsFile::set_profile_secret`）重新加密，不删除其既有本地查询文件夹；若目标连接当前处于打开状态（`Sessions::state(id).is_open()`），提示用户并通过 `ReopenConnectionId` / `Sessions::close_for_reopen` 重新打开以生效（见 `11-connection.md` 第 4 节）；
     - 选「保留两者」：生成新 `ConnectionId` 与不冲突名称（如 `xxx (2)`）；
     - 选「跳过」：保留本地不变。
   - **全量 `profiles` 重加密与原子保存**：
@@ -368,7 +371,7 @@ flowchart TD
   - 校验：必须选中 1 种格式才能「下一步」。
 - **步骤 2 — 选择保存路径**（`ExportWizardSavingPathModule`）：
   - 默认文件夹 +「更改…」目录选择器；
-  - 待导出对象复选表格（若从表/视图/查询节点进入则预勾当前对象；支持全选、取消全选）；
+  - 待导出对象复选表格（若从表/视图/已保存查询节点进入则预勾当前对象；支持全选、取消全选；**未保存的无标题查询**不出现在此列表，需通过 `F-IO-003` 结果集导出或先保存后再进向导）；
   - 当所选格式 `supports_multi_object_same_file == true`（如 Excel 多工作表、SQL 同文件）时，提供「将已选择的导出到同一文件」开关及合并文件名输入；否则每个对象独立一行设置目标文件名，自动补全格式扩展名；
   - 编码下拉框（当 `supports_encoding == true` 时启用；Excel `.xlsx` 禁用并固定 UTF-8）；
   - 「添加时间戳」复选框 + 格式选择（`YYYYMMDD`、`YYYYMMDD_HHMMSS` 等）；
@@ -415,7 +418,7 @@ flowchart TD
   - 网格下方或切换标签提供**前 20 行解析结果预览**，方便用户确认分隔符/编码/日期格式未配错。
   - **关键校验**：若将在第 7 步选择 `Update`、`Append/Update`、`Append without update`、`Delete` 任一按主键匹配的模式，目标映射中必须至少勾选 1 个主键列（现有表读主键元数据，允许用户显式指定匹配键列；无任何匹配键时步骤 7 对应模式禁用并明确提示原因）。
 - **步骤 7 — 选择导入模式**（`ImportWizardImportModeModule`）：
-  - 六选一单选组：
+  - 六选一单选组（在 `01-feature-inventory.md` 所列 5 种模式基础上，按 Navicat 17 `ImportWizardImportModeModule.nib` 补齐「追加但不更新」）：
     1. **追加（Append）**：将全部源行 `INSERT` 到目标表。
     2. **更新（Update）**：按匹配键 `UPDATE` 目标表已有行；未匹配行忽略。
     3. **追加或更新（Append/Update）**：按匹配键存在则 `UPDATE`，不存在则 `INSERT`（通过 `Dialect` 能力方法生成方言原生 Upsert 或事务内键探测写入，禁止比较 `Dialect::id()`）。
@@ -447,7 +450,7 @@ flowchart TD
 | 导航树数据库/模式节点右键 | 「运行 SQL 文件…」「转储 SQL 文件 ▸ 仅结构 / 结构 + 数据」 | `RunSqlFile` / `DumpSqlFile` | 已打开的连接且 `Family::Relational` |
 | 导航树/对象选项卡表/视图右键 | 「导入向导…」「导出向导…」「转储 SQL 文件 ▸ …」（仅表） | `OpenImportWizard` / `OpenExportWizard` / `DumpSqlFile` | 仅 `Family::Relational`；非 SQL 连接对应项禁用并附原因 |
 | 对象选项卡工具栏 | 「导入向导」「导出向导」 | `OpenImportWizard` / `OpenExportWizard` | 表/视图/查询分类且 `Family::Relational` |
-| 表查看器工具栏 | 「导入」「导出」 | `OpenImportWizard` / `ExportResultSet`（或快速选择导出当前结果/向导） | 表查看器加载完成且非提交中；NoSQL 无此查看器 |
+| 表查看器工具栏 | 「导入」「导出」 | 批次 A：「导入」保持禁用，「导出」触发 `ExportResultSet`；批次 C：「导入」触发 `OpenImportWizard`（预填当前表），「导出」提供「导出当前结果 / 导出向导…」菜单（分别对应 `ExportResultSet` 与 `OpenExportWizard`） | 表查看器加载完成且非提交中；NoSQL 无此查看器 |
 | 查询结果底部栏 | 「导出」 | `ExportResultSet` | 结果集非空 |
 | 拖放（Drag & Drop） | 拖 `.sql` 到库/连接；拖 `.csv/.xlsx/.json/.xml` 到表/库 | `RunSqlFile` / `OpenImportWizard` | 目标连接已打开且 `Family::Relational` |
 | 命令面板（`⇧⌘P`） | 影子命令目录注册上述全局命令 | 对应 typed Action | 受各自 `CommandInfo::enabled` 约束 |
@@ -476,7 +479,7 @@ flowchart TD
 | `transfer.log_view_height` | `240` | `nib:ExportWizardExecuteLogModule` / `ImportWizardStartImportModule` 日志框高度 `241`/`242` |
 
 - **图标**：按需增补的 Lucide 图标（如 `upload`、`download`、`file-spreadsheet`、`file-up`、`file-down`）必须在实现时加入 `crates/naviduck-ui/src/assets.rs` 的 `ExtraIcons`，确保 `every_icon_used_in_the_sources_loads` 测试通过；**不提取 Navicat 原生图标**。
-- **i18n**：`crates/naviduck-transfer/locales/en.yml` 与 `zh-CN.yml` 成对补齐；每个格式、向导步骤或导入模式使用静态匹配或把动态 key 逐条登记在 `scripts/i18n-dynamic-keys.txt`，确保 `scripts/check-i18n.sh` 通过。
+- **i18n**：`crates/naviduck-transfer/locales/en.yml` 与 `zh-CN.yml` 成对补齐；遵守 `scripts/check-i18n.sh` 规则——**生产代码（`crates/*/src/**/*.rs` 非测试段）禁止出现中文字符**；每个格式、向导步骤或导入模式使用静态匹配或把动态 key 逐条登记在 `scripts/i18n-dynamic-keys.txt`，确保 `scripts/check-i18n.sh` 通过。
 
 ---
 
@@ -484,31 +487,31 @@ flowchart TD
 
 ### 6.1 分批测试策略（脱敏 fixture）
 
-所有测试使用的 `.ncx`、`.ndconn.json`、`.csv`、`.xlsx`、`.sql` fixture 统一放在 `crates/naviduck-transfer/tests/fixtures/`，仅使用虚假主机（`127.0.0.1` / `db.example.invalid`）、测试账号（`test_user`）与随机生成口令，**严禁提交真实业务连接、真实密码或 Navicat 专有原文样本**。
+所有测试使用的 `.ncx`、`.ndconn.json`、`.csv`、`.xlsx`、`.sql` fixture 统一放在 `crates/naviduck-transfer/tests/fixtures/`，仅使用虚假主机（`127.0.0.1` / `db.example.invalid`）、测试账号（`test_user`）与随机生成口令，**严禁提交真实业务连接、真实密码或 Navicat 专有原文样本**。所有等待 `naviduck-db` 异步任务完成的 `#[gpui_kit::test]` 用例开头必须调用 `cx.executor().allow_parking()`；打开弹窗或向导后执行点击的用例初始化时必须调用 `cx.set_reduce_motion(true)`（参见 `AGENTS.md` 已知的坑）。
 
 | 测试类型 | 批次 A | 批次 B | 批次 C |
 | --- | --- | --- | --- |
-| **单元测试（非 GPUI）** | 流式 `ScriptSplitter`（`DELIMITER`/`GO`/`$tag$`/`q'[]'`/大文件分块）；BOM 与多编码检测/错误拒收；CSV 转义与 SQL `INSERT` 字面量；原子写入失败保留原文件 | `.ndconn.json` 加解密、多 profile 全遍历、组/ID 重映射、损坏/高版本拒绝；`.ncx` XML 解析、映射、坏密文拒绝；转储拓扑排序与 BLOB/NUL/精度转义 | 8 种格式编解码往返（TXT 定宽/分隔、CSV、Excel、JSON 新旧格式、XML 属性/元素、HTML、Markdown）；类型推导与 6 种导入模式 SQL 计划；配置文件序列化幂等 |
-| **实库测试（`NAVIDUCK_LIVE=1`）** | MySQL 8 / MariaDB 11 / PG 16 / SQLite 执行含存储过程、触发器、出错继续、`AUTOCOMMIT=0` 回滚、中间停止与 `outcome_unknown` | 三服务端 + SQLite「转储库/表 → 新库运行回放」结构+数据（含二进制 BLOB/中文/外键环）全等校验 | 六种导入模式在 MySQL/PG/SQLite 实库往返（追加/更新/Upsert/无更新追加/删除/复制）；大表（≥ 5 万行）流式导出导入一致性 |
-| **Headless UI 测试（`#[gpui_kit::test]`）** | 运行 SQL 对话框（选文件/编码/开始/取消/报错定位）；表查看器与查询结果点击「导出」弹出并完成 CSV/SQL 导出及覆盖确认 | 转储 SQL 对话框；连接导出（密码确认、主密码解锁）与导入冲突弹窗（跳过/替换/保留两者/全部应用） | 五步导出向导与八步导入向导全步跳转、条件跳过（查询跳过选列）、字段映射/预览、保存与加载配置文件 |
-| **浅深色截图与性能** | 运行 SQL / 结果导出弹窗浅深色截图目测 | 转储 SQL / 连接导入导出 / 冲突弹窗浅深色截图目测 | 五步导出 / 八步导入典型步骤浅深色截图目测；50 MB SQL 执行与 10 万行 CSV/Excel 流式导出内存峰值与帧耗时检查 |
+| **单元测试（非 GPUI）** | 流式 `ScriptSplitter`（与 `split_script` 等价性及 `DELIMITER`/`GO`/`$tag$`/`q'[]'`/大文件分块）；BOM 与多编码检测/错误拒收；CSV 转义与 SQL `INSERT` 字面量；原子写入失败保留原文件 | `.ndconn.json` 加解密、多 profile 全遍历、组环校验与 ID 重映射、损坏/高版本拒绝；`.ncx` XML 解析、映射、坏密文拒绝；转储拓扑排序与 BLOB/NUL/精度转义 | 8 种格式编解码往返（TXT 定宽/分隔、CSV、Excel、JSON 新旧格式、XML 属性/元素、HTML、Markdown）；类型推导与 6 种导入模式 SQL 计划；配置文件序列化幂等 |
+| **实库测试（`NAVIDUCK_LIVE=1`）** | MySQL 8 / MariaDB 11 / PG 16 / SQLite 执行含存储过程、触发器、出错继续、`AUTOCOMMIT=0`（含 PG `SAVEPOINT` 隔离）回滚、中间停止、连接关闭中断与 `outcome_unknown` | 三服务端 + SQLite「转储库/表 → 新库运行回放」结构+数据（含二进制 BLOB/中文/外键环）全等校验 | 六种导入模式在 MySQL/PG/SQLite 实库往返（追加/更新/Upsert/无更新追加/删除/复制）；大表（≥ 5 万行）流式导出导入一致性 |
+| **Headless UI 测试（`#[gpui_kit::test]`）** | 运行 SQL 对话框（选文件/编码/开始/取消/报错定位）；表查看器与查询结果点击「导出」弹出并完成 CSV/SQL 导出及覆盖确认 | 转储 SQL 对话框；连接导出（密码确认、主密码解锁）与导入冲突弹窗（跳过/替换/保留两者/全部应用、已开连接重连提示） | 五步导出向导与八步导入向导全步跳转、条件跳过（查询跳过选列）、字段映射/预览、保存与加载配置文件 |
+| **浅深色截图与性能** | 运行 SQL / 结果导出弹窗浅深色截图（`目测`）；50 MB SQL 流式运行内存与帧耗时基线 | 转储 SQL / 连接导入导出 / 冲突弹窗浅深色截图（`目测`） | 五步导出 / 八步导入典型步骤浅深色截图（`目测`）；10 万行 CSV/Excel 流式导出内存峰值与帧耗时检查 |
 
 ### 6.2 验收清单（分批勾选）
 
 **批次 A 验收**
-- [ ] `F-QRY-015`：支持 UTF-8/UTF-16/GB18030/GBK 等编码识别与解码报错；流式切分执行 >50 MB `.sql` 不膨胀内存；`DELIMITER`/`GO`/`$tag$`/`q'[]'` 正常；取消、遇错继续、`AUTOCOMMIT=0` 与 `outcome_unknown` 不重放均通过实库与单测验证。
-- [ ] `F-IO-003`：表查看器与查询结果网格支持当前结果/选区导出为 CSV 与 SQL `INSERT`；覆盖确认与原子写保护生效；NoSQL 结果拒绝 SQL 格式。
-- [ ] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖。
+- [ ] `F-QRY-015`：支持 UTF-8/UTF-16/GB18030/GBK 等编码识别与解码报错；流式切分执行 >50 MB `.sql` 不膨胀内存且与 `split_script` 等价；`DELIMITER`/`GO`/`$tag$`/`q'[]'` 正常；取消、遇错继续、`AUTOCOMMIT=0`（含 PG `25P02` 保存点隔离）、连接关闭/重开代际中止与 `outcome_unknown` 不重放均通过校验。（验证：`单测` + `实库` + `headless UI` + `目测`）
+- [ ] `F-IO-003`：表查看器与查询结果网格支持当前结果/选区导出为 CSV 与 SQL `INSERT`；覆盖确认与原子写保护生效；NoSQL 结果拒绝 SQL 格式。（验证：`单测` + `headless UI` + `目测`）
+- [ ] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖；纯逻辑子模块不含 `gpui_kit` / `naviduck-app-state` 引用。（验证：`单测` + `scripts/check-deps.sh`）
 
 **批次 B 验收**
-- [ ] `F-QRY-016`：MySQL/MariaDB/PostgreSQL/SQLite 结构与数据转储可被 `F-QRY-015` 完整回放（含 BLOB 无损二进制、外键、视图/函数/触发器）；DM/MSSQL/Oracle 按方言能力输出且不支持对象明确日志跳过。
-- [ ] `F-CONN-017`：连接导出/导入保留 `profiles + active` 与组结构，密码加密保护、ID 重映射、冲突解决、原子写与跨 profile 重加密通过测试。
-- [ ] `F-CONN-018`：`.ncx` 导入正确映射已支持连接属性与组，加密不可读凭据与未知驱动明确告警/拒绝，绝不静默丢密码。
+- [ ] `F-QRY-016`：MySQL/MariaDB/PostgreSQL/SQLite 结构与数据转储可被 `F-QRY-015` 完整回放（含 BLOB 无损二进制、外键、视图/函数/触发器）；DM/MSSQL/Oracle 按方言能力输出且不支持对象明确日志跳过。（验证：`单测` + `实库` + `headless UI` + `目测`）
+- [ ] `F-CONN-017`：连接导出/导入保留 `profiles + active` 与组结构，密码加密保护、ID 重映射、组环拒绝、冲突解决、原子写与跨 profile 全量重加密通过测试。（验证：`单测` + `headless UI` + `目测`）
+- [ ] `F-CONN-018`：`.ncx` 导入正确映射已支持连接属性与组（先用本地脱敏 `.ncx` 样本实测核对第 4.5 节 `待实测` 项后归档脱敏 fixture），加密不可读凭据与未知驱动明确告警/拒绝，绝不静默丢密码。（验证：`单测` + `headless UI` + `目测`）
 
 **批次 C 验收**
-- [ ] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（查询自动跳过）、附加选项、进度/暂停/停止及配置文件保存加载。
-- [ ] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、固定宽度/分隔符、格式选项实时日期样例、映射表与新建表、字段智能匹配/类型推导/预览、六种导入模式与高级选项、执行统计与联动刷新。
-- [ ] 全量 CI 检查（`fmt`、`clippy`、`check-deps.sh`、`check-dialect-branches.sh`、`check-i18n.sh`、`check-raw-px.sh`、`cargo deny` / `audit`、实库与浅深色截图）通过并附验收记录。
+- [ ] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/暂停/停止及配置文件保存加载。（验证：`单测` + `实库` + `headless UI` + `目测`）
+- [ ] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、固定宽度/分隔符、格式选项实时日期样例、映射表与新建表、字段智能匹配/类型推导/预览、六种导入模式与高级选项、执行统计与联动刷新。（验证：`单测` + `实库` + `headless UI` + `目测`）
+- [ ] 全量 CI 检查（`fmt`、`clippy`、`check-deps.sh`、`check-dialect-branches.sh`、`check-i18n.sh`、`check-raw-px.sh`、`cargo deny` / `audit`、实库）、暂定 token 的 Navicat 并排核对（更新 `02-design-tokens.md`）与浅深色截图并排评审通过并附验收记录。（验证：`CI` + `目测`）
 
 ### 6.3 `docs/progress.md` 待更新功能行（随各代码批次转正）
 
@@ -527,34 +530,40 @@ flowchart TD
 
 ## 7. 开放问题（待拍板）
 
-以下问题无法仅靠现有规格或仓库代码确定，需在对应代码批次开工前确认。每个问题已给出建议默认值及风险评估：
+以下问题无法仅靠现有规格或仓库代码确定，需在对应代码批次开工前由用户拍板。每个问题均列出「问题 / 建议默认值 / 风险 / 影响的批次」：
 
-1. **Navicat `.ncx` 密码解密覆盖范围（批次 B 前确认）**
+1. **Navicat `.ncx` 密码解密覆盖范围**
    - **问题**：历史公开文档化的 Navicat `.ncx`（Ver 1.1 Blowfish / Ver 1.2 AES-128-CBC）采用固定密钥，但 Navicat 新版本或受密码保护的 `.ncx` 可能使用用户口令或平台级保护；同时仓库本身无现成 `.ncx` 样本。
    - **建议默认值**：内置支持 Ver 1.1/1.2 标准算法解密与可选解密口令输入；对任何版本不识别或解密失败的密文，严格弹窗询问「清空密码后导入（需连接时手输）/ 跳过」，禁止静默吞掉。待本地导出一份脱敏 `.ncx`（含 MySQL/PG/SSH/SSL/组）实测核对属性名与节点格式（标 `待实测`）。
    - **风险**：若用户使用最新版 Navicat 导出的 `.ncx` 变更了加密方案，可能只能导入连接元数据而需重输密码（安全无损）。
+   - **影响的批次**：批次 B（`F-CONN-018`）。
 
-2. **naviduck 连接导出勾选「导出密码」时的保护机制（批次 B 前确认）**
+2. **naviduck 连接导出勾选「导出密码」时的保护机制**
    - **问题**：勾选「导出密码」时，是否强制要求用户输入一个导出加密口令，还是允许用户确认后导出明文密码？
    - **建议默认值**：默认强制弹窗输入导出加密口令（使用 `naviduck_model::crypto` 的 Argon2id + XChaCha20-Poly1305 加密）；若用户留空口令，提供显式警告二次确认（「空口令将以明文保存密码，存在泄露风险，确定继续？」）。
    - **风险**：强制口令最安全，但自动化脚本/快速同人分享可能偏好允许显式确认后的无口令文件。
+   - **影响的批次**：批次 B（`F-CONN-017`）。
 
-3. **Excel（`.xlsx`）读写依赖选型与许可证合规（批次 C 前确认）**
+3. **Excel（`.xlsx`）读写依赖选型与许可证合规**
    - **问题**：`Cargo.lock` 尚无 `.xlsx` 读写 crate。`00-overview.md` 要求许可证兼容 Apache-2.0（禁止 GPL）且需通过 `cargo deny`。
    - **建议默认值**：读取采用 `calamine`（MIT），写出采用 `rust_xlsxwriter`（MIT / Apache-2.0 双许可，流式写出低内存）；放弃已停止维护或含 GPL 传染风险的旧库。若选型时 `rust_xlsxwriter` 体积或传递依赖过大，备选仅导出最小 OpenXML `.xlsx` 生成器（依赖已有 `zip`/`quick-xml`）。
    - **风险**：引入新依赖需经 `cargo deny` 与二进制体积增量检查。
+   - **影响的批次**：批次 C（`F-IO-001`、`F-IO-002`、`F-IO-004`）。
 
-4. **NoSQL（MongoDB / Redis）在 M6 的导出导入定位（批次 A/C 前确认）**
+4. **NoSQL（MongoDB / Redis）在 M6 的导出导入定位**
    - **问题**：MongoDB（`Document`）与 Redis（`KeyValue`）已接入首版，在 Navicat 中各自有独立的 `MongoExport`/`MongoImport`（`F-MONGO-013`）及键值备份。M6 是严格拒绝 NoSQL 进入关系向导，还是顺带为 MongoDB 集合提供 JSON/CSV 简化导出？
    - **建议默认值**：M6 仅允许从已打开的命令行/结果网格导出非 SQL 格式（CSV/JSON/TXT/MD）；关系型「运行 SQL / 转储 SQL / 8 步导入 / 5 步导出」明确拒绝 `Document`/`KeyValue`（禁用并提示），将 MongoDB 集合导入导出留给 M14 `F-MONGO-013`。
    - **风险**：短期内用户在 MongoDB 集合右键点不到 M6 导入导出向导，但能防止把文档嵌套模型强塞进关系列映射造成数据失真。
+   - **影响的批次**：批次 A（`F-IO-003` 菜单过滤）、批次 B（`F-QRY-016`）、批次 C（`F-IO-001/002`）。
 
-5. **M14 新增关系型驱动（DM8 / MSSQL / Oracle）在批次 B「转储 SQL」的覆盖深度（批次 B 前确认）**
+5. **M14 新增关系型驱动（DM8 / MSSQL / Oracle）在「转储 SQL」的覆盖深度**
    - **问题**：MySQL/PG/SQLite 已有完整对象设计器与 `object_ddl`；而 DM8/MSSQL/Oracle 首版 `object_ddl` 覆盖面有限（例如 Oracle 暂缓包/复杂对象、MSSQL 无完整触发器/存储过程转储验证）。
    - **建议默认值**：批次 B 优先对 MySQL/MariaDB/PostgreSQL/SQLite 保证全库结构+数据往返；DM8/MSSQL/Oracle 对 `object_kinds()` + `object_ddl()` 已支持的表/视图/索引/序列/触发器输出结构与数据，对暂未支持的复杂对象在转储日志明确打印「跳过原因（驱动暂不支持读取该类对象 DDL）」，不静默假装完整备份。
    - **风险**：用户若误以为 DM/Oracle 转储包含包体/表空间全量对象，可能遗漏对象——通过转储完成摘要中的显式警告列清单即可缓解。
+   - **影响的批次**：批次 B（`F-QRY-016`）。
 
-6. **无损流式二进制读取 API 的落点（批次 B 前确认）**
-   - **问题**：当前 `Relational::execute` 返回 `ResultSet`（`Vec<Vec<Option<String>>>`），SQLite 会把 `Blob` 格式化为 `"(BLOB) N bytes"`，MySQL 会对 `Bytes` 做 `from_utf8_lossy`，无法支持无损 SQL 转储与向导二进制编码。
-   - **建议默认值**：在 `naviduck-db` 为 `Relational` 新增默认带分页回退的 `read_export_batch`（返回 `ExportValue`：区分 `Null`/`Text`/`Bytes`/`Bool`/`Int`/`Float`），并在 MySQL/PG/SQLite/DM/MSSQL/Oracle 各自实现无损读取，保持既有 `ResultSet` 与表查看器零破坏。
-   - **风险**：需要在各关系驱动 crate 补一个实现方法，工作量可控且与 `ResultGrid` 既有改动隔离。
+6. **无损二进制读取改造范围（局部导出接口 vs 全局 `ResultSet` 升级）**
+   - **问题**：当前 `Relational::execute` 返回 `ResultSet`（`Vec<Vec<Option<String>>>`），SQLite 会把 `Blob` 格式化为 `"(BLOB) N bytes"`，MySQL 会对 `Bytes` 做 `from_utf8_lossy`。是在 `Relational` 新增仅用于转储/导出的 `read_export_batch`（返回 `ExportValue`），还是直接把 `ResultSet` 全局升级为保留原始字节？
+   - **建议默认值**：在 `naviduck-db` 为 `Relational` 新增带默认分页回退的 `read_export_batch`（返回 `ExportValue`），由各关系型驱动实现无损读取，保持既有 `ResultSet`、表查看器与查询结果网格零破坏；批次 A 结果集导出对 SQLite `(BLOB)` 占位符做显式界面提示并引导使用批次 B/C 导出。
+   - **风险**：选择局部接口可使批次 A 零阻塞、低风险落地；代价是批次 A 结果集导出仍受 `ResultSet` 文本化限制，无法从表查看器直接无损导出 SQLite BLOB。
+   - **影响的批次**：批次 A（`F-IO-003` 边界提示）、批次 B（`F-QRY-016`）、批次 C（`F-IO-002`）。
