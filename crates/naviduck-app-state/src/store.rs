@@ -31,8 +31,13 @@ fn error_message(e: &StoreError) -> String {
     }
 }
 
+fn default_version() -> u32 {
+    naviduck_model::migration::CURRENT_VERSION
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionsFile {
+    #[serde(default = "default_version")]
     pub version: u32,
     #[serde(default)]
     pub crypto: CryptoMode,
@@ -47,7 +52,7 @@ pub struct ConnectionsFile {
 impl Default for ConnectionsFile {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: naviduck_model::migration::CURRENT_VERSION,
             crypto: CryptoMode::Machine,
             groups: Vec::new(),
             connections: Vec::new(),
@@ -501,6 +506,15 @@ impl ConnectionStore {
         key: Option<Key>,
         cx: &mut Context<Self>,
     ) -> Result<(), StoreError> {
+        if naviduck_model::migration::has_incompatible_version(
+            &self.path,
+            naviduck_model::migration::CURRENT_VERSION,
+        ) {
+            return Err(StoreError::Io(std::io::Error::other(format!(
+                "refusing to overwrite {} with incompatible configuration version",
+                self.path.display()
+            ))));
+        }
         let bytes = serde_json::to_vec_pretty(&candidate).expect("connections.json serializes");
         paths::write_atomic(&self.path, &bytes)?;
         self.file = candidate;
@@ -1108,5 +1122,154 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(changes.get(), 1);
         assert!(cx.update(|cx| store.read(cx).connections().iter().all(|c| c.starred)));
+    }
+
+    #[gpui_kit::test]
+    fn migrated_legacy_connections_unlock_and_reencrypt_all_profiles(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let root =
+            std::env::temp_dir().join(format!("naviduck-store-migrate-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+
+        let (mode, master_key) = crypto::new_master("old-master-pass").unwrap();
+        let mut conn = Connection::new("mysql");
+        let conn_id = conn.id.clone();
+        conn.general.save_password = true;
+        conn.ssh.save_password = true;
+        conn.ssh.save_passphrase = true;
+        ConnectionsFile::set_secret(
+            &mut conn,
+            SecretField::Password,
+            Some("db-main"),
+            &master_key,
+        );
+        ConnectionsFile::set_secret(
+            &mut conn,
+            SecretField::SshPassword,
+            Some("ssh-main"),
+            &master_key,
+        );
+        conn.add_profile("readonly".into());
+        assert!(conn.switch_profile("readonly"));
+        conn.general.save_password = true;
+        conn.ssh.save_password = true;
+        conn.ssh.save_passphrase = true;
+        ConnectionsFile::set_secret(&mut conn, SecretField::Password, Some("db-ro"), &master_key);
+        ConnectionsFile::set_secret(
+            &mut conn,
+            SecretField::SshPassphrase,
+            Some("phrase-ro"),
+            &master_key,
+        );
+        conn.switch_profile("");
+
+        let file = ConnectionsFile {
+            version: 1,
+            crypto: mode,
+            groups: Vec::new(),
+            connections: vec![conn],
+            extra: Map::new(),
+        };
+        // Strip top-level "version" to simulate an unversioned legacy file while keeping
+        // the legacy top-level active profile layout and encrypted `profiles` array.
+        let mut raw_val = serde_json::to_value(&file).unwrap();
+        raw_val.as_object_mut().unwrap().remove("version");
+        let path = root.join("connections.json");
+        std::fs::write(&path, serde_json::to_vec_pretty(&raw_val).unwrap()).unwrap();
+
+        let report = naviduck_model::migration::migrate_config_dir(&root);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 1);
+        assert!(report.backup_dir.is_some());
+
+        let store = cx.new(|_| ConnectionStore::load(path.clone()));
+        store.update(cx, |store, cx| {
+            assert!(store.is_locked());
+            store.unlock("old-master-pass").unwrap();
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::Password)
+                    .unwrap()
+                    .as_deref(),
+                Some("db-main")
+            );
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::SshPassword)
+                    .unwrap()
+                    .as_deref(),
+                Some("ssh-main")
+            );
+            // Switch to the secondary profile and verify its secrets survived migration too.
+            store
+                .update(&conn_id, |c| assert!(c.switch_profile("readonly")), cx)
+                .unwrap();
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::Password)
+                    .unwrap()
+                    .as_deref(),
+                Some("db-ro")
+            );
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::SshPassphrase)
+                    .unwrap()
+                    .as_deref(),
+                Some("phrase-ro")
+            );
+            // Re-encrypt all profiles under a new master password.
+            let cleared = store
+                .set_master_password(Some("new-master-pass"), cx)
+                .unwrap();
+            assert!(cleared.is_empty());
+        });
+
+        // Reload fresh from disk and unlock with the new master password.
+        let reloaded = cx.new(|_| ConnectionStore::load(path.clone()));
+        reloaded.update(cx, |store, cx| {
+            assert!(store.unlock("old-master-pass").is_err());
+            store.unlock("new-master-pass").unwrap();
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::Password)
+                    .unwrap()
+                    .as_deref(),
+                Some("db-ro")
+            );
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::SshPassphrase)
+                    .unwrap()
+                    .as_deref(),
+                Some("phrase-ro")
+            );
+            store
+                .update(&conn_id, |c| assert!(c.switch_profile("")), cx)
+                .unwrap();
+            assert_eq!(
+                store
+                    .reveal(&conn_id, SecretField::Password)
+                    .unwrap()
+                    .as_deref(),
+                Some("db-main")
+            );
+        });
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[gpui_kit::test]
+    fn store_refuses_to_overwrite_future_version_file(cx: &mut gpui_kit::TestAppContext) {
+        let fixture = StoreFixture::new();
+        let future = r#"{"version":99,"crypto":{"kind":"machine"},"groups":[],"connections":[]}"#;
+        std::fs::write(&fixture.path, future).unwrap();
+        let store = cx.new(|_| ConnectionStore::load(fixture.path.clone()));
+        store.update(cx, |store, cx| {
+            let res = store.add_group("Blocked".into(), None, cx);
+            assert!(matches!(res, Err(StoreError::Io(_))));
+        });
+        assert_eq!(std::fs::read_to_string(&fixture.path).unwrap(), future);
     }
 }

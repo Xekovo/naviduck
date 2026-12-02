@@ -182,10 +182,18 @@ struct StoredGroup {
     members: Vec<String>,
 }
 
+fn default_version() -> u32 {
+    naviduck_model::migration::CURRENT_VERSION
+}
+
 #[derive(Serialize, Deserialize)]
 struct StoredFile {
+    #[serde(default = "default_version")]
     version: u32,
+    #[serde(default)]
     groups: Vec<StoredGroup>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn file_path(root: &Path, connection: &str) -> PathBuf {
@@ -241,7 +249,7 @@ fn save_connections(
             continue;
         }
         let file = StoredFile {
-            version: 1,
+            version: naviduck_model::migration::CURRENT_VERSION,
             groups: mine
                 .iter()
                 .map(|group| StoredGroup {
@@ -253,6 +261,7 @@ fn save_connections(
                     members: group.members.clone(),
                 })
                 .collect(),
+            extra: serde_json::Map::new(),
         };
         if let Err(err) = JsonStore::new(file_path(root, id)).save(&file) {
             tracing::error!("failed to save virtual groups: {err}");
@@ -347,6 +356,34 @@ mod tests {
         save_connections(&root, &kept, &mut written, &["c-b".into()]);
         assert!(file_path(&root, "c-a").is_file());
         assert!(!file_path(&root, "c-b").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unversioned_vgroups_load_and_migrate() {
+        let root =
+            std::env::temp_dir().join(format!("naviduck-vgroups-legacy-{}", uuid::Uuid::new_v4()));
+        let profile = root.join("profiles").join("c-1");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::write(
+            profile.join(".vgroups.json"),
+            r#"{"groups":[{"id":"vg-1","name":"Core","database":"db","kind":"table","members":["users"]}]}"#,
+        )
+        .unwrap();
+
+        let (groups, _) = load_all(&root);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "Core");
+
+        let report = naviduck_model::migration::migrate_config_dir(&root);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 1);
+        let val: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(profile.join(".vgroups.json")).unwrap())
+                .unwrap();
+        assert_eq!(val["version"], 1);
+        let (reloaded, _) = load_all(&root);
+        assert_eq!(reloaded, groups);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

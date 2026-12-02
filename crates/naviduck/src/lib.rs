@@ -26,9 +26,108 @@ use rust_i18n::t;
 
 use actions::*;
 use main_window::MainWindow;
+use naviduck_model::migration::{FailureKind, MigrationFailure, MigrationReport};
 use state::AppState;
 
 const REPO: &str = "https://github.com/ekovovo/naviduck";
+
+#[derive(Clone, Default)]
+struct StartupMigration(MigrationReport);
+
+impl Global for StartupMigration {}
+
+fn log_migration_report(report: &MigrationReport) {
+    if !report.migrated.is_empty() {
+        let paths: Vec<String> = report
+            .migrated
+            .iter()
+            .map(|m| {
+                let from = m
+                    .from_version
+                    .map(|v| format!("v{v}"))
+                    .unwrap_or_else(|| "legacy".to_string());
+                format!("{} ({from} -> v{})", m.path.display(), m.to_version)
+            })
+            .collect();
+        tracing::info!(
+            migrated = ?paths,
+            backup_dir = ?report.backup_dir,
+            "migrated configuration files"
+        );
+    }
+    for failure in &report.failures {
+        tracing::error!(
+            path = %failure.path.display(),
+            kind = ?failure.kind,
+            detail = %failure.detail,
+            "configuration migration failed; original file preserved"
+        );
+    }
+}
+
+fn format_failure_reason(failure: &MigrationFailure) -> String {
+    match &failure.kind {
+        FailureKind::Io => t!("migration.reason_io", detail = failure.detail).to_string(),
+        FailureKind::InvalidJson => t!("migration.reason_invalid_json").to_string(),
+        FailureKind::InvalidVersion => t!("migration.reason_invalid_version").to_string(),
+        FailureKind::FutureVersion { found, supported } => t!(
+            "migration.reason_future_version",
+            found = found,
+            supported = supported
+        )
+        .to_string(),
+        FailureKind::UnexpectedFormat => t!("migration.reason_unexpected_format").to_string(),
+        FailureKind::BackupFailed => {
+            t!("migration.reason_backup_failed", detail = failure.detail).to_string()
+        }
+        FailureKind::StepFailed => {
+            t!("migration.reason_step_failed", detail = failure.detail).to_string()
+        }
+        FailureKind::WriteFailed => {
+            t!("migration.reason_write_failed", detail = failure.detail).to_string()
+        }
+    }
+}
+
+pub fn startup_migration_report(cx: &App) -> Option<&MigrationReport> {
+    cx.try_global::<StartupMigration>().map(|s| &s.0)
+}
+
+/// Shows an error alert if any configuration file failed to migrate at startup.
+pub fn present_migration_failures(window: &mut gpui_kit::Window, cx: &mut App) {
+    let Some(report) = startup_migration_report(cx).cloned() else {
+        return;
+    };
+    if !report.has_failures() {
+        return;
+    }
+    let files = report
+        .failures
+        .iter()
+        .map(|f| format!("• {}: {}", f.path.display(), format_failure_reason(f)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let backup_note = match &report.backup_dir {
+        Some(dir) => t!(
+            "migration.backup_location",
+            path = dir.display().to_string()
+        )
+        .to_string(),
+        None => t!("migration.backup_none").to_string(),
+    };
+    let description = t!(
+        "migration.failed_body",
+        files = files,
+        backup_note = backup_note
+    )
+    .to_string();
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        alert
+            .title(t!("migration.failed_title").to_string())
+            .description(description.clone())
+            .ok_text(t!("dialog.ok").to_string())
+    });
+}
 
 /// The app log goes to the log folder from the preferences; "diagnostic log" records debug
 /// messages too (F-PREF-010). A changed folder applies at the next start.
@@ -55,13 +154,16 @@ fn init_logging() -> (Settings, tracing_appender::non_blocking::WorkerGuard) {
 }
 
 pub fn run() {
+    let migration =
+        naviduck_model::migration::migrate_config_dir(&naviduck_model::paths::config_dir());
     let (settings, _log_guard) = init_logging();
+    log_migration_report(&migration);
     update::arm_smoke_watchdog();
     let app = gpui_kit::application().with_assets(NaviduckAssets);
     // `on_reopen` borrows the app; `run` takes it. The borrow ends on this line.
     app.on_reopen(present_main_window);
     app.run(move |cx| {
-        init_with_settings(cx, settings);
+        init_with_settings_and_migration(cx, settings, migration);
         cx.set_app_identity("com.ekovovo.naviduck", "Naviduck");
         set_dock_icon();
         register_app_menus(cx);
@@ -73,9 +175,10 @@ pub fn run() {
             cx.quit();
             return;
         };
-        // The recovery dialog needs the window root, which exists only after open_window returns.
+        // The recovery and migration dialogs need the window root, which exists only after open_window returns.
         let _ = window.update(cx, |_, window, cx| {
             view.update(cx, |v, cx| v.check_recovery(window, cx));
+            present_migration_failures(window, cx);
         });
         cx.on_app_quit(|cx| {
             naviduck_query::flush_on_quit(cx);
@@ -89,11 +192,17 @@ pub fn run() {
 
 /// Initializes every layer (no platform UI such as the menu bar, so headless rendering uses it too).
 pub fn init(cx: &mut App) {
-    init_with_settings(cx, Settings::load());
+    let migration =
+        naviduck_model::migration::migrate_config_dir(&naviduck_model::paths::config_dir());
+    init_with_settings_and_migration(cx, Settings::load(), migration);
 }
 
 /// Like [`init`], with settings already read by the caller.
 pub fn init_with_settings(cx: &mut App, settings: Settings) {
+    init_with_settings_and_migration(cx, settings, MigrationReport::default());
+}
+
+fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration: MigrationReport) {
     use gpui_kit::component as gpui_component;
     rust_i18n::extend!(gpui_component);
     gpui_kit::init(cx);
@@ -108,7 +217,10 @@ pub fn init_with_settings(cx: &mut App, settings: Settings) {
     naviduck_query::init(cx);
     naviduck_designer::init(cx);
     menu_catalog::init(cx);
-    cx.set_global(AppState::load());
+    let mut state = AppState::load();
+    state.migration_blocked = migration.has_failure_for(std::path::Path::new("state.json"));
+    cx.set_global(StartupMigration(migration));
+    cx.set_global(state);
 }
 
 /// The theme family and appearance from the settings, then the user's syntax colors.

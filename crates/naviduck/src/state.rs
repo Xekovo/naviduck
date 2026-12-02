@@ -50,6 +50,10 @@ pub struct AppState {
     /// View > Navigation Pane options (flattened: older files kept these at the top level)
     #[serde(flatten)]
     pub view: naviduck_navigator::ViewOptions,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+    #[serde(skip)]
+    pub(crate) migration_blocked: bool,
 }
 
 /// The menu bar reads its check marks from this global copy, which the main window keeps in sync.
@@ -58,12 +62,14 @@ impl Global for AppState {}
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: naviduck_model::migration::CURRENT_VERSION,
             window: None,
             dock: None,
             show_toolbar: true,
             show_status_bar: true,
             view: Default::default(),
+            extra: serde_json::Map::new(),
+            migration_blocked: false,
         }
     }
 }
@@ -78,6 +84,10 @@ impl AppState {
     }
 
     pub fn save(&self) {
+        if self.migration_blocked {
+            tracing::warn!("skipping state.json save because startup migration failed for it");
+            return;
+        }
         JsonStore::new(Self::path()).save_lossy(self);
     }
 }

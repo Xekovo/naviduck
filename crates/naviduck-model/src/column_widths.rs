@@ -7,16 +7,24 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::json_store::JsonStore;
+use crate::migration::CURRENT_VERSION;
 use crate::object::Scope;
 use crate::paths;
 
 const SEP: char = '\u{1f}';
 
+fn default_version() -> u32 {
+    CURRENT_VERSION
+}
+
 #[derive(Serialize, Deserialize)]
 struct File {
+    #[serde(default = "default_version")]
     version: u32,
     #[serde(default)]
     tables: BTreeMap<String, BTreeMap<String, f32>>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn file_path(root: &Path, connection: &str) -> PathBuf {
@@ -36,8 +44,9 @@ fn read_file(path: &Path) -> File {
     JsonStore::new(path)
         .load_optional::<File>()
         .unwrap_or(File {
-            version: 1,
+            version: CURRENT_VERSION,
             tables: BTreeMap::new(),
+            extra: serde_json::Map::new(),
         })
 }
 

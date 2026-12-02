@@ -300,5 +300,5 @@ JSON 写入时先写到临时文件，再原子替换，避免崩溃时损坏配
 - [ ] 右键菜单是原生 `NSMenu`，菜单项与本规格一致。
 - [ ] 切换语言后所有窗口立即刷新为对应语言。
 - [x] 更新下载支持断点续传：暂停或中断保留 `.part` 与 `.part.json`，取消与校验失败清理，302 重定向/`206`/`200`/`416`/`403` 与包变更判断正确；见 [验收记录](../pr/acceptance-resumable-update.md)。
-- [ ] 配置目录版本化与迁移（F-REL-004）：7 类版本化文件统一带 `"version": 1`，缺版本号旧文件与旧数组 `snippets.json` 迁移前先备份并保留字段、重复运行幂等、失败与高版本原文件不动并报告、含 `profiles` 秘密字段的 `connections.json` 迁移后可正常解锁与重加密。
+- [x] 配置目录版本化与迁移（F-REL-004）：7 类版本化文件统一带 `"version": 1`，缺版本号旧文件与旧数组 `snippets.json` 迁移前先备份并保留字段、重复运行幂等、失败与高版本原文件不动并报告、含 `profiles` 秘密字段的 `connections.json` 迁移后可正常解锁与重加密；见 [验收记录](../pr/acceptance-config-migration.md)。
 - [ ] `scripts/check-raw-px.sh` 通过。
