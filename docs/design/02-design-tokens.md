@@ -170,6 +170,14 @@
 | `preferences.height` | 480 | 同上 |
 | `preferences.nav_width` | 160 | 暂定，待 AX（左侧分类列表；nib 用自动布局，没有帧） |
 
+## 7.2 命令面板
+
+| token | 值 | 来源 |
+| --- | --- | --- |
+| `palette.width` | 560 | 暂定：阶段 2 命令面板模态宽度，容纳命令标题、ID、目标标签与快捷键 |
+| `palette.max_list_height` | 320 | 暂定：阶段 2 命令面板列表最大高度，在最小窗口高度（500pt）内留出上下边距 |
+| `palette.id_max_width` | 170 | 暂定：阶段 2 命令面板行内次要信息（命令 ID）最大宽度，超长单行省略 |
+
 ## 8. 颜色
 
 Navicat 的 nib 中几乎所有颜色都是 AppKit 语义色。在 718 个 nib 中，`textBackgroundColor`、`controlTextColor`、`controlColor`、`labelColor` 各出现两千多次，`gridColor`、`separatorColor` 出现数百次。所以 naviduck 的颜色 token 直接对应语义色，取值为本机 macOS 26.6 上的实测结果，格式为 `#RRGGBBAA`。
