@@ -1,4 +1,41 @@
-/target
+# Rust 构建产物
+/target/
+
 # Navicat 参考资料的本地导出，含专有内容，禁止提交
-/reference
+/reference/
+
+# 本地环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# Redis 持久化文件
+dump.rdb
+
+# 日志、临时文件与备份
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+
+# 覆盖率报告
+/coverage/
+/htmlcov/
+
+# 编辑器与 IDE 本地配置
+.idea/
+.vscode/
+.fleet/
+
+# 操作系统生成的文件
 .DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
