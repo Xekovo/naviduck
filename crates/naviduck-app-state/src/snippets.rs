@@ -7,7 +7,35 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use serde::{Deserialize, Serialize};
 
 use naviduck_model::json_store::JsonStore;
+use naviduck_model::migration::CURRENT_VERSION;
 use naviduck_model::paths;
+
+fn default_version() -> u32 {
+    CURRENT_VERSION
+}
+
+#[derive(Serialize)]
+struct StoredSnippets<'a> {
+    version: u32,
+    snippets: &'a [Snippet],
+    #[serde(flatten)]
+    extra: &'a serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredOrLegacySnippets {
+    Versioned {
+        #[serde(default = "default_version")]
+        #[allow(dead_code)]
+        version: u32,
+        #[serde(default)]
+        snippets: Vec<Snippet>,
+        #[serde(flatten)]
+        extra: serde_json::Map<String, serde_json::Value>,
+    },
+    Legacy(Vec<Snippet>),
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Snippet {
@@ -129,6 +157,7 @@ static PRESETS: LazyLock<Vec<Snippet>> = LazyLock::new(|| {
 /// Preset and custom snippets.
 pub struct Snippets {
     custom: Vec<Snippet>,
+    extra: serde_json::Map<String, serde_json::Value>,
     path: std::path::PathBuf,
 }
 
@@ -141,12 +170,28 @@ impl Snippets {
     }
 
     fn load(path: std::path::PathBuf) -> Self {
-        let custom = JsonStore::new(&path).load();
-        Self { custom, path }
+        let (custom, extra) = match JsonStore::new(&path).load_optional::<StoredOrLegacySnippets>()
+        {
+            Some(StoredOrLegacySnippets::Versioned {
+                snippets, extra, ..
+            }) => (snippets, extra),
+            Some(StoredOrLegacySnippets::Legacy(snippets)) => (snippets, serde_json::Map::new()),
+            None => (Vec::new(), serde_json::Map::new()),
+        };
+        Self {
+            custom,
+            extra,
+            path,
+        }
     }
 
     fn save(&self) {
-        JsonStore::new(self.path.clone()).save_lossy(&self.custom);
+        let payload = StoredSnippets {
+            version: CURRENT_VERSION,
+            snippets: &self.custom,
+            extra: &self.extra,
+        };
+        JsonStore::new(self.path.clone()).save_lossy(&payload);
     }
 
     pub fn presets() -> &'static [Snippet] {
@@ -269,6 +314,35 @@ mod tests {
             s.delete(&mine.id, cx);
             assert!(s.get(&mine.id).is_none());
         });
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["version"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_array_snippets_load_and_migrate_cleanly() {
+        let dir =
+            std::env::temp_dir().join(format!("naviduck-snippets-legacy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("snippets.json");
+        std::fs::write(
+            &path,
+            r#"[{"id":"s-1","name":"legacy","driver":"postgres","tags":["Q"],"note":"n","code":"SELECT 1;"}]"#,
+        )
+        .unwrap();
+
+        // Backward-compatible read works before migration too.
+        let loaded = Snippets::load(path.clone());
+        assert_eq!(loaded.get("s-1").unwrap().code, "SELECT 1;");
+
+        // Migration wraps the legacy array into a versioned object.
+        let report = naviduck_model::migration::migrate_config_dir(&dir);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 1);
+
+        let migrated_loaded = Snippets::load(path.clone());
+        assert_eq!(migrated_loaded.get("s-1").unwrap().code, "SELECT 1;");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

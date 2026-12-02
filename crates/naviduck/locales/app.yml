@@ -846,3 +846,40 @@ app:
   choose_database:
     en: Select an open database first.
     zh-CN: 请先选择已打开的数据库。
+migration:
+  failed_title:
+    en: Configuration Migration Failed
+    zh-CN: 配置迁移失败
+  failed_body:
+    en: "Some configuration files could not be migrated, so their original contents were kept unchanged on disk:\n%{files}\n\n%{backup_note}"
+    zh-CN: "部分配置文件未能完成迁移，原文件已保留在磁盘上未做修改：\n%{files}\n\n%{backup_note}"
+  backup_none:
+    en: No backup directory was created. Check the application log for details.
+    zh-CN: 本次未生成备份目录，详情请查看应用日志。
+  backup_location:
+    en: "Pre-migration backups were saved to: %{path}"
+    zh-CN: "迁移前备份已保存在：%{path}"
+  reason_invalid_json:
+    en: invalid JSON
+    zh-CN: JSON 格式无效
+  reason_invalid_version:
+    en: invalid version number
+    zh-CN: 版本号无效
+  reason_future_version:
+    en: "version %{found} is newer than supported v%{supported}"
+    zh-CN: "版本 %{found} 高于当前支持的 v%{supported}"
+  reason_unexpected_format:
+    en: unexpected file format
+    zh-CN: 文件结构不符合预期
+  reason_backup_failed:
+    en: "could not write backup (%{detail})"
+    zh-CN: "写入备份失败（%{detail}）"
+  reason_step_failed:
+    en: "migration step failed (%{detail})"
+    zh-CN: "迁移步骤失败（%{detail}）"
+  reason_write_failed:
+    en: "could not write updated file (%{detail})"
+    zh-CN: "写入目标文件失败（%{detail}）"
+  reason_io:
+    en: "read error (%{detail})"
+    zh-CN: "读取失败（%{detail}）"

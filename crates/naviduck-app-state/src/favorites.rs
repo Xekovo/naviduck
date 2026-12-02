@@ -1,15 +1,20 @@
 //! Favorites (F-APP-011): objects opened from the Favorites menu or with ⌃⇧1–9, saved in
-//! `favorites.json`. Recently opened objects (F-APP-013) are kept here too, in `recent.json`.
+//! `favorites.json`. Recently opened objects (F-APP-013) are kept in the same file.
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use serde::{Deserialize, Serialize};
 
 use naviduck_model::json_store::JsonStore;
+use naviduck_model::migration::CURRENT_VERSION;
 use naviduck_model::object::ObjectRef;
 use naviduck_model::paths;
 
 /// How many recently opened objects the File menu lists.
 const RECENT_LIMIT: usize = 10;
+
+fn default_version() -> u32 {
+    CURRENT_VERSION
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Favorite {
@@ -20,10 +25,26 @@ pub struct Favorite {
     pub id: Option<u8>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 struct Lists {
+    #[serde(default = "default_version")]
+    version: u32,
     favorites: Vec<Favorite>,
     recent: Vec<ObjectRef>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Default for Lists {
+    fn default() -> Self {
+        Self {
+            version: CURRENT_VERSION,
+            favorites: Vec::new(),
+            recent: Vec::new(),
+            extra: serde_json::Map::new(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -42,7 +63,10 @@ impl Favorites {
     }
 
     fn load() -> Self {
-        let path = paths::config_dir().join("favorites.json");
+        Self::load_from(paths::config_dir().join("favorites.json"))
+    }
+
+    fn load_from(path: std::path::PathBuf) -> Self {
         let lists = JsonStore::new(&path).load();
         Self {
             lists,
@@ -144,5 +168,40 @@ mod tests {
             assert_eq!(f.with_id(3).map(|f| f.name.as_str()), Some("c"));
             assert_eq!(f.favorites().iter().filter(|f| f.id.is_some()).count(), 1);
         });
+    }
+
+    #[gpui_kit::test]
+    fn legacy_unversioned_favorites_load_and_save_with_version(cx: &mut gpui_kit::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!(
+            "naviduck-favorites-legacy-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("favorites.json");
+        std::fs::write(
+            &path,
+            r#"{"favorites":[{"name":"users","object":{"scope":{"connection":"c-1","database":"db","schema":null},"kind":"table","name":"users"},"id":2}],"recent":[]}"#,
+        )
+        .unwrap();
+
+        let favs = cx.new(|_| Favorites::load_from(path.clone()));
+        favs.update(cx, |f, cx| {
+            assert_eq!(f.favorites().len(), 1);
+            assert_eq!(f.favorites()[0].name, "users");
+            f.opened(
+                ObjectRef {
+                    scope: Scope::new("c-1", "db", None),
+                    kind: ObjectKind::Table,
+                    name: "users".into(),
+                },
+                cx,
+            );
+        });
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(on_disk["version"], 1);
+        assert_eq!(on_disk["favorites"].as_array().unwrap().len(), 1);
+        assert_eq!(on_disk["recent"].as_array().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

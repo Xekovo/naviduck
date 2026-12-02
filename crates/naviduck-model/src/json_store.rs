@@ -47,6 +47,13 @@ impl JsonStore {
     }
 
     pub fn save<T: Serialize>(&self, value: &T) -> std::io::Result<()> {
+        if crate::migration::has_incompatible_version(&self.path, crate::migration::CURRENT_VERSION)
+        {
+            return Err(std::io::Error::other(format!(
+                "refusing to overwrite {} with incompatible configuration version",
+                self.path.display()
+            )));
+        }
         let bytes = serde_json::to_vec_pretty(value)
             .map_err(|err| std::io::Error::other(err.to_string()))?;
         paths::write_atomic(&self.path, &bytes)
