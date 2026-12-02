@@ -18,7 +18,7 @@
 | M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 未开始 | | 03-plugin-api | |
-| M6 导入导出 | 未开始 | | | |
+| M6 导入导出 | 未开始 | `m6-specs` | [60-import-export](design/60-import-export.md) | 规格已定稿（拆分为 A/B/C 三批，待代码批次开始） |
 | M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
