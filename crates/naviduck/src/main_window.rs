@@ -16,10 +16,10 @@ use gpui_kit::{
     Render, Styled as _, Subscription, Window, div,
 };
 use naviduck_app_state::actions::{
-    DesignField, DesignTable, InsertText, NewQuery, NewQueryText, NewTable, OpenConnection,
-    OpenConsole, OpenDefinition, OpenExternalQuery, OpenHistoryLog, OpenKey, OpenObject, OpenTool,
-    RunQuery, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    DesignField, DesignTable, ExportResultSet, InsertText, NewQuery, NewQueryText, NewTable,
+    OpenConnection, OpenConsole, OpenDefinition, OpenExternalQuery, OpenHistoryLog, OpenKey,
+    OpenObject, OpenTool, RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -1195,6 +1195,13 @@ impl Render for MainWindow {
                 crate::opening::open_uri(window, cx, move |sel, window, cx| {
                     let _ = main.update(cx, |this, cx| this.open_selection(sel, window, cx));
                 });
+            }))
+            // Import/export & SQL script execution (M6)
+            .on_action(cx.listener(|_, a: &RunSqlFile, window, cx| {
+                naviduck_transfer::open_run_sql_dialog(a.scope.clone(), a.path.clone(), window, cx);
+            }))
+            .on_action(cx.listener(|_, a: &ExportResultSet, window, cx| {
+                naviduck_transfer::open_export_result_dialog(a.clone(), window, cx);
             }));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;

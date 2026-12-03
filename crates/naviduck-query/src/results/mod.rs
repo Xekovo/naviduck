@@ -255,6 +255,41 @@ pub(crate) struct ResultView {
 impl EventEmitter<ResultEvent> for ResultView {}
 
 impl ResultView {
+    pub(crate) fn export_result(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let dataset = self.grid.read(cx).export_dataset(cx);
+        let table_name = self
+            .session
+            .edit
+            .as_ref()
+            .map(|e| SharedString::from(e.table.clone()));
+        let scope = self
+            .session
+            .edit
+            .as_ref()
+            .map(|e| e.scope.clone())
+            .or_else(|| {
+                (!self.session.info.connection_id.is_empty()).then(|| {
+                    Scope::new(
+                        self.session.info.connection_id.clone(),
+                        self.session.info.database.clone().unwrap_or_default(),
+                        self.session.info.schema.clone(),
+                    )
+                })
+            });
+        let title = table_name
+            .clone()
+            .unwrap_or_else(|| SharedString::from("result"));
+        window.dispatch_action(
+            Box::new(naviduck_app_state::actions::ExportResultSet {
+                title,
+                dataset,
+                scope,
+                table_name,
+            }),
+            cx,
+        );
+    }
+
     pub fn new(
         set: ResultSet,
         sql: String,

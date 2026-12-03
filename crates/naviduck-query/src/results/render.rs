@@ -142,7 +142,10 @@ impl ResultView {
             )
             .child(
                 icon_button("result-export", "file-text", t!("query.export").to_string())
-                    .disabled(true),
+                    .disabled(self.session.busy || self.grid.read(cx).model(cx).columns.is_empty())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.export_result(window, cx);
+                    })),
             )
             .child(
                 icon_button("result-pin", "pin", t!("query.pin").to_string())

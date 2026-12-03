@@ -1423,6 +1423,102 @@ mod macos {
         shot(&mut cx, "mongo-console-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
+        // M6 Batch A dialogs (Run SQL File & Export Result Set) in light and dark themes.
+        let sqlite_id = cx.update(|cx| {
+            ConnectionStore::global(cx)
+                .read(cx)
+                .connections()
+                .iter()
+                .find(|c| c.driver == "sqlite")
+                .map(|c| c.id.clone())
+        });
+        if let Some(lite) = sqlite_id {
+            cx.update(|cx| {
+                Sessions::global(cx).update(cx, |s, cx| {
+                    if !s.state(&lite).is_open() {
+                        s.open(lite.clone(), Default::default(), cx);
+                    }
+                });
+            });
+            wait(&mut cx, |cx| {
+                Sessions::global(cx).read(cx).state(&lite).is_open()
+            });
+            let sql_sample = home.join("seed_import.sql");
+            std::fs::write(
+                &sql_sample,
+                "INSERT INTO actor(first_name, last_name) VALUES ('A', 'B');\n",
+            )
+            .unwrap();
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::RunSqlFile {
+                    scope: Some(Scope::new(lite.clone(), "main", None)),
+                    path: Some(sql_sample),
+                }),
+            );
+            shot(&mut cx, "m6-run-sql-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-run-sql-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("run-sql-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            let export_ds = Arc::new(naviduck_model::transfer::ExportDataset {
+                columns: vec![
+                    naviduck_model::transfer::ExportColumn {
+                        name: "id".into(),
+                        sql_type: Some("INTEGER".into()),
+                        kind: naviduck_model::transfer::ExportColumnKind::Integer,
+                    },
+                    naviduck_model::transfer::ExportColumn {
+                        name: "name".into(),
+                        sql_type: Some("TEXT".into()),
+                        kind: naviduck_model::transfer::ExportColumnKind::Text,
+                    },
+                    naviduck_model::transfer::ExportColumn {
+                        name: "payload".into(),
+                        sql_type: Some("BLOB".into()),
+                        kind: naviduck_model::transfer::ExportColumnKind::Binary,
+                    },
+                ],
+                rows: vec![vec![
+                    naviduck_model::transfer::ExportValue::Int(1),
+                    naviduck_model::transfer::ExportValue::Text("PENELOPE".into()),
+                    naviduck_model::transfer::ExportValue::Text("(BLOB) 128 bytes".into()),
+                ]],
+                selection: Some(naviduck_model::transfer::ExportSelection {
+                    row_start: 0,
+                    row_end: 0,
+                    col_start: 0,
+                    col_end: 1,
+                }),
+                blob_placeholder_count: 1,
+            });
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::ExportResultSet {
+                    title: "actor".into(),
+                    dataset: export_ds,
+                    scope: Some(Scope::new(lite, "main", None)),
+                    table_name: Some("actor".into()),
+                }),
+            );
+            shot(&mut cx, "m6-export-result-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-export-result-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("export-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+
         let _ = std::fs::remove_dir_all(home);
     }
 

@@ -204,4 +204,141 @@ impl GridModel {
         }
         lines.join("\n")
     }
+
+    /// Converts the loaded grid rows (plus any populated new rows) and rectangular selection
+    /// into an [`naviduck_model::transfer::ExportDataset`] ready for result export (`F-IO-003`).
+    pub fn to_export_dataset(&self) -> naviduck_model::transfer::ExportDataset {
+        use naviduck_model::transfer::{
+            ExportColumn, ExportColumnKind, ExportDataset, ExportSelection, ExportValue,
+        };
+
+        let columns: Vec<ExportColumn> = self
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(c, col)| ExportColumn {
+                name: col.name.to_string(),
+                sql_type: (!col.type_name.is_empty()).then(|| col.type_name.to_string()),
+                kind: match self.kind(c) {
+                    TypeKind::Number => ExportColumnKind::Real,
+                    TypeKind::Bool => ExportColumnKind::Boolean,
+                    TypeKind::Binary => ExportColumnKind::Binary,
+                    TypeKind::Time => ExportColumnKind::DateTime,
+                    TypeKind::Json => ExportColumnKind::Json,
+                    TypeKind::Text | TypeKind::Other => ExportColumnKind::Text,
+                },
+            })
+            .collect();
+
+        let mut blob_placeholder_count = 0usize;
+        let row_limit = self.rows.len()
+            + self
+                .new_rows
+                .iter()
+                .filter(|nr| nr.iter().any(|cell| matches!(cell, Some(Some(_)))))
+                .count();
+        let mut rows = Vec::with_capacity(row_limit);
+        for r in 0..self.row_count() {
+            if r >= self.rows.len()
+                && !self.new_rows[r - self.rows.len()]
+                    .iter()
+                    .any(|cell| matches!(cell, Some(Some(_))))
+            {
+                continue;
+            }
+            let mut out_row = Vec::with_capacity(columns.len());
+            for (c, col) in columns.iter().enumerate() {
+                let val = match self.value(r, c) {
+                    Some(Some(s)) => {
+                        let s = s.as_ref();
+                        if is_sqlite_blob_placeholder(s) {
+                            blob_placeholder_count += 1;
+                            ExportValue::Text(s.to_string())
+                        } else {
+                            match col.kind {
+                                ExportColumnKind::Integer | ExportColumnKind::Real => {
+                                    if let Ok(n) = s.trim().parse::<i64>() {
+                                        ExportValue::Int(n)
+                                    } else if is_plain_decimal(s) {
+                                        ExportValue::Numeric(s.trim().to_string())
+                                    } else {
+                                        ExportValue::Text(s.to_string())
+                                    }
+                                }
+                                ExportColumnKind::Boolean if s.eq_ignore_ascii_case("true") => {
+                                    ExportValue::Bool(true)
+                                }
+                                ExportColumnKind::Boolean if s.eq_ignore_ascii_case("false") => {
+                                    ExportValue::Bool(false)
+                                }
+                                _ => ExportValue::Text(s.to_string()),
+                            }
+                        }
+                    }
+                    _ => ExportValue::Null,
+                };
+                out_row.push(val);
+            }
+            rows.push(out_row);
+        }
+
+        let selection = if !columns.is_empty() && !rows.is_empty() {
+            let (rs, cs) = self.selection();
+            let row_start = (*rs.start()).min(rows.len() - 1);
+            let row_end = (*rs.end()).min(rows.len() - 1);
+            let col_start = (*cs.start()).min(columns.len() - 1);
+            let col_end = (*cs.end()).min(columns.len() - 1);
+            (row_start != row_end || col_start != col_end).then_some(ExportSelection {
+                row_start,
+                row_end,
+                col_start,
+                col_end,
+            })
+        } else {
+            None
+        };
+
+        ExportDataset {
+            columns,
+            rows,
+            selection,
+            blob_placeholder_count,
+        }
+    }
+}
+
+fn is_sqlite_blob_placeholder(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("(BLOB) ") else {
+        return false;
+    };
+    let Some(digits) = rest.strip_suffix(" bytes") else {
+        return false;
+    };
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_plain_decimal(s: &str) -> bool {
+    let bytes = s.trim().as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    let mut i = if matches!(bytes[0], b'+' | b'-') {
+        1
+    } else {
+        0
+    };
+    if i >= bytes.len() {
+        return false;
+    }
+    let mut digits = false;
+    let mut dot = false;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'0'..=b'9' => digits = true,
+            b'.' if !dot => dot = true,
+            _ => return false,
+        }
+        i += 1;
+    }
+    digits
 }

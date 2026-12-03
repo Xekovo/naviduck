@@ -337,6 +337,21 @@ pub mod command_palette {
     pub const ID_MAX_WIDTH: Pt = Pt(170.);
 }
 
+/// Import, export and SQL script runner dialogs (60-import-export.md §5.3).
+pub mod transfer {
+    use super::Pt;
+    // nib:ExecuteSQLFileWindowController/NSWindowRect
+    pub const RUN_SQL_WIDTH: Pt = Pt(640.);
+    pub const RUN_SQL_HEIGHT: Pt = Pt(480.);
+    // Provisional compact dialog sizing until measured with AX
+    pub const EXPORT_RESULT_WIDTH: Pt = Pt(540.);
+    pub const EXPORT_RESULT_HEIGHT: Pt = Pt(430.);
+    // nib:ExportWizardExecuteLogModule / ImportWizardStartImportModule
+    pub const LOG_VIEW_HEIGHT: Pt = Pt(240.);
+    // Matches wizard footer strip height (provisional until measured with AX)
+    pub const FOOTER_HEIGHT: Pt = Pt(52.);
+}
+
 /// Preferences window size (no rem exists yet when the window is created, so convert 1:1).
 pub fn preferences_window_size() -> Size<Pixels> {
     window_size(preferences::WIDTH, preferences::HEIGHT)

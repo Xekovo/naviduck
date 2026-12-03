@@ -5630,6 +5630,7 @@ dependencies = [
  "naviduck-sql",
  "naviduck-sqlite",
  "naviduck-test-support",
+ "naviduck-transfer",
  "naviduck-ui",
  "naviduck-util",
  "objc2 0.6.5",
@@ -6067,6 +6068,34 @@ dependencies = [
  "naviduck-sqlite",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "naviduck-transfer"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "encoding_rs",
+ "futures",
+ "gpui-kit",
+ "naviduck-app-state",
+ "naviduck-dameng",
+ "naviduck-db",
+ "naviduck-model",
+ "naviduck-mssql",
+ "naviduck-mysql",
+ "naviduck-oracle",
+ "naviduck-postgres",
+ "naviduck-session",
+ "naviduck-sql",
+ "naviduck-sqlite",
+ "naviduck-test-support",
+ "naviduck-ui",
+ "naviduck-util",
+ "rust-i18n",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

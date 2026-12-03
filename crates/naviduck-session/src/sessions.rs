@@ -473,6 +473,12 @@ pub fn run_on_kv<T: Send + 'static>(
     runtime::spawn(async move { with_kv(&shared, f).await })
 }
 
+/// Grabs the cancel handle of a session the caller owns before locking it for a batch run.
+pub async fn session_cancel_handle(shared: &SharedSession) -> Option<naviduck_db::CancelHandle> {
+    let guard = shared.lock().await;
+    guard.as_ref().and_then(|s| s.cancel_handle())
+}
+
 /// Runs document work on a session the caller holds (collection viewer, doc console).
 pub fn run_on_doc<T: Send + 'static>(
     shared: SharedSession,

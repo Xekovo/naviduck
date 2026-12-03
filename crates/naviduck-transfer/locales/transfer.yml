@@ -1,0 +1,301 @@
+_version: 2
+
+transfer.encoding.auto:
+  en: "Auto Detect"
+  zh-CN: "自动检测"
+
+transfer.encoding.utf8:
+  en: "UTF-8"
+  zh-CN: "UTF-8"
+
+transfer.encoding.utf8_bom:
+  en: "UTF-8 with BOM"
+  zh-CN: "UTF-8 (带 BOM)"
+
+transfer.encoding.utf16le:
+  en: "UTF-16 LE"
+  zh-CN: "UTF-16 LE"
+
+transfer.encoding.utf16be:
+  en: "UTF-16 BE"
+  zh-CN: "UTF-16 BE"
+
+transfer.format.csv:
+  en: "CSV File (.csv)"
+  zh-CN: "CSV 文件 (.csv)"
+
+transfer.format.sql:
+  en: "SQL Script File (.sql)"
+  zh-CN: "SQL 脚本文件 (.sql)"
+
+transfer.run_sql.title:
+  en: "Run SQL File"
+  zh-CN: "运行 SQL 文件"
+
+transfer.run_sql.connection:
+  en: "Connection"
+  zh-CN: "连接"
+
+transfer.run_sql.database:
+  en: "Database"
+  zh-CN: "数据库"
+
+transfer.run_sql.schema:
+  en: "Schema"
+  zh-CN: "模式"
+
+transfer.run_sql.file:
+  en: "SQL File"
+  zh-CN: "SQL 文件"
+
+transfer.run_sql.choose_file:
+  en: "Choose..."
+  zh-CN: "选择…"
+
+transfer.run_sql.no_file:
+  en: "No SQL file selected"
+  zh-CN: "尚未选择 SQL 文件"
+
+transfer.run_sql.encoding:
+  en: "Encoding"
+  zh-CN: "编码"
+
+transfer.run_sql.batch_size:
+  en: "Batch Size"
+  zh-CN: "批量大小"
+
+transfer.run_sql.continue_on_error:
+  en: "Continue on error"
+  zh-CN: "遇错继续"
+
+transfer.run_sql.multi_query:
+  en: "Run multiple queries in each execution"
+  zh-CN: "在每次执行中运行多重查询"
+
+transfer.run_sql.autocommit_off:
+  en: "Run in transaction (AUTOCOMMIT=0)"
+  zh-CN: "事务中运行 (AUTOCOMMIT=0)"
+
+transfer.run_sql.start:
+  en: "Start"
+  zh-CN: "开始"
+
+transfer.run_sql.stop:
+  en: "Stop"
+  zh-CN: "停止"
+
+transfer.run_sql.close:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.run_sql.log:
+  en: "Message Log"
+  zh-CN: "消息日志"
+
+transfer.run_sql.log_empty:
+  en: "Select a .sql file and click Start to run."
+  zh-CN: "选择一个 .sql 文件并点击“开始”执行。"
+
+transfer.run_sql.no_connection:
+  en: "No open relational connection selected."
+  zh-CN: "未选择已打开的关系型连接。"
+
+transfer.run_sql.unsupported_non_sql:
+  en: "Run SQL File is only supported for relational SQL connections."
+  zh-CN: "仅关系型 SQL 连接支持运行 SQL 文件。"
+
+transfer.run_sql.status.idle:
+  en: "Ready"
+  zh-CN: "就绪"
+
+transfer.run_sql.status.connecting:
+  en: "Opening execution session…"
+  zh-CN: "正在打开执行会话…"
+
+transfer.run_sql.status.running:
+  en: "Running %{done} statements (%{errors} errors)"
+  zh-CN: "正在执行，已完成 %{done} 条语句（%{errors} 个错误）"
+
+transfer.run_sql.status.finished_ok:
+  en: "Finished cleanly: %{done} statements executed."
+  zh-CN: "执行完成：共执行 %{done} 条语句。"
+
+transfer.run_sql.status.finished_errors:
+  en: "Finished with %{errors} errors out of %{done} statements."
+  zh-CN: "执行结束：共 %{done} 条语句，其中 %{errors} 个错误。"
+
+transfer.run_sql.status.cancelled:
+  en: "Stopped by user after %{done} statements."
+  zh-CN: "已停止：已执行 %{done} 条语句。"
+
+transfer.run_sql.status.aborted:
+  en: "Aborted: %{reason}"
+  zh-CN: "已中止：%{reason}"
+
+transfer.run_sql.outcome_unknown:
+  en: "Connection dropped while a statement was in flight (outcome unknown); script stopped without retrying."
+  zh-CN: "语句执行期间连接中断（结果未知）；已停止脚本且不会重试。"
+
+transfer.run_sql.session_closed:
+  en: "Execution stopped because the connection was closed or reopened."
+  zh-CN: "连接已关闭或重新打开，脚本执行已终止。"
+
+transfer.run_sql.tx_prompt:
+  en: "The script opened a transaction (AUTOCOMMIT=0) before stopping. Commit or roll back pending changes?"
+  zh-CN: "脚本在 AUTOCOMMIT=0 事务中停止。要提交还是回滚未完成更改？"
+
+transfer.run_sql.tx_commit:
+  en: "Commit Transaction"
+  zh-CN: "提交事务"
+
+transfer.run_sql.tx_rollback:
+  en: "Rollback Transaction"
+  zh-CN: "回滚事务"
+
+transfer.run_sql.tx_rolled_back:
+  en: "Pending transaction rolled back."
+  zh-CN: "已回滚未完成事务。"
+
+transfer.run_sql.tx_committed:
+  en: "Pending transaction committed."
+  zh-CN: "已提交未完成事务。"
+
+transfer.export_result.title:
+  en: "Export Result"
+  zh-CN: "导出结果"
+
+transfer.export_result.scope:
+  en: "Export Range"
+  zh-CN: "导出范围"
+
+transfer.export_result.scope_all:
+  en: "Current result (%{rows} rows)"
+  zh-CN: "当前结果（%{rows} 行）"
+
+transfer.export_result.scope_selection:
+  en: "Selection (%{rows} rows)"
+  zh-CN: "当前选区（%{rows} 行）"
+
+transfer.export_result.format:
+  en: "Format"
+  zh-CN: "格式"
+
+transfer.export_result.encoding:
+  en: "Encoding"
+  zh-CN: "编码"
+
+transfer.export_result.delimiter:
+  en: "Delimiter"
+  zh-CN: "分隔符"
+
+transfer.export_result.delim.comma:
+  en: "Comma (,)"
+  zh-CN: "逗号 (,)"
+
+transfer.export_result.delim.tab:
+  en: "Tab (\\t)"
+  zh-CN: "制表符 (\\t)"
+
+transfer.export_result.delim.semicolon:
+  en: "Semicolon (;)"
+  zh-CN: "分号 (;)"
+
+transfer.export_result.delim.pipe:
+  en: "Pipe (|)"
+  zh-CN: "竖线 (|)"
+
+transfer.export_result.line_ending:
+  en: "Line Ending"
+  zh-CN: "换行符"
+
+transfer.export_result.line_ending.lf:
+  en: "LF (\\n)"
+  zh-CN: "LF (\\n)"
+
+transfer.export_result.line_ending.crlf:
+  en: "CRLF (\\r\\n)"
+  zh-CN: "CRLF (\\r\\n)"
+
+transfer.export_result.include_headers:
+  en: "Include column headers"
+  zh-CN: "包含列名行"
+
+transfer.export_result.null_as_empty:
+  en: "Export NULL as empty text"
+  zh-CN: "将 NULL 导出为空文本"
+
+transfer.export_result.null_as_literal:
+  en: "Export NULL as 'NULL'"
+  zh-CN: "将 NULL 导出为 'NULL'"
+
+transfer.export_result.table_name:
+  en: "Target Table"
+  zh-CN: "目标表名"
+
+transfer.export_result.include_column_list:
+  en: "Include column names"
+  zh-CN: "包含列名清单"
+
+transfer.export_result.wrap_transaction:
+  en: "Wrap in transaction"
+  zh-CN: "包在事务中"
+
+transfer.export_result.file:
+  en: "Output File"
+  zh-CN: "导出文件"
+
+transfer.export_result.choose_file:
+  en: "Browse..."
+  zh-CN: "浏览…"
+
+transfer.export_result.export_btn:
+  en: "Export"
+  zh-CN: "导出"
+
+transfer.export_result.cancel_btn:
+  en: "Cancel"
+  zh-CN: "取消"
+
+transfer.export_result.close_btn:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.export_result.blob_notice:
+  en: "Detected %{count} binary placeholder cell(s) such as \"(BLOB) N bytes\"; text result export cannot extract raw binary bytes yet."
+  zh-CN: "检测到 %{count} 个二进制占位单元格（如 \"(BLOB) N bytes\"）；当前结果集导出仅写出文本占位符，暂不支持无损二进制导出。"
+
+transfer.export_result.overwrite_title:
+  en: "Replace existing file?"
+  zh-CN: "替换已有文件？"
+
+transfer.export_result.overwrite_body:
+  en: "\"%{path}\" already exists. Do you want to replace it?"
+  zh-CN: "文件“%{path}”已存在，是否覆盖？"
+
+transfer.export_result.overwrite_confirm:
+  en: "Replace"
+  zh-CN: "覆盖"
+
+transfer.export_result.done:
+  en: "Exported %{rows} rows (%{bytes} bytes) to %{path}"
+  zh-CN: "已导出 %{rows} 行（%{bytes} 字节）到 %{path}"
+
+transfer.export_result.open_file:
+  en: "Open File"
+  zh-CN: "打开文件"
+
+transfer.export_result.reveal_file:
+  en: "Reveal in Finder"
+  zh-CN: "在访达中显示"
+
+transfer.export_result.cancelled:
+  en: "Export cancelled."
+  zh-CN: "导出已取消。"
+
+transfer.export_result.failed:
+  en: "Export failed: %{error}"
+  zh-CN: "导出失败：%{error}"
+
+transfer.command.run_sql_file:
+  en: "Run SQL File..."
+  zh-CN: "运行 SQL 文件…"

@@ -156,8 +156,16 @@ impl Dialect for PostgresDialect {
             supports_virtual_generated: false,
             supports_exclude: true,
             supports_partitions: true,
+            errors_abort_transaction: true,
+            supports_multi_statement_batch: true,
             ..DialectFeatures::default()
         }
+    }
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!(
+            "'\\x{}'::bytea",
+            naviduck_sql::dialect::encode_upper_hex(bytes)
+        )
     }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters

@@ -262,8 +262,51 @@ macro_rules! global_registry {
 
 global_registry!(CommandRegistry, CommandInfo);
 
+/// Format adapter registered in [`FormatRegistry`] by built-in codecs (`naviduck-transfer`)
+/// and future plugins (`F-IO-004`).
+pub trait TransferFormat: Send + Sync {
+    fn meta(&self) -> &naviduck_model::transfer::FormatMeta;
+
+    fn display_name(&self) -> SharedString {
+        self.meta().name.clone().into()
+    }
+
+    /// Whether this format can export a grid given whether a relational SQL dialect exists.
+    fn supports_result_set_export(&self, has_dialect: bool) -> bool {
+        let caps = self.meta().capabilities;
+        caps.result_set_export && (!caps.requires_dialect || has_dialect)
+    }
+
+    /// Exports `dataset` formatted with `options` using `encode_text` (or raw UTF-8) to `writer`.
+    fn export_result_set(
+        &self,
+        dataset: &naviduck_model::transfer::ExportDataset,
+        options: &naviduck_model::transfer::FormatOptions,
+        encoding_label: &str,
+        sql_syntax: Option<&dyn naviduck_model::transfer::SqlSyntax>,
+        writer: naviduck_model::transfer::ByteSink<'_>,
+        cancel: &naviduck_model::transfer::CancelFlag,
+    ) -> Result<naviduck_model::transfer::TransferStats, naviduck_model::transfer::TransferError>;
+}
+
+/// Registry value stored in [`FormatRegistry`].
+pub struct FormatEntry(pub std::sync::Arc<dyn TransferFormat>);
+
+impl FormatEntry {
+    pub fn new<F: TransferFormat + 'static>(format: F) -> Self {
+        Self(std::sync::Arc::new(format))
+    }
+
+    pub fn format(&self) -> &std::sync::Arc<dyn TransferFormat> {
+        &self.0
+    }
+}
+
+global_registry!(FormatRegistry, FormatEntry);
+
 pub(crate) fn init(cx: &mut App) {
     cx.set_global(CommandRegistry::default());
+    cx.set_global(FormatRegistry::default());
 }
 
 #[cfg(test)]
@@ -300,6 +343,87 @@ mod tests {
         assert!(info.show_in_palette);
         assert!(info.shortcut.is_none());
         assert!(info.enabled.is_none());
+    }
+
+    struct DummyFormat(naviduck_model::transfer::FormatMeta);
+
+    impl TransferFormat for DummyFormat {
+        fn meta(&self) -> &naviduck_model::transfer::FormatMeta {
+            &self.0
+        }
+
+        fn export_result_set(
+            &self,
+            _dataset: &naviduck_model::transfer::ExportDataset,
+            _options: &naviduck_model::transfer::FormatOptions,
+            _encoding_label: &str,
+            _sql_syntax: Option<&dyn naviduck_model::transfer::SqlSyntax>,
+            _writer: naviduck_model::transfer::ByteSink<'_>,
+            _cancel: &naviduck_model::transfer::CancelFlag,
+        ) -> Result<naviduck_model::transfer::TransferStats, naviduck_model::transfer::TransferError>
+        {
+            Ok(Default::default())
+        }
+    }
+
+    #[test]
+    fn format_registry_filters_dialect_requirement_and_source() {
+        use naviduck_model::transfer::{FormatCapabilities, FormatMeta};
+
+        let mut reg = FormatRegistry::default();
+        reg.0
+            .register(
+                "csv",
+                Source::Builtin,
+                FormatEntry::new(DummyFormat(FormatMeta {
+                    id: "csv".into(),
+                    name: "CSV".into(),
+                    extensions: vec!["csv".into()],
+                    capabilities: FormatCapabilities {
+                        import: true,
+                        export: true,
+                        result_set_export: true,
+                        requires_dialect: false,
+                    },
+                })),
+            )
+            .unwrap();
+        reg.0
+            .register(
+                "sql",
+                Source::Builtin,
+                FormatEntry::new(DummyFormat(FormatMeta {
+                    id: "sql".into(),
+                    name: "SQL".into(),
+                    extensions: vec!["sql".into()],
+                    capabilities: FormatCapabilities {
+                        import: true,
+                        export: true,
+                        result_set_export: true,
+                        requires_dialect: true,
+                    },
+                })),
+            )
+            .unwrap();
+
+        assert!(
+            reg.get("csv")
+                .unwrap()
+                .format()
+                .supports_result_set_export(false)
+        );
+        assert!(
+            !reg.get("sql")
+                .unwrap()
+                .format()
+                .supports_result_set_export(false)
+        );
+        assert!(
+            reg.get("sql")
+                .unwrap()
+                .format()
+                .supports_result_set_export(true)
+        );
     }
 
     gpui_kit::actions!(test, [Noop]);

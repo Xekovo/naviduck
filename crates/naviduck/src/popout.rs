@@ -6,8 +6,8 @@ use std::sync::Arc;
 use gpui_kit::component::dock::{BasePanelView, PanelHandle};
 use gpui_kit::component::{TitleBar, v_flex};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Context, IntoElement, ParentElement as _, Render,
-    Styled as _, WeakEntity, Window, div,
+    AnyWindowHandle, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Styled as _, WeakEntity, Window, div,
 };
 use naviduck_ui::palette;
 
@@ -24,6 +24,14 @@ impl Render for PoppedOut {
         v_flex()
             .size_full()
             .bg(palette(cx).window_bg)
+            .on_action(|a: &naviduck_app_state::actions::RunSqlFile, window, cx| {
+                naviduck_transfer::open_run_sql_dialog(a.scope.clone(), a.path.clone(), window, cx);
+            })
+            .on_action(
+                |a: &naviduck_app_state::actions::ExportResultSet, window, cx| {
+                    naviduck_transfer::open_export_result_dialog(a.clone(), window, cx);
+                },
+            )
             .child(TitleBar::new().child(div().flex_1().flex().justify_center().children(title)))
             .child(div().flex_1().min_h_0().child(self.panel.view()))
     }

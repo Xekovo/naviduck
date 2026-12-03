@@ -123,6 +123,14 @@ impl NavigatorPanel {
                     } else {
                         menu.menu(t!("nav.new_query").to_string(), Box::new(NewQuery))
                             .menu(t!("nav.console").to_string(), Box::new(OpenConsole))
+                            .separator()
+                            .menu(
+                                t!("nav.run_sql_file").to_string(),
+                                Box::new(RunSqlFile {
+                                    scope: Some(Scope::new(id.clone(), String::new(), None)),
+                                    path: None,
+                                }),
+                            )
                     }
                 } else {
                     menu.submenu(t!("nav.new_connection").to_string(), new_conn)
@@ -283,7 +291,14 @@ impl NavigatorPanel {
                     )
                     .separator()
                     .menu(t!("nav.new_query").to_string(), Box::new(NewQuery))
-                    .menu_with_disabled(t!("nav.run_sql_file").to_string(), true, Box::new(Refresh))
+                    .menu_with_disabled(
+                        t!("nav.run_sql_file").to_string(),
+                        dialect.is_none(),
+                        Box::new(RunSqlFile {
+                            scope: Some(scope.clone()),
+                            path: None,
+                        }),
+                    )
                     .menu_with_disabled(
                         t!("nav.dump_sql_file").to_string(),
                         true,
@@ -317,7 +332,19 @@ impl NavigatorPanel {
                             name: scope.schema.clone().map(Into::into),
                         }),
                     )
-                    .menu(t!("nav.new_query").to_string(), Box::new(NewQuery)),
+                    .menu(t!("nav.new_query").to_string(), Box::new(NewQuery))
+                    .separator()
+                    .menu_with_disabled(
+                        t!("nav.run_sql_file").to_string(),
+                        Sessions::global(cx)
+                            .read(cx)
+                            .dialect(&scope.connection)
+                            .is_none(),
+                        Box::new(RunSqlFile {
+                            scope: Some(scope.clone()),
+                            path: None,
+                        }),
+                    ),
             ),
             Some(Node::Category(scope, k)) => refresh(
                 NativeMenu::new()

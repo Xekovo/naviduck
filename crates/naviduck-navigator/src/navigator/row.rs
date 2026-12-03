@@ -293,6 +293,40 @@ impl NavigatorPanel {
                 })),
             None => row,
         };
+        let drop_sql_scope = match &node {
+            Some(Node::Connection(c)) => Some(Scope::new(c.clone(), String::new(), None)),
+            Some(Node::Database(c, db)) => Some(Scope::new(c.clone(), db.clone(), None)),
+            Some(Node::Schema(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let row = match drop_sql_scope {
+            Some(drop_scope)
+                if {
+                    let s = Sessions::global(cx).read(cx);
+                    s.state(&drop_scope.connection).is_open()
+                        && s.dialect(&drop_scope.connection).is_some()
+                } =>
+            {
+                row.drag_over::<gpui_kit::ExternalPaths>(move |s, _, _, _| s.bg(p.fill))
+                    .on_drop(
+                        cx.listener(move |_, paths: &gpui_kit::ExternalPaths, window, cx| {
+                            if let Some(sql_path) = paths.paths().iter().find(|p| {
+                                p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sql"))
+                            }) {
+                                cx.stop_propagation();
+                                window.dispatch_action(
+                                    Box::new(RunSqlFile {
+                                        scope: Some(drop_scope.clone()),
+                                        path: Some(sql_path.clone()),
+                                    }),
+                                    cx,
+                                );
+                            }
+                        }),
+                    )
+            }
+            _ => row,
+        };
         row.on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, e: &MouseDownEvent, window, cx| {

@@ -233,6 +233,12 @@ impl Dialect for OracleDialect {
             ..DialectFeatures::default()
         }
     }
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!(
+            "HEXTORAW('{}')",
+            naviduck_sql::dialect::encode_upper_hex(bytes)
+        )
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters
     }

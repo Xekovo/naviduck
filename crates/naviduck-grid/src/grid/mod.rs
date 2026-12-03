@@ -333,6 +333,11 @@ impl ResultGrid {
         self.raw
     }
 
+    /// Snapshots the grid data and current rectangular selection for `ExportResultSet`.
+    pub fn export_dataset(&self, cx: &App) -> Arc<naviduck_model::transfer::ExportDataset> {
+        Arc::new(self.table.read(cx).delegate().model.to_export_dataset())
+    }
+
     /// SQLite ROWID column. Reloads are the caller's job; the menu state is
     /// notified here so the checkmark follows the field.
     pub fn set_show_rowid(&mut self, show: bool, cx: &mut Context<Self>) {

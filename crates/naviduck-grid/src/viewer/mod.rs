@@ -499,6 +499,19 @@ impl TableViewer {
         });
     }
 
+    pub(crate) fn export_result(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let dataset = self.view.grid.read(cx).export_dataset(cx);
+        window.dispatch_action(
+            Box::new(naviduck_app_state::actions::ExportResultSet {
+                title: self.object.name.clone().into(),
+                dataset,
+                scope: Some(self.object.scope.clone()),
+                table_name: Some(self.object.name.clone().into()),
+            }),
+            cx,
+        );
+    }
+
     fn commit_and_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.after_commit = AfterCommit::Close;
         self.apply_changes(true, window, cx);
