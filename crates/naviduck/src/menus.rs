@@ -4,7 +4,7 @@ use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
     CloseConnection, ManageConnections, NewConnection, NewConnectionOf, NewGroup, NewQuery,
-    OpenConsole, OpenExternalQuery, OpenHistoryLog, OpenTool, Refresh, ToggleFocusMode,
+    OpenConsole, OpenExternalQuery, OpenHistoryLog, OpenTool, Refresh, RunSqlFile, ToggleFocusMode,
     ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
@@ -317,6 +317,7 @@ pub fn set_menus(cx: &mut App) {
             ])),
             MenuItem::submenu(recent_menu(cx)),
             MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
+            MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
             MenuItem::separator(),
             MenuItem::action(t!("menu.save").to_string(), query::SaveQuery),
             MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs),

@@ -217,6 +217,7 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_grid::init(cx);
     naviduck_query::init(cx);
     naviduck_designer::init(cx);
+    naviduck_transfer::init(cx);
     menu_catalog::init(cx);
     let mut state = AppState::load();
     state.migration_blocked = migration.has_failure_for(std::path::Path::new("state.json"));

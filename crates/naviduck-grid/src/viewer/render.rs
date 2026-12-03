@@ -243,7 +243,13 @@ impl TableViewer {
                     })),
             )
             .child(button("import", "file-text", t!("viewer.import").to_string()).disabled(true))
-            .child(button("export", "file-text", t!("viewer.export").to_string()).disabled(true))
+            .child(
+                button("export", "file-text", t!("viewer.export").to_string())
+                    .disabled(self.busy || self.view.grid.read(cx).model(cx).columns.is_empty())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.export_result(window, cx);
+                    })),
+            )
             .child(div().flex_1())
             .child(
                 Button::new("viewer-columns")

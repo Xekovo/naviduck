@@ -127,8 +127,12 @@ impl Dialect for MysqlDialect {
             supports_unsigned: true,
             supports_index_expression: false,
             supports_partitions: true,
+            supports_multi_statement_batch: true,
             ..DialectFeatures::default()
         }
+    }
+    fn script_autocommit_off_sql(&self) -> &'static str {
+        "SET autocommit = 0"
     }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::Clauses

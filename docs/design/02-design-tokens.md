@@ -255,3 +255,10 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 ### M4 表设计器重新对齐
 
 `designer::HEADER_HEIGHT` 为 Navicat `TableDesignFieldModule_mysql` / `TableDesignFieldsModule_sqlite` 的 `NSTableHeaderView` 23pt。属性区控件复用 `form` 的 300pt 宽、22pt 行高、8pt 间距。`designer` 的 24pt 编辑行高，160/130/80/75/220pt 字段列宽，200pt 属性区默认高度及 110/100pt 区域最小高度为暂定值，用于容纳输入框和可滚动布局，未标为 AX 实测。
+
+### M6 导入导出弹窗与日志区
+
+- `transfer::RUN_SQL_WIDTH` / `RUN_SQL_HEIGHT`：`640 × 480` pt，源自 `nib:ExecuteSQLFileWindowController/NSWindowRect`。
+- `transfer::EXPORT_RESULT_WIDTH` / `EXPORT_RESULT_HEIGHT`：`540 × 430` pt，暂定（紧凑型结果集导出弹窗，待并排目测 / AX 实测）。
+- `transfer::LOG_VIEW_HEIGHT`：`240` pt，源自 `nib:ExportWizardExecuteLogModule` / `ImportWizardStartImportModule`（241/242 pt）。
+- `transfer::FOOTER_HEIGHT`：`52` pt，暂定（对齐向导与执行弹窗底栏高度）。

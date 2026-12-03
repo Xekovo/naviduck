@@ -171,6 +171,12 @@ impl Dialect for DamengDialect {
             ..DialectFeatures::default()
         }
     }
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!(
+            "HEXTORAW('{}')",
+            naviduck_sql::dialect::encode_upper_hex(bytes)
+        )
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         // STORAGE(ON …, CLUSTERBTR) and similar private clauses stay in the advanced
         // SQL frame; the option form has no mapping for them (140-dameng.md §6.3).

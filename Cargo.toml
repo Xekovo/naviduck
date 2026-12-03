@@ -25,6 +25,7 @@ naviduck-designer = { version = "0.0.1", path = "crates/naviduck-designer" }
 naviduck-query = { version = "0.0.1", path = "crates/naviduck-query" }
 naviduck-keyval = { version = "0.0.1", path = "crates/naviduck-keyval" }
 naviduck-doc = { version = "0.0.1", path = "crates/naviduck-doc" }
+naviduck-transfer = { version = "0.0.1", path = "crates/naviduck-transfer" }
 
 gpui-kit = { version = "0.8", features = ["gpui-fast"] }
 rust-i18n = "4"

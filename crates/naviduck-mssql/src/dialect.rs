@@ -195,8 +195,13 @@ impl Dialect for MssqlDialect {
             supports_partitions: false,
             case_insensitive_like: !self.collation_case_sensitive,
             top_limit: true,
+            supports_multi_statement_batch: true,
             ..DialectFeatures::default()
         }
+    }
+
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!("0x{}", naviduck_sql::dialect::encode_upper_hex(bytes))
     }
 
     fn table_option_style(&self) -> TableOptionStyle {

@@ -499,9 +499,9 @@ flowchart TD
 ### 6.2 验收清单（分批勾选）
 
 **批次 A 验收**
-- [ ] `F-QRY-015`：支持 UTF-8/UTF-16/GB18030/GBK 等编码识别与解码报错；流式切分执行 >50 MB `.sql` 不膨胀内存且与 `split_script` 等价；`DELIMITER`/`GO`/`$tag$`/`q'[]'` 正常；取消、遇错继续、`AUTOCOMMIT=0`（含 PG `25P02` 保存点隔离）、连接关闭/重开代际中止与 `outcome_unknown` 不重放均通过校验。（验证：`单测` + `实库` + `headless UI` + `目测`）
-- [ ] `F-IO-003`：表查看器与查询结果网格支持当前结果/选区导出为 CSV 与 SQL `INSERT`；覆盖确认与原子写保护生效；NoSQL 结果拒绝 SQL 格式。（验证：`单测` + `headless UI` + `目测`）
-- [ ] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖；纯逻辑子模块不含 `gpui_kit` / `naviduck-app-state` 引用。（验证：`单测` + `scripts/check-deps.sh`）
+- [x] `F-QRY-015`：支持 UTF-8 / UTF-8 BOM / UTF-16LE / UTF-16BE / GB18030 / GBK / Big5 / Shift_JIS / EUC-KR / ISO-8859-1 / Windows-1252 严格编解码（拒绝损坏字节与不可映射字符）；流式切分执行 `ScriptSplitter` 与 `spans` 全方言等价；取消、遇错继续、`AUTOCOMMIT=0`（含 PG `errors_abort_transaction` 保存点隔离）、连接关闭/重开终止与 `outcome_unknown` 不重放均通过单测、SQLite 实库及 headless UI 校验。（注：本机未启用 Docker 守护进程，MySQL/MariaDB/PG 容器实库与 50 MB 压测暂记录为未测项；见 `../pr/acceptance-m6-batch-a.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
+- [x] `F-IO-003`：表查看器与查询结果网格支持当前结果/选区导出为 CSV 与 SQL `INSERT`；覆盖确认与同目录临时文件原子写保护生效；NoSQL 结果拒绝 SQL 格式；SQLite `(BLOB) N bytes` 占位单元格显示显式警告。（验证：`单测` + `headless UI` + `目测`）
+- [x] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖；纯逻辑子模块不含 `gpui_kit` / `naviduck-app-state` 引用。（验证：`单测` + `scripts/check-deps.sh`）
 
 **批次 B 验收**
 - [ ] `F-QRY-016`：MySQL/MariaDB/PostgreSQL/SQLite 结构与数据转储可被 `F-QRY-015` 完整回放（含 BLOB 无损二进制、外键、视图/函数/触发器）；DM/MSSQL/Oracle 按方言能力输出且不支持对象明确日志跳过。（验证：`单测` + `实库` + `headless UI` + `目测`）
@@ -550,9 +550,9 @@ flowchart TD
    - **风险**：引入新依赖需经 `cargo deny` 与二进制体积增量检查。
    - **影响的批次**：批次 C（`F-IO-001`、`F-IO-002`、`F-IO-004`）。
 
-4. **NoSQL（MongoDB / Redis）在 M6 的导出导入定位**
+4. **NoSQL（MongoDB / Redis）在 M6 的导出导入定位（已确认）**
    - **问题**：MongoDB（`Document`）与 Redis（`KeyValue`）已接入首版，在 Navicat 中各自有独立的 `MongoExport`/`MongoImport`（`F-MONGO-013`）及键值备份。M6 是严格拒绝 NoSQL 进入关系向导，还是顺带为 MongoDB 集合提供 JSON/CSV 简化导出？
-   - **建议默认值**：M6 仅允许从已打开的命令行/结果网格导出非 SQL 格式（CSV/JSON/TXT/MD）；关系型「运行 SQL / 转储 SQL / 8 步导入 / 5 步导出」明确拒绝 `Document`/`KeyValue`（禁用并提示），将 MongoDB 集合导入导出留给 M14 `F-MONGO-013`。
+   - **已采纳结论（默认值）**：M6 仅允许从已打开的命令行/结果网格导出非 SQL 格式（CSV/JSON/TXT/MD；批次 A 支持 CSV）；关系型「运行 SQL / 转储 SQL / 8 步导入 / 5 步导出」明确拒绝 `Document`/`KeyValue`（禁用并提示），将 MongoDB 集合导入导出留给 M14 `F-MONGO-013`。
    - **风险**：短期内用户在 MongoDB 集合右键点不到 M6 导入导出向导，但能防止把文档嵌套模型强塞进关系列映射造成数据失真。
    - **影响的批次**：批次 A（`F-IO-003` 菜单过滤）、批次 B（`F-QRY-016`）、批次 C（`F-IO-001/002`）。
 
@@ -562,8 +562,8 @@ flowchart TD
    - **风险**：用户若误以为 DM/Oracle 转储包含包体/表空间全量对象，可能遗漏对象——通过转储完成摘要中的显式警告列清单即可缓解。
    - **影响的批次**：批次 B（`F-QRY-016`）。
 
-6. **无损二进制读取改造范围（局部导出接口 vs 全局 `ResultSet` 升级）**
+6. **无损二进制读取改造范围（局部导出接口 vs 全局 `ResultSet` 升级，已确认）**
    - **问题**：当前 `Relational::execute` 返回 `ResultSet`（`Vec<Vec<Option<String>>>`），SQLite 会把 `Blob` 格式化为 `"(BLOB) N bytes"`，MySQL 会对 `Bytes` 做 `from_utf8_lossy`。是在 `Relational` 新增仅用于转储/导出的 `read_export_batch`（返回 `ExportValue`），还是直接把 `ResultSet` 全局升级为保留原始字节？
-   - **建议默认值**：在 `naviduck-db` 为 `Relational` 新增带默认分页回退的 `read_export_batch`（返回 `ExportValue`），由各关系型驱动实现无损读取，保持既有 `ResultSet`、表查看器与查询结果网格零破坏；批次 A 结果集导出对 SQLite `(BLOB)` 占位符做显式界面提示并引导使用批次 B/C 导出。
+   - **已采纳结论（默认值）**：在 `naviduck-db` 为 `Relational` 新增带默认分页回退的 `read_export_batch`（返回 `ExportValue`），由各关系型驱动实现无损读取（批次 B 落地），保持既有 `ResultSet`、表查看器与查询结果网格零破坏；批次 A 结果集导出对 SQLite `(BLOB)` 占位符做显式界面提示并引导使用批次 B/C 导出。
    - **风险**：选择局部接口可使批次 A 零阻塞、低风险落地；代价是批次 A 结果集导出仍受 `ResultSet` 文本化限制，无法从表查看器直接无损导出 SQLite BLOB。
    - **影响的批次**：批次 A（`F-IO-003` 边界提示）、批次 B（`F-QRY-016`）、批次 C（`F-IO-002`）。

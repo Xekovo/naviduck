@@ -10,6 +10,7 @@ pub mod dialect;
 pub mod keywords;
 pub mod security;
 pub mod span;
+pub mod splitter;
 
 pub use dialect::{
     ColumnType, ConstraintKind, ContextSelection, Dialect, DialectFeatures, ExplainStyle,

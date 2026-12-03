@@ -314,3 +314,24 @@ pub struct CreateCollection {
     pub scope: naviduck_model::object::Scope,
     pub name: SharedString,
 }
+
+// Import, export and SQL script execution (M6).
+
+/// Opens the "Run SQL File" dialog (`F-QRY-015`). When `scope` is `None`, the window falls
+/// back to the current workspace selection; when `path` is `Some`, it pre-fills the script.
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = transfer, no_json)]
+pub struct RunSqlFile {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub path: Option<std::path::PathBuf>,
+}
+
+/// Opens the "Export Result Set" dialog (`F-IO-003`) for a query result or table viewer page.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = transfer, no_json)]
+pub struct ExportResultSet {
+    pub title: SharedString,
+    pub dataset: std::sync::Arc<naviduck_model::transfer::ExportDataset>,
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub table_name: Option<SharedString>,
+}

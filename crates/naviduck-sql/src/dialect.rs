@@ -180,6 +180,11 @@ pub struct DialectFeatures {
     pub fetch_first: bool,
     /// The shared table designer can safely generate DDL for this product.
     pub table_designer: bool,
+    /// An error inside an explicit transaction puts the connection into an aborted state until
+    /// `ROLLBACK` or `ROLLBACK TO SAVEPOINT` (PostgreSQL).
+    pub errors_abort_transaction: bool,
+    /// The protocol and driver execute multiple `;`-separated statements in one round-trip.
+    pub supports_multi_statement_batch: bool,
 }
 
 impl Default for DialectFeatures {
@@ -231,6 +236,8 @@ impl Default for DialectFeatures {
             top_limit: false,
             fetch_first: false,
             table_designer: true,
+            errors_abort_transaction: false,
+            supports_multi_statement_batch: false,
         }
     }
 }
@@ -257,6 +264,14 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         }
     }
     fn begin_transaction(&self) -> &'static str;
+    /// SQL executed once at the start of a "Run SQL File" session when autocommit=0 mode is on.
+    fn script_autocommit_off_sql(&self) -> &'static str {
+        self.begin_transaction()
+    }
+    /// Formats raw binary bytes as a SQL literal (`X'...'` by default).
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!("X'{}'", encode_upper_hex(bytes))
+    }
     fn is_system_database(&self, name: &str) -> bool;
     fn is_system_schema(&self, name: &str) -> bool;
     /// A catalog object the product ships with, such as SQLite's `sqlite_stat1`.
@@ -812,6 +827,17 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
             format!("ERROR: {message}\n")
         }
     }
+}
+
+/// Uppercase hexadecimal encoding for dialect `blob_literal` implementations.
+pub fn encode_upper_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0F) as usize] as char);
+    }
+    out
 }
 
 fn key_sql<D: Dialect + ?Sized>(
