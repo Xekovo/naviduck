@@ -1503,7 +1503,7 @@ mod macos {
                 Box::new(naviduck_app_state::actions::ExportResultSet {
                     title: "actor".into(),
                     dataset: export_ds,
-                    scope: Some(Scope::new(lite, "main", None)),
+                    scope: Some(Scope::new(lite.clone(), "main", None)),
                     table_name: Some("actor".into()),
                 }),
             );
@@ -1514,6 +1514,125 @@ mod macos {
             cx.update_window(handle, |_, window, cx| {
                 window.render_frame(cx);
                 window.click("export-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            // M6 Batch B dialogs: Dump SQL, Export Connections, Import Connections (.ncx preview + bad cipher guard), and Import Conflict prompt.
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::DumpSqlFile {
+                    scope: Some(Scope::new(lite, "main", None)),
+                    tables: vec!["actor".into(), "film".into()],
+                    include_data: true,
+                }),
+            );
+            shot(&mut cx, "m6-dump-sql-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-dump-sql-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("dump-sql-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::ExportConnections),
+            );
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("export-conn-passwords", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m6-export-conn-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-export-conn-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("export-conn-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            let ncx_fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../naviduck-transfer/tests/fixtures/sample_v12.ncx");
+            cx.update_window(handle, |_, window, cx| {
+                naviduck_transfer::open_import_connections_dialog_with_path(
+                    Some(ncx_fixture),
+                    window,
+                    cx,
+                );
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m6-import-conn-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-import-conn-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("import-conn-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            // Trigger import conflict prompt against an existing connection name.
+            let existing_name = cx.update(|cx| {
+                ConnectionStore::global(cx)
+                    .read(cx)
+                    .connections()
+                    .first()
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| "ConflictConn".into())
+            });
+            let conflict_bundle = home.join("conflict.ndconn.json");
+            let conflict_json = serde_json::json!({
+                "version": 1,
+                "format": "naviduck-connections",
+                "exported_at": "2026-12-01T00:00:00Z",
+                "crypto": { "kind": "none" },
+                "groups": [],
+                "connections": [{
+                    "id": "c-conflict-fixture",
+                    "name": existing_name,
+                    "driver": "sqlite",
+                    "general": { "file": "/tmp/conflict.db", "save_password": false }
+                }]
+            });
+            std::fs::write(
+                &conflict_bundle,
+                serde_json::to_vec_pretty(&conflict_json).unwrap(),
+            )
+            .unwrap();
+            cx.update_window(handle, |_, window, cx| {
+                naviduck_transfer::open_import_connections_dialog_with_path(
+                    Some(conflict_bundle),
+                    window,
+                    cx,
+                );
+            })
+            .unwrap();
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("import-conn-start", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m6-import-conflict-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-import-conflict-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("import-conflict-cancel", cx);
+                window.render_frame(cx);
+                window.click("import-conn-close", cx);
             })
             .unwrap();
             cx.run_until_parked();

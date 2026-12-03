@@ -102,6 +102,7 @@ pub async fn object_ddl<R: Relational + ?Sized>(
     let (sql, col) = match kind {
         ObjectKind::Table => (format!("SHOW CREATE TABLE {target}"), 1),
         ObjectKind::View => (format!("SHOW CREATE VIEW {target}"), 1),
+        ObjectKind::Trigger => (format!("SHOW CREATE TRIGGER {target}"), 2),
         ObjectKind::Event => (format!("SHOW CREATE EVENT {target}"), 3),
         ObjectKind::Tablespace => (
             format!(

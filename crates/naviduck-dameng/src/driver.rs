@@ -15,6 +15,8 @@ use naviduck_db::driver::{
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 
 use super::DamengDialect;
 use crate::metadata;
@@ -319,6 +321,64 @@ impl Relational for DamengSession {
 
     naviduck_db::recovering_execute!();
     naviduck_db::relational_catalog!(metadata);
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        let client = self.client.clone();
+        let tag = self.tag.clone();
+        let workers = self.workers.clone();
+        async move {
+            let logged_sql = sql.clone();
+            logged(
+                &tag,
+                &logged_sql,
+                blocking(&client, &workers, move |c| read_export_rows(c, &sql)),
+            )
+            .await
+        }
+        .boxed()
+    }
+}
+
+fn read_export_rows(client: &mut DmClient, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+    match client.execute(sql, &[]).map_err(err)? {
+        ExecuteResult::Query { rows, .. } => Ok(rows
+            .into_iter()
+            .map(|row| row.iter().map(value_export).collect())
+            .collect()),
+        ExecuteResult::Affected(_) | ExecuteResult::Call { .. } => Ok(Vec::new()),
+    }
+}
+
+fn value_export(v: &Value) -> ExportValue {
+    match v {
+        Value::Null => ExportValue::Null,
+        Value::Bool(b) => ExportValue::Bool(*b),
+        Value::TinyInt(v) => ExportValue::Int(i64::from(*v)),
+        Value::SmallInt(v) => ExportValue::Int(i64::from(*v)),
+        Value::Int(v) => ExportValue::Int(i64::from(*v)),
+        Value::BigInt(v) => ExportValue::Int(*v),
+        Value::Real(f) => ExportValue::Numeric(f.to_string()),
+        Value::Double(f) => ExportValue::Numeric(f.to_string()),
+        Value::Decimal(s) => ExportValue::Numeric(s.clone()),
+        Value::Str(s) | Value::Interval(s) => ExportValue::Text(s.clone()),
+        Value::Bytes(b) | Value::Raw(b) => ExportValue::Bytes(b.clone()),
+        Value::Date(d) => ExportValue::Text(d.to_string()),
+        Value::Time(t) => ExportValue::Text(time_text(&t.to_string())),
+        Value::DateTime(dt) => {
+            let (date, time) = (dt.date.to_string(), time_text(&dt.time.to_string()));
+            ExportValue::Text(format!("{date} {time}"))
+        }
+    }
 }
 
 /// The cancel handle kills the whole session with `SP_CLOSE_SESSION` from a short-lived

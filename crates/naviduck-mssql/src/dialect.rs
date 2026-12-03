@@ -203,6 +203,12 @@ impl Dialect for MssqlDialect {
     fn blob_literal(&self, bytes: &[u8]) -> String {
         format!("0x{}", naviduck_sql::dialect::encode_upper_hex(bytes))
     }
+    fn bool_literal(&self, value: bool) -> &'static str {
+        if value { "1" } else { "0" }
+    }
+    fn dump_routine_terminator(&self) -> Option<&'static str> {
+        Some("GO")
+    }
 
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters

@@ -259,6 +259,11 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 ### M6 导入导出弹窗与日志区
 
 - `transfer::RUN_SQL_WIDTH` / `RUN_SQL_HEIGHT`：`640 × 480` pt，源自 `nib:ExecuteSQLFileWindowController/NSWindowRect`。
+- `transfer::DUMP_SQL_WIDTH` / `DUMP_SQL_HEIGHT`：`655 × 480` pt，源自 `nib:DumpSQLFileWindowController/NSWindowRect`。
+- `transfer::EXPORT_CONN_WIDTH` / `EXPORT_CONN_HEIGHT`：`480 × 422` pt，源自 `nib:ExportConnectionWindowController/NSWindowRect`。
+- `transfer::IMPORT_CONN_WIDTH` / `IMPORT_CONN_HEIGHT`：`540 × 440` pt，暂定（连接导入预览与守卫弹窗，待并排目测 / AX 实测）。
+- `transfer::IMPORT_CONFLICT_WIDTH` / `IMPORT_CONFLICT_HEIGHT`：`480 × 117` pt，源自 `nib:ImportConnectionAskReplaceWindowController/NSWindowRect`。
 - `transfer::EXPORT_RESULT_WIDTH` / `EXPORT_RESULT_HEIGHT`：`540 × 430` pt，暂定（紧凑型结果集导出弹窗，待并排目测 / AX 实测）。
 - `transfer::LOG_VIEW_HEIGHT`：`240` pt，源自 `nib:ExportWizardExecuteLogModule` / `ImportWizardStartImportModule`（241/242 pt）。
+- `transfer::LIST_BOX_HEIGHT`：`210` pt，暂定（导出/导入连接勾选列表滚动区高度）。
 - `transfer::FOOTER_HEIGHT`：`52` pt，暂定（对齐向导与执行弹窗底栏高度）。

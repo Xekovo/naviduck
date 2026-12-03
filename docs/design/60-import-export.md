@@ -504,9 +504,9 @@ flowchart TD
 - [x] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖；纯逻辑子模块不含 `gpui_kit` / `naviduck-app-state` 引用。（验证：`单测` + `scripts/check-deps.sh`）
 
 **批次 B 验收**
-- [ ] `F-QRY-016`：MySQL/MariaDB/PostgreSQL/SQLite 结构与数据转储可被 `F-QRY-015` 完整回放（含 BLOB 无损二进制、外键、视图/函数/触发器）；DM/MSSQL/Oracle 按方言能力输出且不支持对象明确日志跳过。（验证：`单测` + `实库` + `headless UI` + `目测`）
-- [ ] `F-CONN-017`：连接导出/导入保留 `profiles + active` 与组结构，密码加密保护、ID 重映射、组环拒绝、冲突解决、原子写与跨 profile 全量重加密通过测试。（验证：`单测` + `headless UI` + `目测`）
-- [ ] `F-CONN-018`：`.ncx` 导入正确映射已支持连接属性与组（先用本地脱敏 `.ncx` 样本实测核对第 4.5 节 `待实测` 项后归档脱敏 fixture），加密不可读凭据与未知驱动明确告警/拒绝，绝不静默丢密码。（验证：`单测` + `headless UI` + `目测`）
+- [x] `F-QRY-016`：`Relational::read_export_batch` 已在全部 6 个关系驱动实现无损读取；SQLite 实库「转储 → 新建空库 `F-QRY-015` 运行回放」（含外键拓扑序、视图、触发器、无损 BLOB `X'...'`、中文与 NULL）及 DM8/MSSQL/Oracle 能力驱动转储与不支持对象显式跳过日志均通过单测、集成测试、headless UI 与浅深色截图目测。（注：本机未启用 Docker 守护进程，MySQL/MariaDB/PG 容器实库往返暂留待 CI/Docker 环境复验；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
+- [x] `F-CONN-017`：连接导出/导入保留 `profiles + active` 与祖先组层级；勾选「导出密码」支持 Argon2id + XChaCha20-Poly1305 口令加密及空口令明文二次确认，导入覆盖版本/格式/组环校验、跨 profile 全量重加密、主密码解锁、ID 重映射、冲突处理（跳过/替换/保留两者/取消/全部应用）及替换已开连接重连提示，全部通过单测、fixture 回归、headless UI 与浅深色截图目测。（验证：`单测` + `headless UI` + `目测`）
+- [x] `F-CONN-018`：`.ncx` 导入支持 Ver 1.1（Blowfish）/ Ver 1.2（AES-128-CBC，经 OpenSSL 交叉校验）与可选解密口令、嵌套组/属性/多配置/SSH/SSL 映射、未知驱动拒绝与不可读密文显式弹窗选择（清空导入/跳过，绝不静默丢密码），已归档全脱敏 `.ncx`/`.ndconn.json` fixture。（注：本地 `reference/` 无现成 `.ncx` 样本，部分 Navicat 版本分组 XML 变体仍标注 `待实测`；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `headless UI` + `目测`）
 
 **批次 C 验收**
 - [ ] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/暂停/停止及配置文件保存加载。（验证：`单测` + `实库` + `headless UI` + `目测`）

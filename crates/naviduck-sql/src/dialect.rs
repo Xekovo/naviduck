@@ -185,6 +185,12 @@ pub struct DialectFeatures {
     pub errors_abort_transaction: bool,
     /// The protocol and driver execute multiple `;`-separated statements in one round-trip.
     pub supports_multi_statement_batch: bool,
+    /// Routines and triggers with internal `;` need `DELIMITER ;;` wrappers when dumped.
+    pub needs_delimiter_for_routines: bool,
+    /// Multi-row `VALUES (...), (...)` syntax is supported in `INSERT INTO`.
+    pub supports_extended_insert: bool,
+    /// Maximum raw byte length representable as a single SQL binary literal (e.g. Oracle `HEXTORAW` 2000 bytes).
+    pub max_blob_literal_bytes: Option<usize>,
 }
 
 impl Default for DialectFeatures {
@@ -238,6 +244,9 @@ impl Default for DialectFeatures {
             table_designer: true,
             errors_abort_transaction: false,
             supports_multi_statement_batch: false,
+            needs_delimiter_for_routines: false,
+            supports_extended_insert: true,
+            max_blob_literal_bytes: None,
         }
     }
 }
@@ -271,6 +280,42 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     /// Formats raw binary bytes as a SQL literal (`X'...'` by default).
     fn blob_literal(&self, bytes: &[u8]) -> String {
         format!("X'{}'", encode_upper_hex(bytes))
+    }
+    /// Formats a boolean value as a SQL literal (`TRUE`/`FALSE` by default; T-SQL uses `1`/`0`).
+    fn bool_literal(&self, value: bool) -> &'static str {
+        if value { "TRUE" } else { "FALSE" }
+    }
+    /// `DROP <KIND> IF EXISTS <target>` emitted before DDL in a dump file when supported.
+    fn drop_if_exists_sql(&self, scope: &Scope, kind: ObjectKind, name: &str) -> Option<String> {
+        let kw = self.drop_keyword(kind)?;
+        let target = if self.features().has_schemas {
+            self.qualified(scope, name)
+        } else {
+            self.quote_ident(name)
+        };
+        Some(format!("DROP {kw} IF EXISTS {target}"))
+    }
+    /// Statements emitted at the start of a SQL dump file (for example disabling foreign key checks).
+    fn dump_prologue_sql(&self, _disable_fk: bool) -> Vec<String> {
+        Vec::new()
+    }
+    /// Statements emitted at the end of a SQL dump file (for example restoring foreign key checks).
+    fn dump_epilogue_sql(&self, _disable_fk: bool) -> Vec<String> {
+        Vec::new()
+    }
+    /// Statement that starts a read-only consistent snapshot transaction before dumping tables,
+    /// or `None` when the dialect dumps table-by-table without a multi-table snapshot.
+    fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
+        None
+    }
+    /// Statement that finishes a consistent dump snapshot transaction (`COMMIT` by default).
+    fn consistent_dump_end_sql(&self) -> &'static str {
+        "COMMIT"
+    }
+    /// Batch separator appended after routine/trigger DDL when the dialect requires one
+    /// (for example `GO` in T-SQL or `/` in Oracle PL/SQL).
+    fn dump_routine_terminator(&self) -> Option<&'static str> {
+        None
     }
     fn is_system_database(&self, name: &str) -> bool;
     fn is_system_schema(&self, name: &str) -> bool;

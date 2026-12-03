@@ -5,8 +5,10 @@
 
 use std::sync::Arc;
 
+use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use naviduck_model::object::{ObjectKind, Scope};
+use naviduck_model::transfer::ExportValue;
 
 use crate::params::ConnectParams;
 use naviduck_sql::dialect::Dialect;
@@ -432,6 +434,43 @@ pub trait Relational: Send {
         scope: &'a Scope,
         system: bool,
     ) -> BoxFuture<'a, DbResult<crate::outline::Outline>>;
+
+    /// Reads one page of table rows with lossless typed values for SQL dump and data export.
+    ///
+    /// Drivers override this to preserve raw binary bytes (`ExportValue::Bytes`), exact integers,
+    /// decimals, booleans, and text without `ResultSet` display placeholders such as
+    /// `"(BLOB) N bytes"`. The default implementation falls back to `select_page` + `execute`.
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        async move {
+            let sql =
+                self.dialect()
+                    .select_page(scope, table, "", order_by, Some(limit), offset, false);
+            let sets = self.execute(&sql).await?;
+            let Some(set) = sets.into_iter().next() else {
+                return Ok(Vec::new());
+            };
+            Ok(set
+                .rows
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .map(|cell| match cell {
+                            None => ExportValue::Null,
+                            Some(s) => ExportValue::Text(s),
+                        })
+                        .collect()
+                })
+                .collect())
+        }
+        .boxed()
+    }
 }
 
 /// Metadata of one collection or view inside a document database (142-mongodb.md §4).

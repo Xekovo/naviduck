@@ -16,10 +16,11 @@ use gpui_kit::{
     Render, Styled as _, Subscription, Window, div,
 };
 use naviduck_app_state::actions::{
-    DesignField, DesignTable, ExportResultSet, InsertText, NewQuery, NewQueryText, NewTable,
-    OpenConnection, OpenConsole, OpenDefinition, OpenExternalQuery, OpenHistoryLog, OpenKey,
-    OpenObject, OpenTool, RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    DesignField, DesignTable, DumpSqlFile, ExportConnections, ExportResultSet, ImportConnections,
+    InsertText, NewQuery, NewQueryText, NewTable, OpenConnection, OpenConsole, OpenDefinition,
+    OpenExternalQuery, OpenExternalQueryPath, OpenHistoryLog, OpenKey, OpenObject, OpenTool,
+    RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -1200,8 +1201,21 @@ impl Render for MainWindow {
             .on_action(cx.listener(|_, a: &RunSqlFile, window, cx| {
                 naviduck_transfer::open_run_sql_dialog(a.scope.clone(), a.path.clone(), window, cx);
             }))
+            .on_action(cx.listener(|_, a: &DumpSqlFile, window, cx| {
+                naviduck_transfer::open_dump_sql_dialog(a.clone(), window, cx);
+            }))
             .on_action(cx.listener(|_, a: &ExportResultSet, window, cx| {
                 naviduck_transfer::open_export_result_dialog(a.clone(), window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &ExportConnections, window, cx| {
+                naviduck_transfer::open_export_connections_dialog(window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &ImportConnections, window, cx| {
+                naviduck_transfer::open_import_connections_dialog(window, cx);
+            }))
+            .on_action(cx.listener(|this, a: &OpenExternalQueryPath, window, cx| {
+                let editor = naviduck_query::QueryEditor::open_external(a.path.clone(), window, cx);
+                this.add_editor(panel_handle(editor), window, cx);
             }));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;

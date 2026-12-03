@@ -299,3 +299,391 @@ transfer.export_result.failed:
 transfer.command.run_sql_file:
   en: "Run SQL File..."
   zh-CN: "运行 SQL 文件…"
+
+transfer.command.dump_sql_file:
+  en: "Dump SQL File..."
+  zh-CN: "转储 SQL 文件…"
+
+transfer.command.export_connections:
+  en: "Export Connections..."
+  zh-CN: "导出连接…"
+
+transfer.command.import_connections:
+  en: "Import Connections..."
+  zh-CN: "导入连接…"
+
+transfer.dump_sql.title:
+  en: "Dump SQL File"
+  zh-CN: "转储 SQL 文件"
+
+transfer.dump_sql.connection:
+  en: "Connection"
+  zh-CN: "连接"
+
+transfer.dump_sql.database:
+  en: "Database"
+  zh-CN: "数据库"
+
+transfer.dump_sql.schema:
+  en: "Schema"
+  zh-CN: "模式"
+
+transfer.dump_sql.scope:
+  en: "Scope"
+  zh-CN: "转储范围"
+
+transfer.dump_sql.scope_all:
+  en: "Entire database / schema"
+  zh-CN: "整个数据库 / 模式"
+
+transfer.dump_sql.scope_tables:
+  en: "%{count} selected table(s): %{names}"
+  zh-CN: "已选 %{count} 张表：%{names}"
+
+transfer.dump_sql.mode:
+  en: "Mode"
+  zh-CN: "转储模式"
+
+transfer.dump_sql.mode_structure_data:
+  en: "Structure and Data"
+  zh-CN: "结构 + 数据"
+
+transfer.dump_sql.mode_structure_only:
+  en: "Structure Only"
+  zh-CN: "仅结构"
+
+transfer.dump_sql.file:
+  en: "Save To"
+  zh-CN: "保存到"
+
+transfer.dump_sql.choose_file:
+  en: "Browse..."
+  zh-CN: "浏览…"
+
+transfer.dump_sql.encoding:
+  en: "Encoding"
+  zh-CN: "编码"
+
+transfer.dump_sql.include_drop:
+  en: "Include DROP statements"
+  zh-CN: "包含 DROP 语句"
+
+transfer.dump_sql.disable_fk:
+  en: "Disable foreign key checks"
+  zh-CN: "禁用外键检查"
+
+transfer.dump_sql.extended_insert:
+  en: "Use extended INSERT statements"
+  zh-CN: "使用扩展 INSERT 语句"
+
+transfer.dump_sql.wrap_tx:
+  en: "Wrap table data in transaction"
+  zh-CN: "表数据包裹在事务中"
+
+transfer.dump_sql.start:
+  en: "Start"
+  zh-CN: "开始"
+
+transfer.dump_sql.stop:
+  en: "Stop"
+  zh-CN: "停止"
+
+transfer.dump_sql.close:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.dump_sql.log:
+  en: "Dump Log"
+  zh-CN: "转储日志"
+
+transfer.dump_sql.log_empty:
+  en: "Choose an output .sql path and click Start."
+  zh-CN: "选择输出 .sql 路径并点击“开始”。"
+
+transfer.dump_sql.no_connection:
+  en: "No open relational connection selected."
+  zh-CN: "未选择已打开的关系型连接。"
+
+transfer.dump_sql.unsupported_non_sql:
+  en: "Dump SQL File is only supported for relational SQL connections."
+  zh-CN: "仅关系型 SQL 连接支持转储 SQL 文件。"
+
+transfer.dump_sql.status.idle:
+  en: "Ready"
+  zh-CN: "就绪"
+
+transfer.dump_sql.status.connecting:
+  en: "Opening dump session…"
+  zh-CN: "正在打开转储会话…"
+
+transfer.dump_sql.status.running:
+  en: "Dumping %{object} (%{done}/%{total} objects, %{rows} rows)"
+  zh-CN: "正在转储 %{object}（%{done}/%{total} 对象，%{rows} 行）"
+
+transfer.dump_sql.status.finished_ok:
+  en: "Finished: %{objects} objects (%{tables} tables), %{rows} rows, %{bytes} bytes."
+  zh-CN: "转储完成：%{objects} 个对象（%{tables} 张表），%{rows} 行，%{bytes} 字节。"
+
+transfer.dump_sql.status.finished_skipped:
+  en: "Finished with %{skipped} skipped object(s): %{objects} objects, %{rows} rows."
+  zh-CN: "转储完成（跳过 %{skipped} 个不支持对象）：%{objects} 个对象，%{rows} 行。"
+
+transfer.dump_sql.status.cancelled:
+  en: "Dump stopped by user."
+  zh-CN: "转储已停止。"
+
+transfer.dump_sql.status.failed:
+  en: "Dump failed: %{reason}"
+  zh-CN: "转储失败：%{reason}"
+
+transfer.dump_sql.session_closed:
+  en: "Dump stopped because the connection was closed or reopened."
+  zh-CN: "连接已关闭或重新打开，转储已终止。"
+
+transfer.dump_sql.open_in_editor:
+  en: "Open in Query Editor"
+  zh-CN: "在查询编辑器中打开"
+
+transfer.dump_sql.open_external:
+  en: "Open with External Editor"
+  zh-CN: "使用外部编辑器打开"
+
+transfer.dump_sql.reveal_file:
+  en: "Show in Finder"
+  zh-CN: "在 Finder 中显示"
+
+transfer.dump_sql.overwrite_body:
+  en: "\"%{path}\" already exists. Do you want to replace it?"
+  zh-CN: "文件“%{path}”已存在，是否覆盖？"
+
+transfer.dump_sql.overwrite_confirm:
+  en: "Replace"
+  zh-CN: "覆盖"
+
+transfer.dump_sql.cancel_btn:
+  en: "Cancel"
+  zh-CN: "取消"
+
+transfer.conn_export.title:
+  en: "Export Connections"
+  zh-CN: "导出连接"
+
+transfer.conn_export.select_all:
+  en: "Select All"
+  zh-CN: "全选"
+
+transfer.conn_export.deselect_all:
+  en: "Deselect All"
+  zh-CN: "取消全选"
+
+transfer.conn_export.selected_count:
+  en: "%{selected} of %{total} selected"
+  zh-CN: "已选 %{selected} / %{total} 个连接"
+
+transfer.conn_export.empty:
+  en: "No saved connections to export."
+  zh-CN: "当前没有可导出的已保存连接。"
+
+transfer.conn_export.export_passwords:
+  en: "Export passwords"
+  zh-CN: "导出密码"
+
+transfer.conn_export.passphrase:
+  en: "Export Passphrase"
+  zh-CN: "导出加密口令"
+
+transfer.conn_export.passphrase_confirm:
+  en: "Confirm Passphrase"
+  zh-CN: "确认加密口令"
+
+transfer.conn_export.passphrase_hint:
+  en: "Passwords are encrypted with Argon2id + XChaCha20-Poly1305. Leave empty only if you explicitly accept plaintext export."
+  zh-CN: "密码使用 Argon2id + XChaCha20-Poly1305 加密；仅在明确同意明文风险时留空。"
+
+transfer.conn_export.passphrase_mismatch:
+  en: "Export passphrases do not match."
+  zh-CN: "两次输入的导出加密口令不一致。"
+
+transfer.conn_export.plaintext_warn:
+  en: "An empty passphrase will save passwords in plaintext, which carries a leakage risk. Continue?"
+  zh-CN: "空口令将以明文保存密码，存在泄露风险，确定继续？"
+
+transfer.conn_export.plaintext_confirm:
+  en: "Export Plaintext"
+  zh-CN: "继续明文导出"
+
+transfer.conn_export.locked_notice:
+  en: "Master password is locked. Unlock to read saved passwords for export:"
+  zh-CN: "主密码已锁定，请先解锁以读取要导出的密码："
+
+transfer.conn_export.master_password:
+  en: "Master Password"
+  zh-CN: "主密码"
+
+transfer.conn_export.unlock_btn:
+  en: "Unlock"
+  zh-CN: "解锁"
+
+transfer.conn_export.unlock_failed:
+  en: "Incorrect master password."
+  zh-CN: "主密码不正确。"
+
+transfer.conn_export.file:
+  en: "Save To"
+  zh-CN: "保存到"
+
+transfer.conn_export.browse:
+  en: "Browse..."
+  zh-CN: "浏览…"
+
+transfer.conn_export.export_btn:
+  en: "Export"
+  zh-CN: "导出"
+
+transfer.conn_export.cancel_btn:
+  en: "Cancel"
+  zh-CN: "取消"
+
+transfer.conn_export.close_btn:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.conn_export.done:
+  en: "Exported %{count} connection(s) to %{path}"
+  zh-CN: "已导出 %{count} 个连接到 %{path}"
+
+transfer.conn_export.unreadable_warn:
+  en: "Warning: %{count} local saved secret(s) could not be decrypted and were cleared in the export."
+  zh-CN: "警告：%{count} 个本机已保存密码无法解密，已在导出文件中清除。"
+
+transfer.conn_export.reveal:
+  en: "Show in Finder"
+  zh-CN: "在 Finder 中显示"
+
+transfer.conn_export.failed:
+  en: "Export failed: %{error}"
+  zh-CN: "导出失败：%{error}"
+
+transfer.conn_import.title:
+  en: "Import Connections"
+  zh-CN: "导入连接"
+
+transfer.conn_import.file:
+  en: "Connection File"
+  zh-CN: "连接文件"
+
+transfer.conn_import.file_placeholder:
+  en: "Select a .ndconn.json or Navicat .ncx file…"
+  zh-CN: "选择 .ndconn.json 或 Navicat .ncx 文件…"
+
+transfer.conn_import.browse:
+  en: "Browse..."
+  zh-CN: "浏览…"
+
+transfer.conn_import.load_btn:
+  en: "Load"
+  zh-CN: "解析"
+
+transfer.conn_import.passphrase:
+  en: "Decryption Passphrase"
+  zh-CN: "解密口令"
+
+transfer.conn_import.passphrase_optional:
+  en: "Optional passphrase (required for encrypted .ndconn.json)"
+  zh-CN: "可选口令（加密的 .ndconn.json 必填）"
+
+transfer.conn_import.passphrase_needed:
+  en: "This connection file is encrypted. Enter the export passphrase and click Load."
+  zh-CN: "此连接文件已加密，请输入导出加密口令后点击“解析”。"
+
+transfer.conn_import.select_all:
+  en: "Select All"
+  zh-CN: "全选"
+
+transfer.conn_import.deselect_all:
+  en: "Deselect All"
+  zh-CN: "取消全选"
+
+transfer.conn_import.summary:
+  en: "%{source} — %{ready} ready, %{skipped} skipped"
+  zh-CN: "%{source} — 可导入 %{ready} 个，跳过 %{skipped} 个"
+
+transfer.conn_import.skipped_label:
+  en: "Skipped (unsupported): %{name} — %{reason}"
+  zh-CN: "已跳过（不支持）：%{name} — %{reason}"
+
+transfer.conn_import.profiles_badge:
+  en: "%{count} profiles"
+  zh-CN: "%{count} 个配置"
+
+transfer.conn_import.unreadable_title:
+  en: "%{count} connection(s) contain encrypted passwords that could not be decrypted (%{names}). Choose how to proceed:"
+  zh-CN: "%{count} 个连接包含无法解密的密码（%{names}），请选择处理方式："
+
+transfer.conn_import.unreadable_clear:
+  en: "Clear unreadable passwords and import (enter on connect)"
+  zh-CN: "清空不可读密码后导入（连接时手输）"
+
+transfer.conn_import.unreadable_skip:
+  en: "Skip connections with unreadable passwords"
+  zh-CN: "跳过包含不可读密码的连接"
+
+transfer.conn_import.retry_decrypt:
+  en: "Retry with Passphrase"
+  zh-CN: "用口令重试解密"
+
+transfer.conn_import.locked_notice:
+  en: "Master password is locked. Unlock to re-encrypt imported passwords:"
+  zh-CN: "主密码已锁定，请先解锁以重加密导入的连接密码："
+
+transfer.conn_import.conflict_title:
+  en: "Connection Already Exists"
+  zh-CN: "连接已存在"
+
+transfer.conn_import.conflict_body:
+  en: "Connection \"%{name}\" already exists in this group. Do you want to replace it?"
+  zh-CN: "当前分组中已存在连接“%{name}”，是否替换？"
+
+transfer.conn_import.conflict_apply_all:
+  en: "Apply to all remaining conflicts"
+  zh-CN: "对所有冲突执行此操作"
+
+transfer.conn_import.conflict_skip:
+  en: "Skip"
+  zh-CN: "跳过"
+
+transfer.conn_import.conflict_keep_both:
+  en: "Keep Both"
+  zh-CN: "保留两者"
+
+transfer.conn_import.conflict_replace:
+  en: "Replace"
+  zh-CN: "替换"
+
+transfer.conn_import.import_btn:
+  en: "Import"
+  zh-CN: "导入"
+
+transfer.conn_import.cancel_btn:
+  en: "Cancel"
+  zh-CN: "取消"
+
+transfer.conn_import.close_btn:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.conn_import.done:
+  en: "Import finished: %{imported} imported, %{replaced} replaced, %{skipped} skipped."
+  zh-CN: "导入完成：新增 %{imported} 个，替换 %{replaced} 个，跳过 %{skipped} 个。"
+
+transfer.conn_import.reopen_notice:
+  en: "The following replaced connection(s) are currently open and need to be reopened to take effect: %{names}"
+  zh-CN: "以下被替换的连接当前处于打开状态，需要重新打开才能生效：%{names}"
+
+transfer.conn_import.reopen_now:
+  en: "Reopen Open Connections"
+  zh-CN: "立即重新打开"
+
+transfer.conn_import.failed:
+  en: "Import failed: %{error}"
+  zh-CN: "导入失败：%{error}"

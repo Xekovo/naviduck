@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Connections Ver="1.2" ExportDate="2026-12-01">
+  <Group Name="Staging">
+    <Group Name="EU">
+      <Connection ConnectionName="staging_pg" ConnType="PGSQL" Host="db.example.invalid" Port="5432"
+          Database="appdb" UserName="test_user"
+          Password="F4D4724F2C08B98BBB5A5F58A5AA2796BF61D08506D42BC8F1461C02B2642B0B"
+          SavePassword="true"
+          SSL="true" SSL_Mode="require" SSL_CACert="/nonexistent/example/ca.pem"
+          SSH="true" SSH_Host="bastion.example.invalid" SSH_Port="2222" SSH_UserName="test_ssh"
+          SSH_AuthenMethod="Password"
+          SSH_Password="55F58D0469E528BC82CDB71274E7C170F2E3A64CA3C8FB9954B1EB7DE9AC7A41"
+          SSH_SavePassword="true"
+          Color="blue" Remark="Synthetic staging PG fixture" HTTPTunnel="true"
+          SettingsLocation="/tmp/ignored-navicat-dir">
+        <Profile Name="readonly" Host="ro.example.invalid" Port="5432" Database="appdb"
+            UserName="test_ro" SavePassword="false" />
+      </Connection>
+    </Group>
+    <Connection ConnectionName="bad_cipher_mysql" ConnType="MYSQL" Host="127.0.0.1" Port="3306"
+        UserName="test_user" Password="INVALID_CIPHERTEXT_HEX" SavePassword="true" />
+  </Group>
+  <Connection ConnectionName="unsupported_odbc" ConnType="ODBC" Host="127.0.0.1" />
+  <Connection ConnectionName="local_sqlite" ConnType="SQLITE" DatabaseFileName="/tmp/naviduck-fixture.db" />
+</Connections>

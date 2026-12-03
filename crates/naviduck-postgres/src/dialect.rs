@@ -167,6 +167,16 @@ impl Dialect for PostgresDialect {
             naviduck_sql::dialect::encode_upper_hex(bytes)
         )
     }
+    fn dump_prologue_sql(&self, disable_fk: bool) -> Vec<String> {
+        let mut out = vec!["SET client_encoding = 'UTF8'".into()];
+        if disable_fk {
+            out.push("SET CONSTRAINTS ALL DEFERRED".into());
+        }
+        out
+    }
+    fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
+        Some("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters
     }

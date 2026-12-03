@@ -174,7 +174,7 @@ pub fn write_sql_inserts(
     })
 }
 
-/// Validates that `s` is a safe decimal/integer literal without SQL injection characters.
+/// Validates that `s` is a safe decimal/integer/scientific numeric literal without SQL injection characters.
 pub fn is_plain_sql_number(s: &str) -> bool {
     let s = s.trim();
     if s.is_empty() {
@@ -190,15 +190,29 @@ pub fn is_plain_sql_number(s: &str) -> bool {
     }
     let mut saw_digit = false;
     let mut saw_dot = false;
+    let mut saw_exp = false;
+    let mut exp_digits = false;
     while i < bytes.len() {
         match bytes[i] {
-            b'0'..=b'9' => saw_digit = true,
-            b'.' if !saw_dot => saw_dot = true,
+            b'0'..=b'9' => {
+                if saw_exp {
+                    exp_digits = true;
+                } else {
+                    saw_digit = true;
+                }
+            }
+            b'.' if !saw_dot && !saw_exp => saw_dot = true,
+            b'e' | b'E' if saw_digit && !saw_exp => {
+                saw_exp = true;
+                if i + 1 < bytes.len() && matches!(bytes[i + 1], b'+' | b'-') {
+                    i += 1;
+                }
+            }
             _ => return false,
         }
         i += 1;
     }
-    saw_digit
+    saw_digit && (!saw_exp || exp_digits)
 }
 
 #[cfg(test)]

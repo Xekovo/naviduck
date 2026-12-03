@@ -128,11 +128,32 @@ impl Dialect for MysqlDialect {
             supports_index_expression: false,
             supports_partitions: true,
             supports_multi_statement_batch: true,
+            needs_delimiter_for_routines: true,
             ..DialectFeatures::default()
         }
     }
     fn script_autocommit_off_sql(&self) -> &'static str {
         "SET autocommit = 0"
+    }
+    fn blob_literal(&self, bytes: &[u8]) -> String {
+        format!("0x{}", naviduck_sql::dialect::encode_upper_hex(bytes))
+    }
+    fn dump_prologue_sql(&self, disable_fk: bool) -> Vec<String> {
+        let mut out = vec!["SET NAMES utf8mb4".into()];
+        if disable_fk {
+            out.push("SET FOREIGN_KEY_CHECKS = 0".into());
+        }
+        out
+    }
+    fn dump_epilogue_sql(&self, disable_fk: bool) -> Vec<String> {
+        if disable_fk {
+            vec!["SET FOREIGN_KEY_CHECKS = 1".into()]
+        } else {
+            Vec::new()
+        }
+    }
+    fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
+        Some("START TRANSACTION WITH CONSISTENT SNAPSHOT")
     }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::Clauses

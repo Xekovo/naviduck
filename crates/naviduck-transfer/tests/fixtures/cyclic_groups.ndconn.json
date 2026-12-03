@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "format": "naviduck-connections",
+  "exported_at": "2026-12-01T00:00:00Z",
+  "crypto": { "kind": "none" },
+  "groups": [
+    { "id": "g-cycle-1", "name": "CycleA", "parent": "g-cycle-2" },
+    { "id": "g-cycle-2", "name": "CycleB", "parent": "g-cycle-1" }
+  ],
+  "connections": []
+}

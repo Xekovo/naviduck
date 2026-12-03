@@ -16,6 +16,8 @@ use naviduck_db::driver::{
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 
 use naviduck_sql::Dialect as _;
 
@@ -279,6 +281,141 @@ impl Relational for MySqlSession {
 
     naviduck_db::recovering_execute!();
     naviduck_db::relational_catalog!(metadata);
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let fut = query_export(&mut self.conn, &sql);
+            let result = logged(&self.tag, &sql, async {
+                match self.read_timeout {
+                    Some(limit_dur) => tokio::time::timeout(limit_dur, fut)
+                        .await
+                        .map_err(|_| DbError::coded("naviduck.timeout", "The query timed out."))?,
+                    None => fut.await,
+                }
+            })
+            .await;
+            result.map_err(|e| {
+                if self.lost(&e) {
+                    self.cancellation.clear();
+                    naviduck_db::execution::interrupted(e, false)
+                } else {
+                    e
+                }
+            })
+        }
+        .boxed()
+    }
+}
+
+async fn query_export(conn: &mut Conn, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+    let mut result = conn.query_iter(sql).await.map_err(err)?;
+    let mut out = Vec::new();
+    if !result.is_empty() {
+        let col_meta: Vec<(ColumnType, ColumnFlags, u16)> = result
+            .columns_ref()
+            .iter()
+            .map(|c| (c.column_type(), c.flags(), c.character_set()))
+            .collect();
+        let rows: Vec<mysql_async::Row> = result.collect().await.map_err(err)?;
+        for row in rows {
+            let values = row.unwrap();
+            let mut cells = Vec::with_capacity(values.len());
+            for (idx, val) in values.into_iter().enumerate() {
+                let (ct, flags, charset) = col_meta.get(idx).copied().unwrap_or((
+                    ColumnType::MYSQL_TYPE_VAR_STRING,
+                    ColumnFlags::empty(),
+                    0,
+                ));
+                cells.push(value_export(val, ct, flags, charset));
+            }
+            out.push(cells);
+        }
+        // Drain any remaining empty result sets on the protocol stream.
+        while !result.is_empty() {
+            let _: Vec<mysql_async::Row> = result.collect().await.map_err(err)?;
+        }
+    }
+    Ok(out)
+}
+
+fn is_mysql_binary_column(ty: ColumnType, charset: u16) -> bool {
+    use ColumnType::*;
+    match ty {
+        MYSQL_TYPE_BIT | MYSQL_TYPE_GEOMETRY => true,
+        MYSQL_TYPE_VARCHAR
+        | MYSQL_TYPE_VAR_STRING
+        | MYSQL_TYPE_STRING
+        | MYSQL_TYPE_TINY_BLOB
+        | MYSQL_TYPE_BLOB
+        | MYSQL_TYPE_MEDIUM_BLOB
+        | MYSQL_TYPE_LONG_BLOB => charset == 63,
+        _ => false,
+    }
+}
+
+fn is_mysql_numeric_column(ty: ColumnType) -> bool {
+    use ColumnType::*;
+    matches!(
+        ty,
+        MYSQL_TYPE_TINY
+            | MYSQL_TYPE_SHORT
+            | MYSQL_TYPE_INT24
+            | MYSQL_TYPE_LONG
+            | MYSQL_TYPE_LONGLONG
+            | MYSQL_TYPE_FLOAT
+            | MYSQL_TYPE_DOUBLE
+            | MYSQL_TYPE_DECIMAL
+            | MYSQL_TYPE_NEWDECIMAL
+            | MYSQL_TYPE_YEAR
+    )
+}
+
+fn value_export(
+    v: mysql_async::Value,
+    ty: ColumnType,
+    _flags: ColumnFlags,
+    charset: u16,
+) -> ExportValue {
+    use mysql_async::Value::*;
+    match v {
+        NULL => ExportValue::Null,
+        Int(i) => ExportValue::Int(i),
+        UInt(u) => match i64::try_from(u) {
+            Ok(i) => ExportValue::Int(i),
+            Err(_) => ExportValue::Numeric(u.to_string()),
+        },
+        Float(f) => ExportValue::Numeric(f.to_string()),
+        Double(d) => ExportValue::Numeric(d.to_string()),
+        Bytes(b) => {
+            if is_mysql_binary_column(ty, charset) {
+                ExportValue::Bytes(b)
+            } else if is_mysql_numeric_column(ty) {
+                match String::from_utf8(b) {
+                    Ok(s) => match s.parse::<i64>() {
+                        Ok(n) => ExportValue::Int(n),
+                        Err(_) => ExportValue::Numeric(s),
+                    },
+                    Err(e) => ExportValue::Bytes(e.into_bytes()),
+                }
+            } else {
+                match String::from_utf8(b) {
+                    Ok(s) => ExportValue::Text(s),
+                    Err(e) => ExportValue::Bytes(e.into_bytes()),
+                }
+            }
+        }
+        other => ExportValue::Text(other.as_sql(true).trim_matches('\'').to_string()),
+    }
 }
 
 async fn query(conn: &mut Conn, sql: &str) -> DbResult<Vec<ResultSet>> {

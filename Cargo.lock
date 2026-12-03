@@ -6074,10 +6074,16 @@ dependencies = [
 name = "naviduck-transfer"
 version = "0.0.1"
 dependencies = [
+ "aes 0.9.3",
  "anyhow",
+ "base64 0.22.1",
+ "blowfish",
+ "cipher 0.5.2",
  "encoding_rs",
  "futures",
  "gpui-kit",
+ "hex",
+ "jiff",
  "naviduck-app-state",
  "naviduck-dameng",
  "naviduck-db",
@@ -6092,7 +6098,11 @@ dependencies = [
  "naviduck-test-support",
  "naviduck-ui",
  "naviduck-util",
+ "quick-xml",
  "rust-i18n",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

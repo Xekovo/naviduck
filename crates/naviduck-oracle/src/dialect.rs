@@ -73,6 +73,9 @@ impl Dialect for OracleDialect {
     fn begin_transaction(&self) -> &'static str {
         "SET TRANSACTION READ WRITE"
     }
+    fn dump_routine_terminator(&self) -> Option<&'static str> {
+        Some("/")
+    }
     fn rollback_savepoint_sql(&self, name: &str) -> String {
         format!("ROLLBACK TO {name}")
     }
@@ -230,6 +233,8 @@ impl Dialect for OracleDialect {
             supports_index_method: false,
             supports_partitions: false,
             console_boxed_tables: true,
+            supports_extended_insert: false,
+            max_blob_literal_bytes: Some(2000),
             ..DialectFeatures::default()
         }
     }

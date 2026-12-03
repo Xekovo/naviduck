@@ -7,6 +7,8 @@ use futures::future::BoxFuture;
 use futures::{FutureExt as _, StreamExt as _};
 use native_tls::{Certificate, Identity, TlsConnector};
 use naviduck_model::connection::{HostPreference, SslMode};
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::config::{SslMode as PgSslMode, TargetSessionAttrs};
 use tokio_postgres::tls::{MakeTlsConnect, TlsConnect};
@@ -509,11 +511,123 @@ impl Relational for PgSession {
         }
         .boxed()
     }
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let stmt = self.client.prepare(&sql).await.map_err(err)?;
+            let col_types: Vec<tokio_postgres::types::Type> =
+                stmt.columns().iter().map(|c| c.type_().clone()).collect();
+            let msgs = logged(&self.tag, &sql, async {
+                self.client.simple_query(&sql).await.map_err(err)
+            })
+            .await?;
+            let mut out = Vec::new();
+            for m in msgs {
+                if let SimpleQueryMessage::Row(row) = m {
+                    let mut cells = Vec::with_capacity(row.len());
+                    for i in 0..row.len() {
+                        let ty = col_types.get(i);
+                        cells.push(pg_text_to_export_value(row.get(i), ty));
+                    }
+                    out.push(cells);
+                }
+            }
+            Ok(out)
+        }
+        .boxed()
+    }
+}
+
+fn pg_text_to_export_value(
+    raw: Option<&str>,
+    ty: Option<&tokio_postgres::types::Type>,
+) -> ExportValue {
+    use tokio_postgres::types::Type;
+    let Some(text) = raw else {
+        return ExportValue::Null;
+    };
+    let Some(ty) = ty else {
+        return ExportValue::Text(text.to_owned());
+    };
+    match *ty {
+        Type::BYTEA => decode_pg_bytea(text)
+            .map(ExportValue::Bytes)
+            .unwrap_or_else(|| ExportValue::Text(text.to_owned())),
+        Type::BOOL => match text {
+            "t" | "true" | "TRUE" => ExportValue::Bool(true),
+            "f" | "false" | "FALSE" => ExportValue::Bool(false),
+            _ => ExportValue::Text(text.to_owned()),
+        },
+        Type::INT2 | Type::INT4 | Type::INT8 => text
+            .parse::<i64>()
+            .map(ExportValue::Int)
+            .unwrap_or_else(|_| ExportValue::Numeric(text.to_owned())),
+        Type::FLOAT4 | Type::FLOAT8 | Type::NUMERIC | Type::OID => {
+            ExportValue::Numeric(text.to_owned())
+        }
+        _ => ExportValue::Text(text.to_owned()),
+    }
+}
+
+/// Decodes PostgreSQL text-protocol `bytea` output (hex `\x...` or legacy escape format).
+fn decode_pg_bytea(text: &str) -> Option<Vec<u8>> {
+    if let Some(hex_str) = text.strip_prefix("\\x") {
+        if !hex_str.len().is_multiple_of(2) {
+            return None;
+        }
+        let mut out = Vec::with_capacity(hex_str.len() / 2);
+        let bytes = hex_str.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let hi = (bytes[i] as char).to_digit(16)? as u8;
+            let lo = (bytes[i + 1] as char).to_digit(16)? as u8;
+            out.push((hi << 4) | lo);
+            i += 2;
+        }
+        return Some(out);
+    }
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            if i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
+                out.push(b'\\');
+                i += 2;
+            } else if i + 3 < bytes.len()
+                && bytes[i + 1..i + 4]
+                    .iter()
+                    .all(|b| (b'0'..=b'7').contains(b))
+            {
+                let v = ((bytes[i + 1] - b'0') << 6)
+                    | ((bytes[i + 2] - b'0') << 3)
+                    | (bytes[i + 3] - b'0');
+                out.push(v);
+                i += 4;
+            } else {
+                return None;
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::session_closed_sqlstate;
+    use super::{decode_pg_bytea, session_closed_sqlstate};
 
     #[test]
     fn query_cancel_is_not_a_dropped_session() {
@@ -522,5 +636,19 @@ mod tests {
         assert!(session_closed_sqlstate("57P01"));
         assert!(session_closed_sqlstate("57P05"));
         assert!(session_closed_sqlstate("08006"));
+    }
+
+    #[test]
+    fn decode_pg_bytea_handles_hex_and_escape_formats() {
+        assert_eq!(
+            decode_pg_bytea("\\x00ffdead"),
+            Some(vec![0x00, 0xFF, 0xDE, 0xAD])
+        );
+        assert_eq!(decode_pg_bytea("\\x"), Some(vec![]));
+        assert_eq!(
+            decode_pg_bytea("abc\\000\\\\def"),
+            Some(b"abc\0\\def".to_vec())
+        );
+        assert_eq!(decode_pg_bytea("\\x0"), None);
     }
 }

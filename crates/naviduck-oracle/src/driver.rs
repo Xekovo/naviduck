@@ -7,6 +7,8 @@ use naviduck_db::params::ConnectParams;
 use naviduck_db::{
     CancelHandle, Column, DbError, DbResult, Driver, DriverInfo, Relational, ResultSet, Session,
 };
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 use naviduck_sql::Lex;
 use oracledb::{
     Config, Connection, ErrorKind, OracleIntervalDS, OracleIntervalYM, OracleTimestamp,
@@ -228,6 +230,79 @@ impl Relational for OracleSession {
         .boxed()
     }
     naviduck_db::relational_catalog!(metadata);
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let owned = sql.clone();
+            logged(
+                &self.tag,
+                &sql,
+                blocking(&self.client, &self.workers, move |c| {
+                    read_export_rows(&c.conn, &owned)
+                }),
+            )
+            .await
+        }
+        .boxed()
+    }
+}
+
+fn read_export_rows(conn: &Connection, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+    let stmt = conn.statement(sql).map_err(err)?.build().map_err(err)?;
+    let mut cursor = stmt.query(&[]).map_err(err)?;
+    let mut rows = Vec::new();
+    for row in &mut cursor {
+        let row = row.map_err(err)?;
+        let mut cells = Vec::with_capacity(row.columns().len());
+        for i in 0..row.columns().len() {
+            cells.push(value_export(&row, i)?);
+        }
+        rows.push(cells);
+    }
+    Ok(rows)
+}
+
+fn value_export(row: &oracledb::Row, i: usize) -> DbResult<ExportValue> {
+    let ty = row.columns()[i].db_type().name();
+    match ty {
+        "DB_TYPE_RAW" | "DB_TYPE_LONG_RAW" | "DB_TYPE_BLOB" => row
+            .get::<Option<Vec<u8>>>(i)
+            .map(|v| v.map_or(ExportValue::Null, ExportValue::Bytes))
+            .map_err(err),
+        "DB_TYPE_BINARY_FLOAT" => row
+            .get::<Option<f32>>(i)
+            .map(|v| v.map_or(ExportValue::Null, |x| ExportValue::Numeric(x.to_string())))
+            .map_err(err),
+        "DB_TYPE_BINARY_DOUBLE" => row
+            .get::<Option<f64>>(i)
+            .map(|v| v.map_or(ExportValue::Null, |x| ExportValue::Numeric(x.to_string())))
+            .map_err(err),
+        "DB_TYPE_BOOLEAN" => row
+            .get::<Option<bool>>(i)
+            .map(|v| v.map_or(ExportValue::Null, ExportValue::Bool))
+            .map_err(err),
+        "DB_TYPE_NUMBER" | "DB_TYPE_BINARY_INTEGER" => row
+            .get::<Option<String>>(i)
+            .map(|v| match v {
+                None => ExportValue::Null,
+                Some(s) => match s.parse::<i64>() {
+                    Ok(n) => ExportValue::Int(n),
+                    Err(_) => ExportValue::Numeric(s),
+                },
+            })
+            .map_err(err),
+        _ => value_text(row, i).map(|v| v.map_or(ExportValue::Null, ExportValue::Text)),
+    }
 }
 
 fn execute(client: &mut Client, sql: &str) -> DbResult<Vec<ResultSet>> {

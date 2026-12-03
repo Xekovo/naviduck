@@ -57,6 +57,23 @@ impl Dialect for SqliteDialect {
     fn begin_transaction(&self) -> &'static str {
         "BEGIN"
     }
+    fn dump_prologue_sql(&self, disable_fk: bool) -> Vec<String> {
+        if disable_fk {
+            vec!["PRAGMA foreign_keys = OFF".into()]
+        } else {
+            Vec::new()
+        }
+    }
+    fn dump_epilogue_sql(&self, disable_fk: bool) -> Vec<String> {
+        if disable_fk {
+            vec!["PRAGMA foreign_keys = ON".into()]
+        } else {
+            Vec::new()
+        }
+    }
+    fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
+        Some("BEGIN")
+    }
     fn is_system_database(&self, _: &str) -> bool {
         false
     }
