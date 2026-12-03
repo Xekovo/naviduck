@@ -343,11 +343,25 @@ pub mod transfer {
     // nib:ExecuteSQLFileWindowController/NSWindowRect
     pub const RUN_SQL_WIDTH: Pt = Pt(640.);
     pub const RUN_SQL_HEIGHT: Pt = Pt(480.);
+    // nib:DumpSQLFileWindowController/NSWindowRect
+    pub const DUMP_SQL_WIDTH: Pt = Pt(655.);
+    pub const DUMP_SQL_HEIGHT: Pt = Pt(480.);
+    // nib:ExportConnectionWindowController/NSWindowRect
+    pub const EXPORT_CONN_WIDTH: Pt = Pt(480.);
+    pub const EXPORT_CONN_HEIGHT: Pt = Pt(422.);
+    // Provisional import preview dialog sizing until measured with AX
+    pub const IMPORT_CONN_WIDTH: Pt = Pt(540.);
+    pub const IMPORT_CONN_HEIGHT: Pt = Pt(440.);
+    // nib:ImportConnectionAskReplaceWindowController/NSWindowRect (480x117 content area)
+    pub const IMPORT_CONFLICT_WIDTH: Pt = Pt(480.);
+    pub const IMPORT_CONFLICT_HEIGHT: Pt = Pt(117.);
     // Provisional compact dialog sizing until measured with AX
     pub const EXPORT_RESULT_WIDTH: Pt = Pt(540.);
     pub const EXPORT_RESULT_HEIGHT: Pt = Pt(430.);
     // nib:ExportWizardExecuteLogModule / ImportWizardStartImportModule
     pub const LOG_VIEW_HEIGHT: Pt = Pt(240.);
+    // Provisional scrollable connection selection list height
+    pub const LIST_BOX_HEIGHT: Pt = Pt(210.);
     // Matches wizard footer strip height (provisional until measured with AX)
     pub const FOOTER_HEIGHT: Pt = Pt(52.);
 }

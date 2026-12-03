@@ -14,6 +14,8 @@ use naviduck_db::driver::{
 };
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 
 use naviduck_sql::Dialect as _;
 
@@ -218,6 +220,60 @@ impl Relational for SqliteSession {
     }
 
     naviduck_db::relational_catalog!(metadata);
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        let conn = self.conn.clone();
+        let tag = self.tag.clone();
+        let workers = self.workers.clone();
+        async move {
+            let logged_sql = sql.clone();
+            logged(
+                &tag,
+                &logged_sql,
+                blocking(&conn, &workers, move |c| read_export_rows(c, &sql)),
+            )
+            .await
+        }
+        .boxed()
+    }
+}
+
+fn read_export_rows(conn: &mut rusqlite::Connection, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+    let mut stmt = conn.prepare(sql).map_err(err)?;
+    let n = stmt.column_count();
+    let mut rows = stmt.raw_query();
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().map_err(err)? {
+        let mut cells = Vec::with_capacity(n);
+        for i in 0..n {
+            cells.push(value_export(row.get_ref_unwrap(i)));
+        }
+        out.push(cells);
+    }
+    Ok(out)
+}
+
+fn value_export(v: ValueRef<'_>) -> ExportValue {
+    match v {
+        ValueRef::Null => ExportValue::Null,
+        ValueRef::Integer(i) => ExportValue::Int(i),
+        ValueRef::Real(f) => ExportValue::Numeric(f.to_string()),
+        ValueRef::Text(t) => match std::str::from_utf8(t) {
+            Ok(s) => ExportValue::Text(s.to_owned()),
+            Err(_) => ExportValue::Bytes(t.to_vec()),
+        },
+        ValueRef::Blob(b) => ExportValue::Bytes(b.to_vec()),
+    }
 }
 
 /// Runs a multi-statement script one statement at a time; each returns one result set.
@@ -326,6 +382,52 @@ mod tests {
                 .query_row("SELECT COUNT(*) FROM audit", [], |r| r.get(0))
                 .unwrap();
             assert_eq!(rows, 0, "retired queued SQL must never start");
+        });
+    }
+
+    #[test]
+    fn read_export_batch_preserves_blob_bytes_and_scalars() {
+        naviduck_db::runtime::runtime().block_on(async {
+            let connection = rusqlite::Connection::open_in_memory().unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, score REAL, raw BLOB);
+                     INSERT INTO t VALUES (1, 'hello', 3.5, X'00FFDEAD');
+                     INSERT INTO t VALUES (2, NULL, NULL, X'');",
+                )
+                .unwrap();
+            let interrupt = Arc::new(connection.get_interrupt_handle());
+            let mut session = SqliteSession {
+                conn: Arc::new(Mutex::new(connection)),
+                interrupt,
+                version: "test".into(),
+                tag: Tag::new("test", "SQLite"),
+                workers: worker_scope(),
+            };
+            let scope = Scope::new("c", "main", None);
+            let rows = session
+                .read_export_batch(&scope, "t", "\"id\"", 10, 0)
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(
+                rows[0],
+                vec![
+                    ExportValue::Int(1),
+                    ExportValue::Text("hello".into()),
+                    ExportValue::Numeric("3.5".into()),
+                    ExportValue::Bytes(vec![0x00, 0xFF, 0xDE, 0xAD]),
+                ]
+            );
+            assert_eq!(
+                rows[1],
+                vec![
+                    ExportValue::Int(2),
+                    ExportValue::Null,
+                    ExportValue::Null,
+                    ExportValue::Bytes(vec![]),
+                ]
+            );
         });
     }
 }

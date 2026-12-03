@@ -23,6 +23,8 @@ use naviduck_db::driver::{
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
+use naviduck_model::object::Scope;
+use naviduck_model::transfer::ExportValue;
 use naviduck_sql::span::{self, Lex, SpanKind};
 
 use crate::dialect::MssqlDialect;
@@ -514,6 +516,86 @@ impl Relational for MssqlSession {
 
     naviduck_db::recovering_execute!();
     naviduck_db::relational_catalog!(metadata);
+
+    fn read_export_batch<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+        order_by: &'a str,
+        limit: u64,
+        offset: u64,
+    ) -> BoxFuture<'a, DbResult<Vec<Vec<ExportValue>>>> {
+        let sql =
+            self.dialect()
+                .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let client = &mut self.client;
+            let tag = &self.tag;
+            logged(tag, &sql, run_export_simple(client, &sql)).await
+        }
+        .boxed()
+    }
+}
+
+async fn run_export_simple(client: &mut TdsClient, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+    let mut stream = client.simple_query(sql).await.map_err(map_err)?;
+    let mut rows = Vec::new();
+    while let Some(item) = stream.try_next().await.map_err(map_err)? {
+        if let QueryItem::Row(row) = item {
+            rows.push(row.into_iter().map(export_column_data).collect());
+        }
+    }
+    Ok(rows)
+}
+
+fn export_column_data(data: ColumnData<'_>) -> ExportValue {
+    match data {
+        ColumnData::U8(v) => v.map_or(ExportValue::Null, |x| ExportValue::Int(i64::from(x))),
+        ColumnData::I16(v) => v.map_or(ExportValue::Null, |x| ExportValue::Int(i64::from(x))),
+        ColumnData::I32(v) => v.map_or(ExportValue::Null, |x| ExportValue::Int(i64::from(x))),
+        ColumnData::I64(v) => v.map_or(ExportValue::Null, ExportValue::Int),
+        ColumnData::F32(v) => v.map_or(ExportValue::Null, |x| ExportValue::Numeric(x.to_string())),
+        ColumnData::F64(v) => v.map_or(ExportValue::Null, |x| ExportValue::Numeric(x.to_string())),
+        ColumnData::Bit(v) => v.map_or(ExportValue::Null, ExportValue::Bool),
+        ColumnData::String(v) => v.map_or(ExportValue::Null, |s| ExportValue::Text(s.into_owned())),
+        ColumnData::Guid(v) => v.map_or(ExportValue::Null, |g| ExportValue::Text(g.to_string())),
+        ColumnData::Binary(v) => {
+            v.map_or(ExportValue::Null, |b| ExportValue::Bytes(b.into_owned()))
+        }
+        ColumnData::Numeric(v) => {
+            v.map_or(ExportValue::Null, |n| ExportValue::Numeric(n.to_string()))
+        }
+        ColumnData::Xml(v) => v.map_or(ExportValue::Null, |x| {
+            ExportValue::Text(x.into_owned().into_string())
+        }),
+        ColumnData::Date(v) => v.map_or(ExportValue::Null, |d| {
+            ExportValue::Text(format_date_from_year1(d.days()))
+        }),
+        ColumnData::Time(v) => v.map_or(ExportValue::Null, |t| {
+            ExportValue::Text(format_time(t.increments(), t.scale()))
+        }),
+        ColumnData::DateTime(v) => v.map_or(ExportValue::Null, |dt| {
+            ExportValue::Text(format_datetime(dt.days(), dt.seconds_fragments()))
+        }),
+        ColumnData::SmallDateTime(v) => v.map_or(ExportValue::Null, |dt| {
+            ExportValue::Text(format_smalldatetime(dt.days(), dt.seconds_fragments()))
+        }),
+        ColumnData::DateTime2(v) => v.map_or(ExportValue::Null, |dt| {
+            ExportValue::Text(format_datetime2(
+                dt.date().days(),
+                dt.time().increments(),
+                dt.time().scale(),
+            ))
+        }),
+        ColumnData::DateTimeOffset(v) => v.map_or(ExportValue::Null, |dto| {
+            ExportValue::Text(format_datetimeoffset(
+                dto.datetime2().date().days(),
+                dto.datetime2().time().increments(),
+                dto.datetime2().time().scale(),
+                dto.offset(),
+            ))
+        }),
+    }
 }
 
 fn col_type_name(ct: ColumnType) -> &'static str {

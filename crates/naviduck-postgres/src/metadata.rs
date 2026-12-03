@@ -165,6 +165,17 @@ pub async fn object_ddl<R: Relational + ?Sized>(
             );
             Ok(first(metadata::query(r, &sql).await?))
         }
+        ObjectKind::Trigger => {
+            let schema = d.string_literal(scope.schema.as_deref().unwrap_or("public"));
+            let sql = format!(
+                "SELECT pg_get_triggerdef(t.oid, true) FROM pg_trigger t \
+                 JOIN pg_class c ON c.oid = t.tgrelid \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE n.nspname = {schema} AND t.tgname = {} AND NOT t.tgisinternal LIMIT 1",
+                d.string_literal(name)
+            );
+            Ok(first(metadata::query(r, &sql).await?))
+        }
         ObjectKind::Type => simple_ddl(
             r,
             &format!(

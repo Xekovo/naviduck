@@ -3,9 +3,10 @@
 use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
-    CloseConnection, ManageConnections, NewConnection, NewConnectionOf, NewGroup, NewQuery,
-    OpenConsole, OpenExternalQuery, OpenHistoryLog, OpenTool, Refresh, RunSqlFile, ToggleFocusMode,
-    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    CloseConnection, ExportConnections, ImportConnections, ManageConnections, NewConnection,
+    NewConnectionOf, NewGroup, NewQuery, OpenConsole, OpenExternalQuery, OpenHistoryLog, OpenTool,
+    Refresh, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -328,6 +329,8 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
             MenuItem::separator(),
             MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
+            MenuItem::action(t!("menu.export_connections").to_string(), ExportConnections),
+            MenuItem::action(t!("menu.import_connections").to_string(), ImportConnections),
             MenuItem::separator(),
             MenuItem::action(t!("menu.close_tab").to_string(), CloseTab),
             MenuItem::action(t!("menu.close_window").to_string(), CloseWindow),

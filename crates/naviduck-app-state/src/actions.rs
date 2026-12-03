@@ -335,3 +335,23 @@ pub struct ExportResultSet {
     pub scope: Option<naviduck_model::object::Scope>,
     pub table_name: Option<SharedString>,
 }
+
+/// Opens the "Dump SQL File" dialog (`F-QRY-016`).
+/// When `tables` is empty, dumps the entire database/schema scope; otherwise dumps those tables.
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = transfer, no_json)]
+pub struct DumpSqlFile {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub tables: Vec<SharedString>,
+    pub include_data: bool,
+}
+
+// Connection export/import dialogs (`F-CONN-017`, `F-CONN-018`).
+gpui_kit::actions!(transfer, [ExportConnections, ImportConnections]);
+
+/// Opens a specific external `.sql` file directly in a new query editor tab.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = query, no_json)]
+pub struct OpenExternalQueryPath {
+    pub path: std::path::PathBuf,
+}

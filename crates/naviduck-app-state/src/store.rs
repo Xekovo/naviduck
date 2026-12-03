@@ -77,7 +77,7 @@ impl ConnectionsFile {
     }
 
     /// Writes or clears one secret field of one profile, encrypted for the connection's id.
-    fn set_profile_secret(
+    pub fn set_profile_secret(
         profile: &mut Profile,
         id: &str,
         field: SecretField,
@@ -95,10 +95,20 @@ impl ConnectionsFile {
         field: SecretField,
         key: &Key,
     ) -> Result<Option<String>, CryptoError> {
+        Self::reveal_profile(conn.active(), &conn.id, field, key)
+    }
+
+    /// Decrypts one secret field of a specific profile using the connection id as AAD.
+    pub fn reveal_profile(
+        profile: &Profile,
+        conn_id: &str,
+        field: SecretField,
+        key: &Key,
+    ) -> Result<Option<String>, CryptoError> {
         field
-            .slot(conn)
+            .slot(profile)
             .as_ref()
-            .map(|s| key.decrypt(&aad(&conn.id, field), s))
+            .map(|s| key.decrypt(&aad(conn_id, field), s))
             .transpose()
     }
 
@@ -479,6 +489,15 @@ impl ConnectionStore {
         cx: &mut Context<Self>,
     ) -> Result<(), StoreError> {
         self.update(conn_id, |c| c.group = group, cx)
+    }
+
+    /// Atomically replaces the entire connections file after bulk operations such as connection import.
+    pub fn replace_file(
+        &mut self,
+        candidate: ConnectionsFile,
+        cx: &mut Context<Self>,
+    ) -> Result<(), StoreError> {
+        self.commit(candidate, None, cx)
     }
 
     /// Sets, changes or clears (`None`) the master password and re-encrypts every secret with the new key.

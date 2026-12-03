@@ -1,0 +1,8 @@
+{
+  "version": 99,
+  "format": "naviduck-connections",
+  "exported_at": "2026-12-01T00:00:00Z",
+  "crypto": { "kind": "none" },
+  "groups": [],
+  "connections": []
+}

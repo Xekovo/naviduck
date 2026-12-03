@@ -40,7 +40,12 @@ impl NavigatorPanel {
             None => refresh(
                 NativeMenu::new()
                     .submenu(t!("nav.new_connection").to_string(), new_conn)
-                    .menu(t!("nav.new_group").to_string(), Box::new(NewGroup)),
+                    .menu(t!("nav.new_group").to_string(), Box::new(NewGroup))
+                    .separator()
+                    .menu(
+                        t!("nav.import_connections").to_string(),
+                        Box::new(ImportConnections),
+                    ),
             ),
             Some(Node::Group(_)) => refresh(
                 NativeMenu::new()
@@ -283,8 +288,8 @@ impl NavigatorPanel {
                 if let Some(d) = dialect.as_ref() {
                     menu = with_maintain(menu, d.as_ref(), &scope, None);
                 }
-                refresh(
-                    menu.menu_with_disabled(
+                let menu = menu
+                    .menu_with_disabled(
                         t!("nav.delete_database").to_string(),
                         true,
                         Box::new(Refresh),
@@ -298,21 +303,16 @@ impl NavigatorPanel {
                             scope: Some(scope.clone()),
                             path: None,
                         }),
-                    )
-                    .menu_with_disabled(
-                        t!("nav.dump_sql_file").to_string(),
-                        true,
-                        Box::new(Refresh),
-                    ),
-                )
+                    );
+                refresh(with_dump_sql(menu, &scope, Vec::new(), dialect.is_some()))
             }
-            Some(Node::Schema(scope)) => refresh(
-                NativeMenu::new()
+            Some(Node::Schema(scope)) => {
+                let dialect = Sessions::global(cx).read(cx).dialect(&scope.connection);
+                let menu = NativeMenu::new()
                     .menu_with_disabled(
                         t!("nav.new_schema").to_string(),
-                        !Sessions::global(cx)
-                            .read(cx)
-                            .dialect(&scope.connection)
+                        !dialect
+                            .as_ref()
                             .is_some_and(|d| d.definition_family().is_some()),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
@@ -322,9 +322,8 @@ impl NavigatorPanel {
                     )
                     .menu_with_disabled(
                         t!("nav.edit_schema").to_string(),
-                        !Sessions::global(cx)
-                            .read(cx)
-                            .dialect(&scope.connection)
+                        !dialect
+                            .as_ref()
                             .is_some_and(|d| d.definition_family().is_some()),
                         Box::new(OpenDefinition {
                             scope: scope.clone(),
@@ -336,16 +335,14 @@ impl NavigatorPanel {
                     .separator()
                     .menu_with_disabled(
                         t!("nav.run_sql_file").to_string(),
-                        Sessions::global(cx)
-                            .read(cx)
-                            .dialect(&scope.connection)
-                            .is_none(),
+                        dialect.is_none(),
                         Box::new(RunSqlFile {
                             scope: Some(scope.clone()),
                             path: None,
                         }),
-                    ),
-            ),
+                    );
+                refresh(with_dump_sql(menu, scope, Vec::new(), dialect.is_some()))
+            }
             Some(Node::Category(scope, k)) => refresh(
                 NativeMenu::new()
                     .menu_with_disabled(
@@ -577,6 +574,15 @@ impl NavigatorPanel {
                         Box::new(DuplicateTable { with_data: false }),
                     ),
             );
+            let mut dump_tables: Vec<SharedString> = crate::ops::selected_objects(cx)
+                .into_iter()
+                .filter(|item| item.kind == ObjectKind::Table && item.scope == o.scope)
+                .map(|item| SharedString::from(item.name))
+                .collect();
+            if !dump_tables.iter().any(|name| name.as_ref() == o.name) {
+                dump_tables = vec![o.name.clone().into()];
+            }
+            menu = with_dump_sql(menu, &o.scope, dump_tables, d.is_some());
         }
         let vgroups = VirtualGroups::global(cx).read(cx);
         let add = vgroups
@@ -614,6 +620,41 @@ impl NavigatorPanel {
         )
         .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
     }
+}
+
+fn with_dump_sql(
+    menu: NativeMenu,
+    scope: &Scope,
+    tables: Vec<SharedString>,
+    enabled: bool,
+) -> NativeMenu {
+    if !enabled {
+        return menu.menu_with_disabled(
+            t!("nav.dump_sql_file").to_string(),
+            true,
+            Box::new(Refresh),
+        );
+    }
+    menu.submenu(
+        t!("nav.dump_sql_file").to_string(),
+        NativeMenu::new()
+            .menu(
+                t!("nav.dump_structure_and_data").to_string(),
+                Box::new(DumpSqlFile {
+                    scope: Some(scope.clone()),
+                    tables: tables.clone(),
+                    include_data: true,
+                }),
+            )
+            .menu(
+                t!("nav.dump_structure_only").to_string(),
+                Box::new(DumpSqlFile {
+                    scope: Some(scope.clone()),
+                    tables,
+                    include_data: false,
+                }),
+            ),
+    )
 }
 
 fn with_maintain(

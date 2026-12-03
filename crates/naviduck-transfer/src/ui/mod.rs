@@ -1,8 +1,15 @@
-//! GPUI dialogs for Batch A (`RunSqlDialog` and `ExportResultDialog`).
+//! GPUI dialogs for transfer workflows (`RunSqlDialog`, `DumpSqlDialog`, `ExportResultDialog`,
+//! `ExportConnectionsDialog`, `ImportConnectionsDialog`).
 
+mod conn_export;
+mod conn_import;
+mod dump_sql;
 mod export_result;
 mod run_sql;
 
+pub use conn_export::open_export_connections_dialog;
+pub use conn_import::{open_import_connections_dialog, open_import_connections_dialog_with_path};
+pub use dump_sql::open_dump_sql_dialog;
 pub use export_result::open_export_result_dialog;
 pub use run_sql::open_run_sql_dialog;
 
