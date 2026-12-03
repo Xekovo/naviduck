@@ -161,7 +161,7 @@ fn export_result_dialog_handles_selection_overwrite_and_blob_notice(cx: &mut Tes
         // On non-SQL dialog (scope: None -> CSV only), path input is the text input.
         let path_id = inputs.last().unwrap().path().last().unwrap().clone();
         window.click(path_id, cx);
-        window.press("cmd-a", cx);
+        window.press("secondary-a", cx);
         window.input(&out_str, cx);
         window.click("export-scope-selection", cx);
         window.click("export-start", cx);
