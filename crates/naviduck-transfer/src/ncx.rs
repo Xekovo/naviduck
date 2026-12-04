@@ -328,7 +328,7 @@ pub fn parse_ncx(bytes: &[u8], custom_passphrase: Option<&str>) -> Result<Import
                 }
             }
             Ok(Event::End(ref e)) => {
-                let tag = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                let tag = e.local_name().as_ref().to_owned();
                 match tag.as_str() {
                     "Group" => {
                         group_stack.pop();
@@ -371,14 +371,14 @@ pub fn parse_ncx(bytes: &[u8], custom_passphrase: Option<&str>) -> Result<Import
 }
 
 fn local_name(e: &BytesStart<'_>) -> String {
-    String::from_utf8_lossy(e.local_name().as_ref()).into_owned()
+    e.local_name().as_ref().to_owned()
 }
 
 fn collect_attrs(e: &BytesStart<'_>) -> Result<HashMap<String, String>, NcxError> {
     let mut map = HashMap::new();
     for attr in e.attributes() {
         let attr = attr.map_err(|err| NcxError::Xml(err.to_string()))?;
-        let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
+        let key = attr.key.as_ref().to_owned();
         let val = attr
             .normalized_value(quick_xml::XmlVersion::default())
             .map_err(|err| NcxError::Xml(err.to_string()))?

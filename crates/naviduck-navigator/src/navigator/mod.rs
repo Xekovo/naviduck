@@ -1259,6 +1259,18 @@ pub fn set_view_options(view: ViewOptions, cx: &mut App) {
     crate::objects::refresh(cx);
 }
 
+/// Supported external file extensions for dropping onto import targets.
+pub(crate) fn is_import_file(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|ext| {
+        let e = ext.to_string_lossy();
+        e.eq_ignore_ascii_case("csv")
+            || e.eq_ignore_ascii_case("txt")
+            || e.eq_ignore_ascii_case("xlsx")
+            || e.eq_ignore_ascii_case("json")
+            || e.eq_ignore_ascii_case("xml")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

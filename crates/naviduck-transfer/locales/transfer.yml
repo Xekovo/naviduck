@@ -24,9 +24,45 @@ transfer.format.csv:
   en: "CSV File (.csv)"
   zh-CN: "CSV 文件 (.csv)"
 
+transfer.format.txt:
+  en: "Text File (.txt)"
+  zh-CN: "文本文件 (.txt)"
+
+transfer.format.xlsx:
+  en: "Excel Workbook (.xlsx)"
+  zh-CN: "Excel 工作簿 (.xlsx)"
+
+transfer.format.json:
+  en: "JSON File (.json)"
+  zh-CN: "JSON 文件 (.json)"
+
+transfer.format.xml:
+  en: "XML File (.xml)"
+  zh-CN: "XML 文件 (.xml)"
+
+transfer.format.html:
+  en: "HTML Table (.html)"
+  zh-CN: "HTML 表格 (.html)"
+
+transfer.format.markdown:
+  en: "Markdown Table (.md)"
+  zh-CN: "Markdown 表格 (.md)"
+
 transfer.format.sql:
   en: "SQL Script File (.sql)"
   zh-CN: "SQL 脚本文件 (.sql)"
+
+transfer.command.import_wizard:
+  en: "Import Wizard…"
+  zh-CN: "导入向导…"
+
+transfer.command.export_wizard:
+  en: "Export Wizard…"
+  zh-CN: "导出向导…"
+
+transfer.wizard.xml_nested_warning:
+  en: "Multi-level nested XML is not supported yet; flatten the document or select a flat leaf record tag."
+  zh-CN: "暂不支持多层嵌套 XML，请平铺或选择叶子记录节点标签。"
 
 transfer.run_sql.title:
   en: "Run SQL File"
@@ -687,3 +723,439 @@ transfer.conn_import.reopen_now:
 transfer.conn_import.failed:
   en: "Import failed: %{error}"
   zh-CN: "导入失败：%{error}"
+
+transfer.wizard.bin_hex:
+  en: "Hex (0x...)"
+  zh-CN: "十六进制 (0x...)"
+
+transfer.wizard.bin_base64:
+  en: "Base64"
+  zh-CN: "Base64"
+
+transfer.wizard.bin_none:
+  en: "None (Raw UTF-8)"
+  zh-CN: "无编码（原始 UTF-8）"
+
+transfer.wizard.mode_append:
+  en: "Append"
+  zh-CN: "追加"
+
+transfer.wizard.mode_append_desc:
+  en: "Add records to the destination table."
+  zh-CN: "将全部源记录插入到目标表。"
+
+transfer.wizard.mode_update:
+  en: "Update"
+  zh-CN: "更新"
+
+transfer.wizard.mode_update_desc:
+  en: "Update existing records matching key fields; ignore unmatched rows."
+  zh-CN: "按匹配键更新目标表已有记录，忽略未匹配行。"
+
+transfer.wizard.mode_append_update:
+  en: "Append or Update"
+  zh-CN: "追加或更新"
+
+transfer.wizard.mode_append_update_desc:
+  en: "Update matching records, or insert if not present."
+  zh-CN: "按匹配键存在则更新，不存在则插入。"
+
+transfer.wizard.mode_append_no_update:
+  en: "Append without Update"
+  zh-CN: "追加但不更新"
+
+transfer.wizard.mode_append_no_update_desc:
+  en: "Insert records only if matching key does not exist."
+  zh-CN: "仅在匹配键不存在时插入，已存在则跳过。"
+
+transfer.wizard.mode_delete:
+  en: "Delete"
+  zh-CN: "删除"
+
+transfer.wizard.mode_delete_desc:
+  en: "Delete destination records matching source key values."
+  zh-CN: "按匹配键删除目标表中的对应记录。"
+
+transfer.wizard.mode_copy:
+  en: "Copy"
+  zh-CN: "复制"
+
+transfer.wizard.mode_copy_desc:
+  en: "Empty destination table first, then insert all source records."
+  zh-CN: "先清空目标表全部记录，再插入全部源记录。"
+
+transfer.wizard.json_legacy:
+  en: "Export as legacy format (RECORDS wrapper)"
+  zh-CN: "导出为旧格式（{\"RECORDS\": [...]}）"
+
+transfer.wizard.xml_use_attrs:
+  en: "Use attribute-based XML format"
+  zh-CN: "使用属性格式导出 XML"
+
+transfer.wizard.md_align:
+  en: "Align numeric columns in Markdown separator"
+  zh-CN: "Markdown 对数值列右对齐"
+
+transfer.wizard.multi_object_badge:
+  en: "Multi-object"
+  zh-CN: "支持同文件多对象"
+
+transfer.wizard.data_format_section:
+  en: "Data Format"
+  zh-CN: "数据格式"
+
+transfer.wizard.blank_on_zero:
+  en: "Leave blank on zero"
+  zh-CN: "为零留空白"
+
+transfer.wizard.zero_pad_date:
+  en: "Zero-pad dates"
+  zh-CN: "零填充日期"
+
+transfer.wizard.four_digit_year:
+  en: "Four-digit year"
+  zh-CN: "四位数年份"
+
+transfer.wizard.date_order:
+  en: "Date Order"
+  zh-CN: "日期顺序"
+
+transfer.wizard.binary_encoding:
+  en: "Binary Data Encoding"
+  zh-CN: "二进制数据编码"
+
+transfer.wizard.date_sep:
+  en: "Date Separator"
+  zh-CN: "日期分隔符"
+
+transfer.wizard.time_sep:
+  en: "Time Separator"
+  zh-CN: "时间分隔符"
+
+transfer.wizard.decimal_sym:
+  en: "Decimal Symbol"
+  zh-CN: "小数点符号"
+
+transfer.wizard.date_preview:
+  en: "Live Date Preview: %{sample}"
+  zh-CN: "日期格式实时样例：%{sample}"
+
+transfer.wizard.profile_placeholder:
+  en: "Profile name"
+  zh-CN: "配置文件名"
+
+transfer.wizard.profile_name_required:
+  en: "Enter a profile name first."
+  zh-CN: "请先输入配置文件名称。"
+
+transfer.wizard.profile_saved:
+  en: "Profile saved."
+  zh-CN: "配置已保存。"
+
+transfer.wizard.profile_loaded:
+  en: "Profile loaded."
+  zh-CN: "配置已加载。"
+
+transfer.wizard.save_profile:
+  en: "Save Profile"
+  zh-CN: "保存配置"
+
+transfer.wizard.load_profile:
+  en: "Load"
+  zh-CN: "加载"
+
+transfer.wizard.back:
+  en: "Back"
+  zh-CN: "上一步"
+
+transfer.wizard.next:
+  en: "Next"
+  zh-CN: "下一步"
+
+transfer.wizard.pause:
+  en: "Pause"
+  zh-CN: "暂停"
+
+transfer.wizard.resume:
+  en: "Resume"
+  zh-CN: "继续"
+
+transfer.wizard.session_lost:
+  en: "Connection closed or reopened; task stopped safely."
+  zh-CN: "连接已关闭或重新打开，任务已安全中止。"
+
+transfer.export_wizard.title:
+  en: "Export Wizard"
+  zh-CN: "导出向导"
+
+transfer.export_wizard.step1:
+  en: "Format"
+  zh-CN: "格式"
+
+transfer.export_wizard.step2:
+  en: "Destination"
+  zh-CN: "保存路径"
+
+transfer.export_wizard.step3:
+  en: "Columns"
+  zh-CN: "选择字段"
+
+transfer.export_wizard.step4:
+  en: "Options"
+  zh-CN: "附加选项"
+
+transfer.export_wizard.step5:
+  en: "Execute"
+  zh-CN: "开始导出"
+
+transfer.export_wizard.choose_format:
+  en: "Choose File Format"
+  zh-CN: "选择文件格式"
+
+transfer.export_wizard.output_folder:
+  en: "Output Folder"
+  zh-CN: "输出目录"
+
+transfer.export_wizard.choose_dir:
+  en: "Select Export Folder"
+  zh-CN: "选择导出目录"
+
+transfer.export_wizard.add_timestamp:
+  en: "Add timestamp"
+  zh-CN: "添加时间戳"
+
+transfer.export_wizard.same_file:
+  en: "Export selected objects to the same file"
+  zh-CN: "将已选择对象导出到同一文件"
+
+transfer.export_wizard.objects_header:
+  en: "Objects to Export (%{count} selected)"
+  zh-CN: "待导出对象（已选 %{count} 项）"
+
+transfer.export_wizard.kind_table:
+  en: "Table"
+  zh-CN: "表"
+
+transfer.export_wizard.kind_view:
+  en: "View"
+  zh-CN: "视图"
+
+transfer.export_wizard.kind_query:
+  en: "Query"
+  zh-CN: "查询"
+
+transfer.export_wizard.no_table_cols:
+  en: "Saved queries export full result columns directly."
+  zh-CN: "已保存查询将直接导出完整结果列，无需单独选列。"
+
+transfer.export_wizard.all_fields:
+  en: "All fields"
+  zh-CN: "所有字段"
+
+transfer.export_wizard.file_options:
+  en: "Format Options"
+  zh-CN: "文件格式选项"
+
+transfer.export_wizard.append:
+  en: "Append to existing file"
+  zh-CN: "追加到输出文件"
+
+transfer.export_wizard.status_running:
+  en: "Exporting %{object} (%{done}/%{total} objects, %{rows} rows)..."
+  zh-CN: "正在导出 %{object}（%{done}/%{total} 对象，%{rows} 行）…"
+
+transfer.export_wizard.status_paused:
+  en: "Paused at batch boundary (%{done}/%{total} objects, %{rows} rows)."
+  zh-CN: "已在批边界暂停（%{done}/%{total} 对象，%{rows} 行）。"
+
+transfer.export_wizard.status_done:
+  en: "Export finished: %{objects} object(s), %{rows} row(s), %{errors} error(s)."
+  zh-CN: "导出完成：%{objects} 个对象，%{rows} 行，%{errors} 个错误。"
+
+transfer.import_wizard.title:
+  en: "Import Wizard"
+  zh-CN: "导入向导"
+
+transfer.import_wizard.step1:
+  en: "Format"
+  zh-CN: "格式"
+
+transfer.import_wizard.step2:
+  en: "Files"
+  zh-CN: "文件"
+
+transfer.import_wizard.step3:
+  en: "Record"
+  zh-CN: "记录格式"
+
+transfer.import_wizard.step4:
+  en: "Options"
+  zh-CN: "格式选项"
+
+transfer.import_wizard.step5:
+  en: "Tables"
+  zh-CN: "映射表"
+
+transfer.import_wizard.step6:
+  en: "Fields"
+  zh-CN: "映射字段"
+
+transfer.import_wizard.step7:
+  en: "Mode"
+  zh-CN: "导入模式"
+
+transfer.import_wizard.step8:
+  en: "Start"
+  zh-CN: "开始"
+
+transfer.import_wizard.source_files:
+  en: "Import Files"
+  zh-CN: "导入文件"
+
+transfer.import_wizard.path_placeholder:
+  en: "Enter file path or click Browse..."
+  zh-CN: "输入文件路径或点击浏览…"
+
+transfer.import_wizard.add_path:
+  en: "Add Path"
+  zh-CN: "添加路径"
+
+transfer.import_wizard.browse_files:
+  en: "Browse..."
+  zh-CN: "浏览…"
+
+transfer.import_wizard.choose_files:
+  en: "Choose Import File(s)"
+  zh-CN: "选择导入文件"
+
+transfer.import_wizard.remove:
+  en: "Remove"
+  zh-CN: "移除"
+
+transfer.import_wizard.no_files_err:
+  en: "Add at least one readable import file."
+  zh-CN: "请至少添加一个可读的导入文件。"
+
+transfer.import_wizard.no_sources_err:
+  en: "No tabular records or sheets found in selected files."
+  zh-CN: "所选文件中未找到可解析的数据记录或工作表。"
+
+transfer.import_wizard.choose_sheets:
+  en: "Choose Excel Worksheets"
+  zh-CN: "选择 Excel 工作表"
+
+transfer.import_wizard.invert:
+  en: "Invert"
+  zh-CN: "反选"
+
+transfer.import_wizard.tagged_options:
+  en: "Record Element / Tag Options"
+  zh-CN: "记录标签与路径选项"
+
+transfer.import_wizard.record_tag:
+  en: "Record Tag / Path"
+  zh-CN: "记录标签 / 路径"
+
+transfer.import_wizard.xml_attrs_as_fields:
+  en: "Consider tag attributes as table fields"
+  zh-CN: "将标签的属性视为表字段"
+
+transfer.import_wizard.delimited:
+  en: "Delimited"
+  zh-CN: "分隔符"
+
+transfer.import_wizard.fixed_width:
+  en: "Fixed Width"
+  zh-CN: "固定宽度"
+
+transfer.import_wizard.ruler_hint:
+  en: "Click scale offsets below to toggle column breaks for fixed-width records."
+  zh-CN: "点击下方标尺刻度位置可添加或删除固定宽度列断点。"
+
+transfer.import_wizard.has_field_row:
+  en: "First row / specific row contains field names"
+  zh-CN: "包含字段名称行"
+
+transfer.import_wizard.field_name_row:
+  en: "Field Name Row"
+  zh-CN: "字段名称行"
+
+transfer.import_wizard.first_data_row:
+  en: "First Data Row"
+  zh-CN: "第一个数据行"
+
+transfer.import_wizard.last_data_row:
+  en: "Last Data Row"
+  zh-CN: "最后一个数据行"
+
+transfer.import_wizard.map_tables:
+  en: "Source -> Target Table Mapping"
+  zh-CN: "源数据 → 目标表映射"
+
+transfer.import_wizard.is_new:
+  en: "New Table"
+  zh-CN: "新表"
+
+transfer.import_wizard.no_tables:
+  en: "Select at least one target table mapping in Step 5."
+  zh-CN: "请先在步骤 5 中选择至少一个目标表映射。"
+
+transfer.import_wizard.smart_match:
+  en: "Smart Match"
+  zh-CN: "智能匹配"
+
+transfer.import_wizard.match_order:
+  en: "By Order"
+  zh-CN: "按顺序匹配"
+
+transfer.import_wizard.clear_match:
+  en: "Clear"
+  zh-CN: "取消匹配"
+
+transfer.import_wizard.reinfer:
+  en: "Re-detect Types"
+  zh-CN: "重测类型"
+
+transfer.import_wizard.choose_mode:
+  en: "Choose Import Mode"
+  zh-CN: "选择导入模式"
+
+transfer.import_wizard.advanced:
+  en: "Advanced..."
+  zh-CN: "高级…"
+
+transfer.import_wizard.missing_pk_hint:
+  en: "Select at least one PK column in Step 6 to enable Update / Append-or-Update / Append-without-Update / Delete modes."
+  zh-CN: "请在步骤 6 为映射表勾选至少一个主键（PK）列，以启用更新/更新追加/无更新追加/删除模式。"
+
+transfer.import_wizard.max_stmt_kb:
+  en: "Max Statement Size (KB)"
+  zh-CN: "最大语句大小 (KB)"
+
+transfer.import_wizard.null_for_empty:
+  en: "Use NULL instead of blank string"
+  zh-CN: "使用 NULL 取代空白字符串"
+
+transfer.import_wizard.ignore_fk:
+  en: "Ignore foreign key constraints"
+  zh-CN: "忽略外键约束"
+
+transfer.import_wizard.ok:
+  en: "OK"
+  zh-CN: "确定"
+
+transfer.import_wizard.confirm_copy:
+  en: "Copy mode will delete all existing rows in the selected target table(s) before inserting. Continue?"
+  zh-CN: "“复制”模式将在插入前清空所选目标表中的全部已有记录，是否确定继续？"
+
+transfer.import_wizard.copy_confirm_btn:
+  en: "Empty & Import"
+  zh-CN: "清空并导入"
+
+transfer.import_wizard.status_running:
+  en: "Importing %{table} (table %{done}/%{total})..."
+  zh-CN: "正在导入 %{table}（表 %{done}/%{total}）…"
+
+transfer.import_wizard.status_done:
+  en: "Import finished: +%{added} added, ~%{updated} updated, -%{deleted} deleted, %{errors} error(s)."
+  zh-CN: "导入完成：新增 %{added}，更新 %{updated}，删除 %{deleted}，错误 %{errors}。"

@@ -21,8 +21,9 @@ use naviduck_app_state::actions::ExportResultSet;
 use naviduck_app_state::registry::{FormatRegistry, TransferFormat};
 use naviduck_app_state::workspace::Workspace;
 use naviduck_model::transfer::{
-    CancelFlag, CsvOptions, ExportDataset, ExportScope, FormatOptions, LineEnding,
-    SqlInsertOptions, TransferError, TransferStats,
+    CancelFlag, CsvOptions, ExcelOptions, ExportDataset, ExportScope, FormatOptions, HtmlOptions,
+    JsonOptions, LineEnding, MarkdownOptions, SqlInsertOptions, TransferError, TransferStats,
+    TxtOptions, XmlOptions,
 };
 use naviduck_session::sessions::Sessions;
 use naviduck_sql::dialect::Dialect;
@@ -121,6 +122,8 @@ pub(crate) struct ExportResultDialog {
     scope: ExportScope,
     csv_headers: bool,
     csv_null_as_literal: bool,
+    json_legacy: bool,
+    xml_attrs: bool,
     table_input: Entity<InputState>,
     sql_columns: bool,
     sql_transaction: bool,
@@ -220,6 +223,8 @@ impl ExportResultDialog {
             scope: default_scope,
             csv_headers: true,
             csv_null_as_literal: false,
+            json_legacy: false,
+            xml_attrs: false,
             table_input,
             sql_columns: true,
             sql_transaction: true,
@@ -304,44 +309,85 @@ impl ExportResultDialog {
     }
 
     fn build_options(&self, format_id: &str, cx: &App) -> FormatOptions {
-        if format_id == "sql" {
-            FormatOptions::SqlInsert(SqlInsertOptions {
+        let delim_idx = self
+            .delim_select
+            .read(cx)
+            .selected_index(cx)
+            .map(|i| i.row)
+            .unwrap_or(0);
+        let eol_idx = self
+            .eol_select
+            .read(cx)
+            .selected_index(cx)
+            .map(|i| i.row)
+            .unwrap_or(0);
+        let encoding = self.selected_encoding(cx);
+        let delim = DELIMITERS.get(delim_idx).map_or(b',', |(b, _)| *b);
+        let eol = LINE_ENDINGS
+            .get(eol_idx)
+            .map_or(LineEnding::Lf, |(e, _)| *e);
+        let null_marker = if self.csv_null_as_literal {
+            "NULL".into()
+        } else {
+            String::new()
+        };
+        let utf8_bom = matches!(encoding, TextEncoding::Utf8Bom);
+        match format_id {
+            "sql" => FormatOptions::SqlInsert(SqlInsertOptions {
                 table_name: self.table_input.read(cx).value().trim().to_string(),
                 schema_name: self.schema_name.clone(),
                 include_column_list: self.sql_columns,
                 batch_rows: 100,
                 wrap_transaction: self.sql_transaction,
-            })
-        } else if format_id == "csv" {
-            let delim_idx = self
-                .delim_select
-                .read(cx)
-                .selected_index(cx)
-                .map(|i| i.row)
-                .unwrap_or(0);
-            let eol_idx = self
-                .eol_select
-                .read(cx)
-                .selected_index(cx)
-                .map(|i| i.row)
-                .unwrap_or(0);
-            let encoding = self.selected_encoding(cx);
-            FormatOptions::Csv(CsvOptions {
-                delimiter: DELIMITERS.get(delim_idx).map_or(b',', |(b, _)| *b),
+                ..Default::default()
+            }),
+            "csv" => FormatOptions::Csv(CsvOptions {
+                delimiter: delim,
                 quote: Some(b'"'),
-                line_ending: LINE_ENDINGS
-                    .get(eol_idx)
-                    .map_or(LineEnding::Lf, |(e, _)| *e),
+                line_ending: eol,
+                include_headers: self.csv_headers,
+                null_marker,
+                utf8_bom,
+                ..Default::default()
+            }),
+            "txt" => FormatOptions::Txt(TxtOptions {
+                delimiter: delim,
+                quote: Some(b'"'),
+                line_ending: eol,
+                include_headers: self.csv_headers,
+                null_marker,
+                utf8_bom,
+                ..Default::default()
+            }),
+            "xlsx" => FormatOptions::Excel(ExcelOptions {
+                include_headers: self.csv_headers,
+                ..Default::default()
+            }),
+            "json" => FormatOptions::Json(JsonOptions {
+                legacy_records_wrapper: self.json_legacy,
+                pretty: true,
+                ..Default::default()
+            }),
+            "xml" => FormatOptions::Xml(XmlOptions {
+                use_attributes: self.xml_attrs,
+                ..Default::default()
+            }),
+            "html" => FormatOptions::Html(HtmlOptions {
+                include_headers: self.csv_headers,
+                null_marker,
+                utf8_bom,
+                ..Default::default()
+            }),
+            "markdown" => FormatOptions::Markdown(MarkdownOptions {
                 include_headers: self.csv_headers,
                 null_marker: if self.csv_null_as_literal {
                     "NULL".into()
                 } else {
                     String::new()
                 },
-                utf8_bom: matches!(encoding, TextEncoding::Utf8Bom),
-            })
-        } else {
-            FormatOptions::CustomJson("{}".into())
+                ..Default::default()
+            }),
+            other => FormatOptions::default_for(other),
         }
     }
 
@@ -465,10 +511,12 @@ impl Render for ExportResultDialog {
         let has_selection = self.dataset.selection.is_some();
         let all_rows = self.dataset.row_count_for(ExportScope::All);
         let sel_rows = self.dataset.row_count_for(ExportScope::Selection);
-        let selected_fmt_id = self
-            .selected_format(cx)
+        let selected_fmt = self.selected_format(cx);
+        let selected_fmt_id = selected_fmt
             .map(|f| f.id.clone())
             .unwrap_or_else(|| "csv".into());
+        let supports_encoding =
+            selected_fmt.is_none_or(|f| f.format.meta().capabilities.supports_encoding);
         let has_path = !self.path_input.read(cx).value().trim().is_empty();
 
         v_flex()
@@ -547,13 +595,15 @@ impl Render for ExportResultDialog {
                         div().flex_1().min_w_0().child(
                             FormRow::new(
                                 t!("transfer.export_result.encoding").to_string(),
-                                Select::new(&self.encoding_select).small().disabled(busy),
+                                Select::new(&self.encoding_select)
+                                    .small()
+                                    .disabled(busy || !supports_encoding),
                             )
                             .hug_label(),
                         ),
                     ),
             )
-            .when(selected_fmt_id.as_ref() == "csv", |el| {
+            .when(matches!(selected_fmt_id.as_ref(), "csv" | "txt"), |el| {
                 el.child(
                     h_flex()
                         .w_full()
@@ -601,6 +651,47 @@ impl Render for ExportResultDialog {
                                     cx.notify();
                                 })),
                         ),
+                )
+            })
+            .when(
+                matches!(selected_fmt_id.as_ref(), "xlsx" | "html" | "markdown"),
+                |el| {
+                    el.child(
+                        h_flex().gap_4().child(
+                            Checkbox::new("export-headers-opt")
+                                .label(t!("transfer.export_result.include_headers").to_string())
+                                .checked(self.csv_headers)
+                                .disabled(busy)
+                                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                    this.csv_headers = *checked;
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                },
+            )
+            .when(selected_fmt_id.as_ref() == "json", |el| {
+                el.child(
+                    Checkbox::new("export-json-legacy")
+                        .label(t!("transfer.wizard.json_legacy").to_string())
+                        .checked(self.json_legacy)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.json_legacy = *checked;
+                            cx.notify();
+                        })),
+                )
+            })
+            .when(selected_fmt_id.as_ref() == "xml", |el| {
+                el.child(
+                    Checkbox::new("export-xml-attrs")
+                        .label(t!("transfer.wizard.xml_use_attrs").to_string())
+                        .checked(self.xml_attrs)
+                        .disabled(busy)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.xml_attrs = *checked;
+                            cx.notify();
+                        })),
                 )
             })
             .when(selected_fmt_id.as_ref() == "sql", |el| {

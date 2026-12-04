@@ -155,6 +155,15 @@ impl Dialect for MysqlDialect {
     fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
         Some("START TRANSACTION WITH CONSISTENT SNAPSHOT")
     }
+    fn upsert_strategy(&self) -> naviduck_sql::dialect::UpsertStrategy {
+        naviduck_sql::dialect::UpsertStrategy::MySqlOnDuplicateKey
+    }
+    fn insert_ignore_strategy(&self) -> naviduck_sql::dialect::InsertIgnoreStrategy {
+        naviduck_sql::dialect::InsertIgnoreStrategy::MySqlInsertIgnore
+    }
+    fn import_fk_check_sql(&self) -> Option<(&'static str, &'static str)> {
+        Some(("SET FOREIGN_KEY_CHECKS = 0", "SET FOREIGN_KEY_CHECKS = 1"))
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::Clauses
     }

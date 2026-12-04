@@ -293,14 +293,23 @@ impl NavigatorPanel {
                 })),
             None => row,
         };
-        let drop_sql_scope = match &node {
-            Some(Node::Connection(c)) => Some(Scope::new(c.clone(), String::new(), None)),
-            Some(Node::Database(c, db)) => Some(Scope::new(c.clone(), db.clone(), None)),
-            Some(Node::Schema(s)) => Some(s.clone()),
+        let drop_target = match &node {
+            Some(Node::Connection(c)) => {
+                Some((Scope::new(c.clone(), String::new(), None), None, true))
+            }
+            Some(Node::Database(c, db)) => {
+                Some((Scope::new(c.clone(), db.clone(), None), None, true))
+            }
+            Some(Node::Schema(s)) => Some((s.clone(), None, true)),
+            Some(Node::Object(obj)) if obj.kind == ObjectKind::Table => Some((
+                obj.scope.clone(),
+                Some(SharedString::from(obj.name.clone())),
+                false,
+            )),
             _ => None,
         };
-        let row = match drop_sql_scope {
-            Some(drop_scope)
+        let row = match drop_target {
+            Some((drop_scope, drop_table, allow_sql))
                 if {
                     let s = Sessions::global(cx).read(cx);
                     s.state(&drop_scope.connection).is_open()
@@ -310,14 +319,34 @@ impl NavigatorPanel {
                 row.drag_over::<gpui_kit::ExternalPaths>(move |s, _, _, _| s.bg(p.fill))
                     .on_drop(
                         cx.listener(move |_, paths: &gpui_kit::ExternalPaths, window, cx| {
-                            if let Some(sql_path) = paths.paths().iter().find(|p| {
-                                p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sql"))
-                            }) {
+                            if allow_sql
+                                && let Some(sql_path) = paths.paths().iter().find(|p| {
+                                    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sql"))
+                                })
+                            {
                                 cx.stop_propagation();
                                 window.dispatch_action(
                                     Box::new(RunSqlFile {
                                         scope: Some(drop_scope.clone()),
                                         path: Some(sql_path.clone()),
+                                    }),
+                                    cx,
+                                );
+                                return;
+                            }
+                            let import_paths: Vec<std::path::PathBuf> = paths
+                                .paths()
+                                .iter()
+                                .filter(|p| super::is_import_file(p))
+                                .cloned()
+                                .collect();
+                            if !import_paths.is_empty() {
+                                cx.stop_propagation();
+                                window.dispatch_action(
+                                    Box::new(OpenImportWizard {
+                                        scope: Some(drop_scope.clone()),
+                                        table: drop_table.clone(),
+                                        paths: import_paths,
                                     }),
                                     cx,
                                 );

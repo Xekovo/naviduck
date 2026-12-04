@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
+use naviduck_app_state::registry::TransferFormat as _;
 use naviduck_dameng::DamengDialect;
 use naviduck_db::{
     CancelHandle, ColumnInfo, DbError, DbResult, ForeignKey, ObjectInfo, Relational, ResultSet,
@@ -15,11 +16,24 @@ use naviduck_db::{
 use naviduck_model::connection::{Connection, SecretField};
 use naviduck_model::crypto::Key;
 use naviduck_model::object::{ObjectKind, Scope};
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{
+    CancelFlag, ExportColumn, ExportColumnKind, ExportDataset, ExportValue, FormatOptions,
+    JsonOptions, TextFieldMode, TxtOptions, XmlOptions,
+};
 use naviduck_mssql::MssqlDialect;
 use naviduck_oracle::OracleDialect;
 use naviduck_session::sessions::SharedSession;
 use naviduck_sql::dialect::Dialect;
+use naviduck_sqlite::SqliteDialect;
+use naviduck_transfer::codec::OwnedDialectSqlSyntax;
+use naviduck_transfer::codec::csv::CsvFormat;
+use naviduck_transfer::codec::html::HtmlFormat;
+use naviduck_transfer::codec::json::JsonFormat;
+use naviduck_transfer::codec::markdown::MarkdownFormat;
+use naviduck_transfer::codec::sql::SqlFormat;
+use naviduck_transfer::codec::txt::TxtFormat;
+use naviduck_transfer::codec::xlsx::XlsxFormat;
+use naviduck_transfer::codec::xml::XmlFormat;
 use naviduck_transfer::conn_bundle::{
     BundleError, ConflictResolution, apply_import_plan, parse_bundle, unlock_bundle_secrets,
 };
@@ -467,4 +481,445 @@ fn mssql_oracle_and_dameng_dumps_emit_dialect_syntax_and_log_skipped_objects() {
             let _ = std::fs::remove_file(&out);
         }
     });
+}
+
+#[test]
+fn all_eight_formats_round_trip_and_handle_edge_cases() {
+    let columns = vec![
+        ExportColumn {
+            name: "id".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Integer,
+        },
+        ExportColumn {
+            name: "title".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Text,
+        },
+        ExportColumn {
+            name: "score".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Real,
+        },
+        ExportColumn {
+            name: "active".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Boolean,
+        },
+        ExportColumn {
+            name: "raw".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Binary,
+        },
+    ];
+    let rows = vec![
+        vec![
+            ExportValue::Int(1),
+            ExportValue::Text("Alice, \"A\" | <xml>".into()),
+            ExportValue::Numeric("98.5".into()),
+            ExportValue::Bool(true),
+            ExportValue::Bytes(vec![0xCA, 0xFE, 0xBA, 0xBE]),
+        ],
+        vec![
+            ExportValue::Int(2),
+            ExportValue::Text("Bob\nLine2".into()),
+            ExportValue::Null,
+            ExportValue::Bool(false),
+            ExportValue::Null,
+        ],
+    ];
+    let dataset = ExportDataset {
+        columns: columns.clone(),
+        rows: rows.clone(),
+        selection: None,
+        blob_placeholder_count: 0,
+    };
+    let cancel = CancelFlag::new(false);
+
+    // 1. CSV
+    {
+        let p = temp_file("rt.csv");
+        let fmt = CsvFormat::new();
+        let opts = FormatOptions::default_for("csv");
+        let mut exp = fmt
+            .begin_export_file(&p, &opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("items", &columns).unwrap();
+        exp.write_rows(&rows).unwrap();
+        exp.end_object().unwrap();
+        let stats = exp.finish().unwrap();
+        assert_eq!(stats.rows_written, 2);
+        let insp = fmt.inspect_import_path(&p, &opts, "auto").unwrap();
+        assert_eq!(
+            insp.sources[0].headers,
+            vec!["id", "title", "score", "active", "raw"]
+        );
+        let mut collected = Vec::new();
+        let total = fmt
+            .stream_import_source(
+                &p,
+                &insp.sources[0].source_id,
+                &opts,
+                "auto",
+                10,
+                &cancel,
+                &mut |chunk| {
+                    collected.extend_from_slice(chunk);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(total, 2);
+        assert_eq!(collected[0][1].as_deref(), Some("Alice, \"A\" | <xml>"));
+        assert_eq!(collected[1][1].as_deref(), Some("Bob\nLine2"));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // 2. TXT (FixedWidth)
+    {
+        let p = temp_file("rt_fixed.txt");
+        let fmt = TxtFormat::new();
+        let exp_opts = FormatOptions::Txt(TxtOptions {
+            mode: TextFieldMode::FixedWidth,
+            fixed_widths: vec![4, 16, 12],
+            include_headers: true,
+            ..Default::default()
+        });
+        let imp_opts = FormatOptions::Txt(TxtOptions {
+            mode: TextFieldMode::FixedWidth,
+            fixed_widths: vec![5, 22],
+            include_headers: true,
+            ..Default::default()
+        });
+        let small_cols = columns[..3].to_vec();
+        let small_rows = vec![vec![
+            ExportValue::Int(10),
+            ExportValue::Text("alpha".into()),
+            ExportValue::Numeric("3.14".into()),
+        ]];
+        let mut exp = fmt
+            .begin_export_file(&p, &exp_opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("t", &small_cols).unwrap();
+        exp.write_rows(&small_rows).unwrap();
+        exp.end_object().unwrap();
+        exp.finish().unwrap();
+        let insp = fmt.inspect_import_path(&p, &imp_opts, "utf-8").unwrap();
+        assert_eq!(insp.sources[0].headers, vec!["id", "title", "score"]);
+        let mut out_rows = Vec::new();
+        fmt.stream_import_source(
+            &p,
+            &insp.sources[0].source_id,
+            &imp_opts,
+            "utf-8",
+            10,
+            &cancel,
+            &mut |chunk| {
+                out_rows.extend_from_slice(chunk);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(out_rows[0][0].as_deref(), Some("10"));
+        assert_eq!(out_rows[0][1].as_deref(), Some("alpha"));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // 3. XLSX (multi-sheet)
+    {
+        let p = temp_file("rt_multi.xlsx");
+        let fmt = XlsxFormat::new();
+        let opts = FormatOptions::default_for("xlsx");
+        let mut exp = fmt
+            .begin_export_file(&p, &opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("sheet_a", &columns).unwrap();
+        exp.write_rows(&rows[..1]).unwrap();
+        exp.end_object().unwrap();
+        exp.begin_object("sheet_b", &columns).unwrap();
+        exp.write_rows(&rows[1..]).unwrap();
+        exp.end_object().unwrap();
+        let stats = exp.finish().unwrap();
+        assert_eq!(stats.rows_written, 2);
+        let insp = fmt.inspect_import_path(&p, &opts, "auto").unwrap();
+        assert_eq!(insp.sources.len(), 2);
+        assert_eq!(insp.sources[0].display_name, "sheet_a");
+        assert_eq!(insp.sources[1].display_name, "sheet_b");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // 4. JSON (legacy {"records": [...]} + array)
+    {
+        let p = temp_file("rt_legacy.json");
+        let fmt = JsonFormat::new();
+        let opts = FormatOptions::Json(JsonOptions {
+            legacy_records_wrapper: true,
+            ..Default::default()
+        });
+        let mut exp = fmt
+            .begin_export_file(&p, &opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("records", &columns).unwrap();
+        exp.write_rows(&rows).unwrap();
+        exp.end_object().unwrap();
+        exp.finish().unwrap();
+        let insp = fmt.inspect_import_path(&p, &opts, "utf-8").unwrap();
+        assert_eq!(insp.sources[0].headers.len(), 5);
+        let mut collected = Vec::new();
+        fmt.stream_import_source(
+            &p,
+            &insp.sources[0].source_id,
+            &opts,
+            "utf-8",
+            10,
+            &cancel,
+            &mut |c| {
+                collected.extend_from_slice(c);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(collected.len(), 2);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    // 5. XML (attributes + nested warning detection)
+    {
+        let p = temp_file("rt_attrs.xml");
+        let fmt = XmlFormat::new();
+        let opts = FormatOptions::Xml(XmlOptions {
+            use_attributes: true,
+            ..Default::default()
+        });
+        let mut exp = fmt
+            .begin_export_file(&p, &opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("items", &columns).unwrap();
+        exp.write_rows(&rows).unwrap();
+        exp.end_object().unwrap();
+        exp.finish().unwrap();
+        let insp = fmt.inspect_import_path(&p, &opts, "utf-8").unwrap();
+        assert!(insp.warnings.is_empty());
+        let mut collected = Vec::new();
+        fmt.stream_import_source(
+            &p,
+            &insp.sources[0].source_id,
+            &opts,
+            "utf-8",
+            10,
+            &cancel,
+            &mut |c| {
+                collected.extend_from_slice(c);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(collected.len(), 2);
+        let _ = std::fs::remove_file(&p);
+
+        let nested_p = temp_file("nested.xml");
+        std::fs::write(
+            &nested_p,
+            "<RECORDS><RECORD><name>a</name><sub_obj><x>1</x></sub_obj></RECORD></RECORDS>",
+        )
+        .unwrap();
+        let nested_insp = fmt.inspect_import_path(&nested_p, &opts, "utf-8").unwrap();
+        assert!(!nested_insp.warnings.is_empty());
+        let _ = std::fs::remove_file(&nested_p);
+    }
+
+    // 6. HTML / 7. Markdown / 8. SQL
+    {
+        let mut buf = Vec::new();
+        HtmlFormat::new()
+            .export_result_set(
+                &dataset,
+                &FormatOptions::default_for("html"),
+                "utf-8",
+                None,
+                &mut buf,
+                &cancel,
+            )
+            .unwrap();
+        let html = String::from_utf8(buf).unwrap();
+        assert!(html.contains("&lt;xml&gt;"));
+
+        let mut buf = Vec::new();
+        MarkdownFormat::new()
+            .export_result_set(
+                &dataset,
+                &FormatOptions::default_for("markdown"),
+                "utf-8",
+                None,
+                &mut buf,
+                &cancel,
+            )
+            .unwrap();
+        let md = String::from_utf8(buf).unwrap();
+        assert!(md.contains("\\|"));
+        assert!(md.contains(" --- |"));
+
+        let mut buf = Vec::new();
+        let syntax = OwnedDialectSqlSyntax {
+            dialect: Arc::new(SqliteDialect),
+        };
+        SqlFormat::new()
+            .export_result_set(
+                &dataset,
+                &FormatOptions::default_for("sql"),
+                "utf-8",
+                Some(&syntax),
+                &mut buf,
+                &cancel,
+            )
+            .unwrap();
+        let sql = String::from_utf8(buf).unwrap();
+        assert!(sql.contains("INSERT INTO"));
+        assert!(sql.contains("98.5"));
+    }
+}
+
+#[test]
+fn streams_100k_rows_through_csv_and_xlsx_constant_memory() {
+    const TOTAL_ROWS: usize = 100_000;
+    let columns = vec![
+        ExportColumn {
+            name: "id".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Integer,
+        },
+        ExportColumn {
+            name: "code".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Text,
+        },
+        ExportColumn {
+            name: "email".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Text,
+        },
+        ExportColumn {
+            name: "score".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Real,
+        },
+        ExportColumn {
+            name: "flag".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Boolean,
+        },
+        ExportColumn {
+            name: "note".into(),
+            sql_type: None,
+            kind: ExportColumnKind::Text,
+        },
+    ];
+    let cancel = CancelFlag::new(false);
+
+    let build_batch = |start: usize, count: usize| -> Vec<Vec<ExportValue>> {
+        (start..start + count)
+            .map(|i| {
+                vec![
+                    ExportValue::Text(i.to_string()),
+                    ExportValue::Text(format!("CODE-{i:06}")),
+                    ExportValue::Text(format!("user{i}@example.com")),
+                    ExportValue::Text(format!("{:.2}", (i % 1000) as f64 / 10.0)),
+                    ExportValue::Text(if i % 2 == 0 { "true" } else { "false" }.into()),
+                    ExportValue::Text("row payload".into()),
+                ]
+            })
+            .collect()
+    };
+
+    // CSV 100k export + import
+    let csv_path = temp_file("bench_100k.csv");
+    let csv_fmt = CsvFormat::new();
+    let csv_opts = FormatOptions::default_for("csv");
+    let csv_t0 = std::time::Instant::now();
+    {
+        let mut exp = csv_fmt
+            .begin_export_file(&csv_path, &csv_opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("bench", &columns).unwrap();
+        for start in (0..TOTAL_ROWS).step_by(5_000) {
+            let chunk = build_batch(start, 5_000.min(TOTAL_ROWS - start));
+            exp.write_rows(&chunk).unwrap();
+        }
+        exp.end_object().unwrap();
+        let stats = exp.finish().unwrap();
+        assert_eq!(stats.rows_written, TOTAL_ROWS as u64);
+    }
+    let csv_export_ms = csv_t0.elapsed().as_millis();
+
+    let csv_t1 = std::time::Instant::now();
+    let mut csv_in_rows = 0u64;
+    let csv_insp = csv_fmt
+        .inspect_import_path(&csv_path, &csv_opts, "utf-8")
+        .unwrap();
+    let csv_total = csv_fmt
+        .stream_import_source(
+            &csv_path,
+            &csv_insp.sources[0].source_id,
+            &csv_opts,
+            "utf-8",
+            2_000,
+            &cancel,
+            &mut |chunk| {
+                csv_in_rows += chunk.len() as u64;
+                Ok(())
+            },
+        )
+        .unwrap();
+    let csv_import_ms = csv_t1.elapsed().as_millis();
+    assert_eq!(csv_total, TOTAL_ROWS as u64);
+    assert_eq!(csv_in_rows, TOTAL_ROWS as u64);
+    let _ = std::fs::remove_file(&csv_path);
+
+    // XLSX 100k export (`constant_memory`) + import (`calamine`)
+    let xlsx_path = temp_file("bench_100k.xlsx");
+    let xlsx_fmt = XlsxFormat::new();
+    let xlsx_opts = FormatOptions::default_for("xlsx");
+    let xlsx_t0 = std::time::Instant::now();
+    {
+        let mut exp = xlsx_fmt
+            .begin_export_file(&xlsx_path, &xlsx_opts, "utf-8", None, &cancel)
+            .unwrap();
+        exp.begin_object("bench", &columns).unwrap();
+        for start in (0..TOTAL_ROWS).step_by(5_000) {
+            let chunk = build_batch(start, 5_000.min(TOTAL_ROWS - start));
+            exp.write_rows(&chunk).unwrap();
+        }
+        exp.end_object().unwrap();
+        let stats = exp.finish().unwrap();
+        assert_eq!(stats.rows_written, TOTAL_ROWS as u64);
+    }
+    let xlsx_export_ms = xlsx_t0.elapsed().as_millis();
+
+    let xlsx_t1 = std::time::Instant::now();
+    let mut xlsx_in_rows = 0u64;
+    let xlsx_insp = xlsx_fmt
+        .inspect_import_path(&xlsx_path, &xlsx_opts, "auto")
+        .unwrap();
+    let xlsx_total = xlsx_fmt
+        .stream_import_source(
+            &xlsx_path,
+            &xlsx_insp.sources[0].source_id,
+            &xlsx_opts,
+            "auto",
+            2_000,
+            &cancel,
+            &mut |chunk| {
+                xlsx_in_rows += chunk.len() as u64;
+                Ok(())
+            },
+        )
+        .unwrap();
+    let xlsx_import_ms = xlsx_t1.elapsed().as_millis();
+    assert_eq!(xlsx_total, TOTAL_ROWS as u64);
+    assert_eq!(xlsx_in_rows, TOTAL_ROWS as u64);
+    let _ = std::fs::remove_file(&xlsx_path);
+
+    eprintln!(
+        "100k streaming benchmark: CSV export={csv_export_ms}ms import={csv_import_ms}ms | XLSX export={xlsx_export_ms}ms import={xlsx_import_ms}ms"
+    );
 }

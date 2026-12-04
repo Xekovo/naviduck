@@ -15,7 +15,7 @@ icon_assets!(pub ExtraIcons, [
     Funnel, ArrowUpDown, ArrowUp, ArrowDown, Clipboard, Undo2, Save, FileText, GitCommitHorizontal, CircleStop,
     Hash, Binary, Braces, Key, Blocks, FileClock, Pin, ScrollText, ZoomIn, ZoomOut,
     ListTree, WandSparkles, PanelBottom, PanelRight,
-    Download, Upload, FileSpreadsheet,
+    Download, Upload, FileSpreadsheet, Pause, FileUp, FileDown, SlidersHorizontal, ArrowRight,
 ]);
 
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).

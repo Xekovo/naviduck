@@ -4,9 +4,9 @@ use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
     CloseConnection, ExportConnections, ImportConnections, ManageConnections, NewConnection,
-    NewConnectionOf, NewGroup, NewQuery, OpenConsole, OpenExternalQuery, OpenHistoryLog, OpenTool,
-    Refresh, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    NewConnectionOf, NewGroup, NewQuery, OpenConsole, OpenExportWizard, OpenExternalQuery,
+    OpenHistoryLog, OpenImportWizard, OpenTool, Refresh, RunSqlFile, ToggleFocusMode,
+    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -319,6 +319,14 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::submenu(recent_menu(cx)),
             MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
             MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
+            MenuItem::action(
+                t!("menu.import_wizard").to_string(),
+                OpenImportWizard::default(),
+            ),
+            MenuItem::action(
+                t!("menu.export_wizard").to_string(),
+                OpenExportWizard::default(),
+            ),
             MenuItem::separator(),
             MenuItem::action(t!("menu.save").to_string(), query::SaveQuery),
             MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs),

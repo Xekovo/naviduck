@@ -32,6 +32,16 @@ impl Render for PoppedOut {
                     naviduck_transfer::open_export_result_dialog(a.clone(), window, cx);
                 },
             )
+            .on_action(
+                |a: &naviduck_app_state::actions::OpenExportWizard, window, cx| {
+                    naviduck_transfer::open_export_wizard(a.clone(), window, cx);
+                },
+            )
+            .on_action(
+                |a: &naviduck_app_state::actions::OpenImportWizard, window, cx| {
+                    naviduck_transfer::open_import_wizard(a.clone(), window, cx);
+                },
+            )
             .child(TitleBar::new().child(div().flex_1().flex().justify_center().children(title)))
             .child(div().flex_1().min_h_0().child(self.panel.view()))
     }

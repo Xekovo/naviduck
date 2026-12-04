@@ -242,12 +242,19 @@ impl TableViewer {
                         }
                     })),
             )
-            .child(button("import", "file-text", t!("viewer.import").to_string()).disabled(true))
+            .child(
+                button("import", "file-text", t!("viewer.import").to_string())
+                    .disabled(self.busy || self.object.kind != ObjectKind::Table)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.import_wizard(window, cx);
+                    })),
+            )
             .child(
                 button("export", "file-text", t!("viewer.export").to_string())
-                    .disabled(self.busy || self.view.grid.read(cx).model(cx).columns.is_empty())
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.export_result(window, cx);
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                        this.focus_for_menu(window, cx);
+                        this.export_menu(cx).show(event.position(), window, cx);
                     })),
             )
             .child(div().flex_1())

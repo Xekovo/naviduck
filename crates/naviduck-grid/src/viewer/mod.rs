@@ -499,17 +499,48 @@ impl TableViewer {
         });
     }
 
-    pub(crate) fn export_result(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let dataset = self.view.grid.read(cx).export_dataset(cx);
+    pub(crate) fn import_wizard(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let table =
+            (self.object.kind == ObjectKind::Table).then(|| self.object.name.clone().into());
         window.dispatch_action(
-            Box::new(naviduck_app_state::actions::ExportResultSet {
-                title: self.object.name.clone().into(),
-                dataset,
+            Box::new(naviduck_app_state::actions::OpenImportWizard {
                 scope: Some(self.object.scope.clone()),
-                table_name: Some(self.object.name.clone().into()),
+                table,
+                paths: Vec::new(),
             }),
             cx,
         );
+    }
+
+    pub(crate) fn export_menu(&self, cx: &App) -> NativeMenu {
+        let dataset = self.view.grid.read(cx).export_dataset(cx);
+        let no_cols = self.view.grid.read(cx).model(cx).columns.is_empty();
+        let (tables, views) = match self.object.kind {
+            ObjectKind::View | ObjectKind::MaterializedView => {
+                (Vec::new(), vec![self.object.name.clone().into()])
+            }
+            _ => (vec![self.object.name.clone().into()], Vec::new()),
+        };
+        NativeMenu::new()
+            .menu_with_disabled(
+                t!("viewer.export_current").to_string(),
+                no_cols,
+                Box::new(naviduck_app_state::actions::ExportResultSet {
+                    title: self.object.name.clone().into(),
+                    dataset,
+                    scope: Some(self.object.scope.clone()),
+                    table_name: Some(self.object.name.clone().into()),
+                }),
+            )
+            .menu(
+                t!("viewer.export_wizard").to_string(),
+                Box::new(naviduck_app_state::actions::OpenExportWizard {
+                    scope: Some(self.object.scope.clone()),
+                    tables,
+                    views,
+                    queries: Vec::new(),
+                }),
+            )
     }
 
     fn commit_and_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {

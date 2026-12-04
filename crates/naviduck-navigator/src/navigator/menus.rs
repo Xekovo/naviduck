@@ -304,7 +304,17 @@ impl NavigatorPanel {
                             path: None,
                         }),
                     );
-                refresh(with_dump_sql(menu, &scope, Vec::new(), dialect.is_some()))
+                let menu = with_dump_sql(menu, &scope, Vec::new(), dialect.is_some());
+                refresh(with_transfer_wizards(
+                    menu,
+                    &scope,
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    dialect.is_some(),
+                    dialect.is_some(),
+                ))
             }
             Some(Node::Schema(scope)) => {
                 let dialect = Sessions::global(cx).read(cx).dialect(&scope.connection);
@@ -341,36 +351,62 @@ impl NavigatorPanel {
                             path: None,
                         }),
                     );
-                refresh(with_dump_sql(menu, scope, Vec::new(), dialect.is_some()))
+                let menu = with_dump_sql(menu, scope, Vec::new(), dialect.is_some());
+                refresh(with_transfer_wizards(
+                    menu,
+                    scope,
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    dialect.is_some(),
+                    dialect.is_some(),
+                ))
             }
-            Some(Node::Category(scope, k)) => refresh(
-                NativeMenu::new()
-                    .menu_with_disabled(
-                        t!("obj.new_object", kind = kind_label(*k)).to_string(),
-                        *k != ObjectKind::Query
-                            && !Sessions::global(cx)
-                                .read(cx)
-                                .dialect(&scope.connection)
-                                .is_some_and(|d| d.designs_object(*k)),
-                        if *k == ObjectKind::Query {
-                            Box::new(NewQuery)
-                        } else if *k == ObjectKind::Table {
-                            Box::new(NewTable)
-                        } else {
-                            Box::new(OpenDefinition {
-                                scope: scope.clone(),
-                                kind: k.key().into(),
-                                name: None,
-                            })
-                        },
-                    )
-                    .separator()
-                    .submenu(
+            Some(Node::Category(scope, k)) => {
+                let is_rel = Sessions::global(cx)
+                    .read(cx)
+                    .dialect(&scope.connection)
+                    .is_some();
+                let mut menu = NativeMenu::new().menu_with_disabled(
+                    t!("obj.new_object", kind = kind_label(*k)).to_string(),
+                    *k != ObjectKind::Query
+                        && !Sessions::global(cx)
+                            .read(cx)
+                            .dialect(&scope.connection)
+                            .is_some_and(|d| d.designs_object(*k)),
+                    if *k == ObjectKind::Query {
+                        Box::new(NewQuery)
+                    } else if *k == ObjectKind::Table {
+                        Box::new(NewTable)
+                    } else {
+                        Box::new(OpenDefinition {
+                            scope: scope.clone(),
+                            kind: k.key().into(),
+                            name: None,
+                        })
+                    },
+                );
+                if matches!(*k, ObjectKind::Table | ObjectKind::View | ObjectKind::Query) {
+                    menu = with_transfer_wizards(
+                        menu.separator(),
+                        scope,
+                        None,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        is_rel && *k == ObjectKind::Table,
+                        is_rel,
+                    );
+                }
+                refresh(
+                    menu.separator().submenu(
                         t!("obj.manage_groups").to_string(),
                         NativeMenu::new()
                             .menu(t!("obj.new_vgroup").to_string(), Box::new(NewVirtualGroup)),
                     ),
-            ),
+                )
+            }
             Some(Node::VGroup(_, _, g)) => refresh(
                 NativeMenu::new()
                     .menu(
@@ -481,6 +517,16 @@ impl NavigatorPanel {
             )
             .menu(t!("obj.reveal").to_string(), Box::new(RevealQuery))
             .separator()
+            .menu(
+                t!("nav.export_wizard").to_string(),
+                Box::new(OpenExportWizard {
+                    scope: Some(o.scope.clone()),
+                    tables: Vec::new(),
+                    views: Vec::new(),
+                    queries: vec![o.name.clone().into()],
+                }),
+            )
+            .separator()
             .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
     }
 
@@ -582,7 +628,36 @@ impl NavigatorPanel {
             if !dump_tables.iter().any(|name| name.as_ref() == o.name) {
                 dump_tables = vec![o.name.clone().into()];
             }
+            menu = with_transfer_wizards(
+                menu,
+                &o.scope,
+                Some(o.name.clone().into()),
+                dump_tables.clone(),
+                Vec::new(),
+                Vec::new(),
+                d.is_some(),
+                d.is_some(),
+            );
             menu = with_dump_sql(menu, &o.scope, dump_tables, d.is_some());
+        } else if matches!(o.kind, ObjectKind::View | ObjectKind::MaterializedView) {
+            let mut export_views: Vec<SharedString> = crate::ops::selected_objects(cx)
+                .into_iter()
+                .filter(|item| item.kind == o.kind && item.scope == o.scope)
+                .map(|item| SharedString::from(item.name))
+                .collect();
+            if !export_views.iter().any(|name| name.as_ref() == o.name) {
+                export_views = vec![o.name.clone().into()];
+            }
+            menu = with_transfer_wizards(
+                menu,
+                &o.scope,
+                None,
+                Vec::new(),
+                export_views,
+                Vec::new(),
+                d.is_some(),
+                d.is_some(),
+            );
         }
         let vgroups = VirtualGroups::global(cx).read(cx);
         let add = vgroups
@@ -620,6 +695,38 @@ impl NavigatorPanel {
         )
         .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn with_transfer_wizards(
+    menu: NativeMenu,
+    scope: &Scope,
+    import_table: Option<SharedString>,
+    export_tables: Vec<SharedString>,
+    export_views: Vec<SharedString>,
+    export_queries: Vec<SharedString>,
+    import_enabled: bool,
+    export_enabled: bool,
+) -> NativeMenu {
+    menu.menu_with_disabled(
+        t!("nav.import_wizard").to_string(),
+        !import_enabled,
+        Box::new(OpenImportWizard {
+            scope: Some(scope.clone()),
+            table: import_table,
+            paths: Vec::new(),
+        }),
+    )
+    .menu_with_disabled(
+        t!("nav.export_wizard").to_string(),
+        !export_enabled,
+        Box::new(OpenExportWizard {
+            scope: Some(scope.clone()),
+            tables: export_tables,
+            views: export_views,
+            queries: export_queries,
+        }),
+    )
 }
 
 fn with_dump_sql(

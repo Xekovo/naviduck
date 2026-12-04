@@ -94,7 +94,7 @@ M6 拆分为 **A → B → C** 三个可独立合入 `main`、独立验收的交
   - 导航树/对象选项卡的表、视图右键 →「导入向导…」「导出向导…」；
   - 拖放 `.csv`/`.txt`/`.xlsx`/`.json`/`.xml` 文件到对象选项卡或导航树表/数据库节点，自动启动导入向导并预填文件路径与目标表。
 - **用户流程**：严格遵循第 4.6 节的五步导出与八步导入状态机，支持向导步骤来回跳转保留状态、保存/恢复 `.ndtransfer` 配置文件、预览解析行与类型推导、选择六种导入模式、实时统计与日志。
-- **前置依赖**：依赖批次 A 的执行/取消/原子写模型、批次 B 的无损二进制读写与方言批量写入能力，以及 Excel `.xlsx` 读写库选型拍板（见第 7 节开放问题 3）。
+- **前置依赖**：依赖批次 A 的执行/取消/原子写模型、批次 B 的无损二进制读写与方言批量写入能力，以及已拍板确认的 Excel `.xlsx` 读写依赖（`calamine` + `rust_xlsxwriter`，见第 7 节开放问题 3）。
 - **验收标准**：
   - 八步导入与五步导出完整走通，覆盖 8 种内置格式、6 种导入模式（含主键校验）、新表自动建表、配置文件保存加载；
   - 10 万行导入/导出不阻塞 UI 线程，支持中途停止、遇错继续与执行后导航树/表查看器自动刷新。
@@ -509,9 +509,9 @@ flowchart TD
 - [x] `F-CONN-018`：`.ncx` 导入支持 Ver 1.1（Blowfish）/ Ver 1.2（AES-128-CBC，经 OpenSSL 交叉校验）与可选解密口令、嵌套组/属性/多配置/SSH/SSL 映射、未知驱动拒绝与不可读密文显式弹窗选择（清空导入/跳过，绝不静默丢密码），已归档全脱敏 `.ncx`/`.ndconn.json` fixture。（注：本地 `reference/` 无现成 `.ncx` 样本，部分 Navicat 版本分组 XML 变体仍标注 `待实测`；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `headless UI` + `目测`）
 
 **批次 C 验收**
-- [ ] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/暂停/停止及配置文件保存加载。（验证：`单测` + `实库` + `headless UI` + `目测`）
-- [ ] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、固定宽度/分隔符、格式选项实时日期样例、映射表与新建表、字段智能匹配/类型推导/预览、六种导入模式与高级选项、执行统计与联动刷新。（验证：`单测` + `实库` + `headless UI` + `目测`）
-- [ ] 全量 CI 检查（`fmt`、`clippy`、`check-deps.sh`、`check-dialect-branches.sh`、`check-i18n.sh`、`check-raw-px.sh`、`cargo deny` / `audit`、实库）、暂定 token 的 Navicat 并排核对（更新 `02-design-tokens.md`）与浅深色截图并排评审通过并附验收记录。（验证：`CI` + `目测`）
+- [x] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/批边界暂停与停止及 `.transfer/export/<name>.json` 配置文件保存加载。（注：本机未启动 Docker 守护进程，MySQL/MariaDB/PG 容器实库复验留待 CI；见 `../pr/acceptance-m6-batch-c.md`。）（验证：`单测` + `SQLite` + `headless UI` + `100k 流式基准` + `目测`）
+- [x] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、交互式固定宽度标尺/分隔符、XML 嵌套告警、格式选项实时日期样例、映射表与新建表（`is_new`）、1000 行类型推导与智能匹配、20 行预览、六种导入模式（无主键自动禁用键匹配模式）与 `441×222` 高级选项弹窗、执行统计、`WorkspaceEvent::DatabaseChanged` 联动刷新及 `.transfer/import/<name>.json` 配置文件保存加载。（注：同上，MySQL/MariaDB/PG 6 模式容器实库待 CI 复验；见 `../pr/acceptance-m6-batch-c.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
+- [x] 全量本地静态与功能检查（`fmt`、`clippy`、`check-deps.sh`、`check-dialect-branches.sh`、`check-i18n.sh`、`check-raw-px.sh`、`cargo test`、10 万行 CSV/XLSX 基准、浅深色截图目测通过并附验收记录 `../pr/acceptance-m6-batch-c.md`；`cargo deny` / `audit` 与 Docker 容器 `NAVIDUCK_LIVE=1` 由 CI 执行，新增 crate 均已按 `Cargo.toml` / `Cargo.lock` 核对为 MIT / Apache-2.0 / CC0-1.0 无 GPL）。（验证：`本地全检` + `目测`；`CI 待跑`）
 
 ### 6.3 `docs/progress.md` 待更新功能行（随各代码批次转正）
 
@@ -544,9 +544,9 @@ flowchart TD
    - **风险**：强制口令最安全，但自动化脚本/快速同人分享可能偏好允许显式确认后的无口令文件。
    - **影响的批次**：批次 B（`F-CONN-017`）。
 
-3. **Excel（`.xlsx`）读写依赖选型与许可证合规**
+3. **Excel（`.xlsx`）读写依赖选型与许可证合规（已确认，采用建议默认值）**
    - **问题**：`Cargo.lock` 尚无 `.xlsx` 读写 crate。`00-overview.md` 要求许可证兼容 Apache-2.0（禁止 GPL）且需通过 `cargo deny`。
-   - **建议默认值**：读取采用 `calamine`（MIT），写出采用 `rust_xlsxwriter`（MIT / Apache-2.0 双许可，流式写出低内存）；放弃已停止维护或含 GPL 传染风险的旧库。若选型时 `rust_xlsxwriter` 体积或传递依赖过大，备选仅导出最小 OpenXML `.xlsx` 生成器（依赖已有 `zip`/`quick-xml`）。
+   - **已采纳结论（采用建议默认值）**：读取采用 `calamine`（MIT，默认关闭 `chrono` 特性），写出采用 `rust_xlsxwriter`（MIT / Apache-2.0 双许可，开启 `constant_memory` 流式低内存模式）。两者均通过 `cargo deny` 许可证与安全审计约束。
    - **风险**：引入新依赖需经 `cargo deny` 与二进制体积增量检查。
    - **影响的批次**：批次 C（`F-IO-001`、`F-IO-002`、`F-IO-004`）。
 

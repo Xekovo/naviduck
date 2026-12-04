@@ -77,6 +77,39 @@ pub enum ExplainStyle {
     PlanTable,
 }
 
+/// How a dialect writes native `INSERT` + conflict update (`Append/Update` import mode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpsertStrategy {
+    /// `INSERT INTO ... VALUES ... ON DUPLICATE KEY UPDATE ...` (MySQL / MariaDB).
+    MySqlOnDuplicateKey,
+    /// `INSERT INTO ... VALUES ... ON CONFLICT (...) DO UPDATE SET ...` (PostgreSQL / SQLite).
+    OnConflictDoUpdate,
+    /// Probe existing match keys and emit `UPDATE` / `INSERT` statements (fallback).
+    KeyProbe,
+}
+
+/// How a dialect skips duplicate key rows (`Append without update` import mode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertIgnoreStrategy {
+    /// `INSERT IGNORE INTO ...` (MySQL / MariaDB).
+    MySqlInsertIgnore,
+    /// `INSERT INTO ... VALUES ... ON CONFLICT (...) DO NOTHING` (PostgreSQL / SQLite).
+    OnConflictDoNothing,
+    /// Probe existing match keys and emit `INSERT` only for missing keys (fallback).
+    KeyProbe,
+}
+
+/// Column definition synthesized when creating a new target table during import (`Is New`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportColumnDef {
+    pub name: String,
+    pub sql_type: String,
+    pub length: Option<u32>,
+    pub scale: Option<u32>,
+    pub nullable: bool,
+    pub primary_key: bool,
+}
+
 /// What a product can do, apart from the SQL it writes. Grouped rather than one trait method per
 /// flag: a reader sees the whole list at once, and a new dialect fills in one value.
 ///
@@ -316,6 +349,165 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     /// (for example `GO` in T-SQL or `/` in Oracle PL/SQL).
     fn dump_routine_terminator(&self) -> Option<&'static str> {
         None
+    }
+    /// Strategy for `Append/Update` import writes.
+    fn upsert_strategy(&self) -> UpsertStrategy {
+        UpsertStrategy::KeyProbe
+    }
+    /// Strategy for `Append without update` import writes.
+    fn insert_ignore_strategy(&self) -> InsertIgnoreStrategy {
+        InsertIgnoreStrategy::KeyProbe
+    }
+    /// Session-scoped `(disable_fk_sql, enable_fk_sql)` statements for the Import Wizard
+    /// "Ignore foreign key constraints" switch, or `None` when unsupported cleanly.
+    fn import_fk_check_sql(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
+    /// Generates a `CREATE TABLE` DDL statement for a new target table created by the Import Wizard.
+    fn create_table_sql(&self, scope: &Scope, table: &str, columns: &[ImportColumnDef]) -> String {
+        let target = self.qualified(scope, table);
+        let mut defs = Vec::with_capacity(columns.len() + 1);
+        let mut pk_cols = Vec::new();
+        for col in columns {
+            let ty = format_import_column_type(col);
+            let null_clause = if col.nullable && !col.primary_key {
+                ""
+            } else {
+                " NOT NULL"
+            };
+            defs.push(format!("{} {ty}{null_clause}", self.quote_ident(&col.name)));
+            if col.primary_key {
+                pk_cols.push(self.quote_ident(&col.name));
+            }
+        }
+        if !pk_cols.is_empty() {
+            defs.push(format!("PRIMARY KEY ({})", pk_cols.join(", ")));
+        }
+        format!("CREATE TABLE {target} ({})", defs.join(", "))
+    }
+    /// Generates a native batch upsert statement for `Append/Update`, or `None` when the dialect
+    /// uses key-probing transactions.
+    fn upsert_batch_sql(
+        &self,
+        scope: &Scope,
+        table: &str,
+        columns: &[String],
+        key_columns: &[String],
+        value_tuples: &[Vec<String>],
+    ) -> Option<String> {
+        if columns.is_empty() || value_tuples.is_empty() || key_columns.is_empty() {
+            return None;
+        }
+        let target = self.qualified(scope, table);
+        let col_list = columns
+            .iter()
+            .map(|c| self.quote_ident(c))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let values_sql = value_tuples
+            .iter()
+            .map(|tuple| format!("({})", tuple.join(", ")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        match self.upsert_strategy() {
+            UpsertStrategy::KeyProbe => None,
+            UpsertStrategy::MySqlOnDuplicateKey => {
+                let non_keys: Vec<_> = columns
+                    .iter()
+                    .filter(|c| !key_columns.iter().any(|k| k == *c))
+                    .collect();
+                let updates = if non_keys.is_empty() {
+                    key_columns
+                        .iter()
+                        .map(|c| {
+                            let q = self.quote_ident(c);
+                            format!("{q} = VALUES({q})")
+                        })
+                        .collect::<Vec<_>>()
+                } else {
+                    non_keys
+                        .iter()
+                        .map(|c| {
+                            let q = self.quote_ident(c);
+                            format!("{q} = VALUES({q})")
+                        })
+                        .collect::<Vec<_>>()
+                };
+                Some(format!(
+                    "INSERT INTO {target} ({col_list}) VALUES {values_sql} ON DUPLICATE KEY UPDATE {}",
+                    updates.join(", ")
+                ))
+            }
+            UpsertStrategy::OnConflictDoUpdate => {
+                let conflict_cols = key_columns
+                    .iter()
+                    .map(|k| self.quote_ident(k))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let non_keys: Vec<_> = columns
+                    .iter()
+                    .filter(|c| !key_columns.iter().any(|k| k == *c))
+                    .collect();
+                if non_keys.is_empty() {
+                    Some(format!(
+                        "INSERT INTO {target} ({col_list}) VALUES {values_sql} ON CONFLICT ({conflict_cols}) DO NOTHING"
+                    ))
+                } else {
+                    let updates = non_keys
+                        .iter()
+                        .map(|c| {
+                            let q = self.quote_ident(c);
+                            format!("{q} = EXCLUDED.{q}")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    Some(format!(
+                        "INSERT INTO {target} ({col_list}) VALUES {values_sql} ON CONFLICT ({conflict_cols}) DO UPDATE SET {updates}"
+                    ))
+                }
+            }
+        }
+    }
+    /// Generates a native duplicate-skipping `INSERT` batch for `Append without update`, or `None`
+    /// when the dialect uses key-probing transactions.
+    fn insert_ignore_batch_sql(
+        &self,
+        scope: &Scope,
+        table: &str,
+        columns: &[String],
+        key_columns: &[String],
+        value_tuples: &[Vec<String>],
+    ) -> Option<String> {
+        if columns.is_empty() || value_tuples.is_empty() || key_columns.is_empty() {
+            return None;
+        }
+        let target = self.qualified(scope, table);
+        let col_list = columns
+            .iter()
+            .map(|c| self.quote_ident(c))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let values_sql = value_tuples
+            .iter()
+            .map(|tuple| format!("({})", tuple.join(", ")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        match self.insert_ignore_strategy() {
+            InsertIgnoreStrategy::KeyProbe => None,
+            InsertIgnoreStrategy::MySqlInsertIgnore => Some(format!(
+                "INSERT IGNORE INTO {target} ({col_list}) VALUES {values_sql}"
+            )),
+            InsertIgnoreStrategy::OnConflictDoNothing => {
+                let conflict_cols = key_columns
+                    .iter()
+                    .map(|k| self.quote_ident(k))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Some(format!(
+                    "INSERT INTO {target} ({col_list}) VALUES {values_sql} ON CONFLICT ({conflict_cols}) DO NOTHING"
+                ))
+            }
+        }
     }
     fn is_system_database(&self, name: &str) -> bool;
     fn is_system_schema(&self, name: &str) -> bool;
@@ -874,6 +1066,22 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     }
 }
 
+/// Formats an imported column's SQL type together with optional `(length)` / `(length, scale)`.
+pub fn format_import_column_type(col: &ImportColumnDef) -> String {
+    let ty = col.sql_type.trim();
+    if ty.is_empty() {
+        return "TEXT".to_string();
+    }
+    if ty.contains('(') {
+        return ty.to_string();
+    }
+    match (col.length, col.scale) {
+        (Some(len), Some(scale)) if len > 0 => format!("{ty}({len}, {scale})"),
+        (Some(len), None) if len > 0 => format!("{ty}({len})"),
+        _ => ty.to_string(),
+    }
+}
+
 /// Uppercase hexadecimal encoding for dialect `blob_literal` implementations.
 pub fn encode_upper_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -1110,5 +1318,153 @@ mod tests {
         assert!(rename("CREATE TABLE \"film\" (id)", "actor").is_none());
         assert!(rename("CREATE VIEW \"actor\" AS SELECT 1", "actor").is_none());
         assert!(rename("CREATE TABLE (id)", "actor").is_none());
+    }
+
+    #[derive(Debug)]
+    struct TestDialect(UpsertStrategy, InsertIgnoreStrategy);
+
+    impl Dialect for TestDialect {
+        fn id(&self) -> &'static str {
+            "test"
+        }
+        fn lex(&self) -> Lex {
+            Lex::SQLITE
+        }
+        fn quote_ident(&self, name: &str) -> String {
+            format!("\"{}\"", name.replace('"', "\"\""))
+        }
+        fn string_literal(&self, value: &str) -> String {
+            format!("'{}'", value.replace('\'', "''"))
+        }
+        fn qualify_prefix<'a>(&self, scope: &'a Scope) -> Option<&'a str> {
+            scope.schema.as_deref()
+        }
+        fn object_kinds(&self) -> &'static [ObjectKind] {
+            &[ObjectKind::Table]
+        }
+        fn begin_transaction(&self) -> &'static str {
+            "BEGIN"
+        }
+        fn is_system_database(&self, _: &str) -> bool {
+            false
+        }
+        fn is_system_schema(&self, _: &str) -> bool {
+            false
+        }
+        fn extra_keywords(&self) -> &'static [&'static str] {
+            &[]
+        }
+        fn extra_functions(&self) -> &'static [&'static str] {
+            &[]
+        }
+        fn rename_object(&self, _: &Scope, _: ObjectKind, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn duplicate_table(
+            &self,
+            _: &Scope,
+            _: &str,
+            _: &str,
+            _: bool,
+            _: Option<&str>,
+        ) -> Option<Vec<String>> {
+            None
+        }
+        fn console_prompt(&self, _: &str, _: bool, _: bool) -> String {
+            ">".into()
+        }
+        fn context_selection(&self) -> ContextSelection {
+            ContextSelection::File
+        }
+        fn features(&self) -> DialectFeatures {
+            DialectFeatures::default()
+        }
+        fn table_option_style(&self) -> TableOptionStyle {
+            TableOptionStyle::TableFlags
+        }
+        fn explain_style(&self) -> ExplainStyle {
+            ExplainStyle::QueryPlanRows
+        }
+        fn upsert_strategy(&self) -> UpsertStrategy {
+            self.0
+        }
+        fn insert_ignore_strategy(&self) -> InsertIgnoreStrategy {
+            self.1
+        }
+    }
+
+    #[test]
+    fn generates_create_table_upsert_and_insert_ignore_sql() {
+        let scope = Scope::new("c1", "db", Some("public".into()));
+        let pg_like = TestDialect(
+            UpsertStrategy::OnConflictDoUpdate,
+            InsertIgnoreStrategy::OnConflictDoNothing,
+        );
+        let ddl = pg_like.create_table_sql(
+            &scope,
+            "items",
+            &[
+                ImportColumnDef {
+                    name: "id".into(),
+                    sql_type: "INTEGER".into(),
+                    length: None,
+                    scale: None,
+                    nullable: false,
+                    primary_key: true,
+                },
+                ImportColumnDef {
+                    name: "price".into(),
+                    sql_type: "DECIMAL".into(),
+                    length: Some(10),
+                    scale: Some(2),
+                    nullable: true,
+                    primary_key: false,
+                },
+            ],
+        );
+        assert_eq!(
+            ddl,
+            "CREATE TABLE \"public\".\"items\" (\"id\" INTEGER NOT NULL, \"price\" DECIMAL(10, 2), PRIMARY KEY (\"id\"))"
+        );
+
+        let cols = vec!["id".to_string(), "price".to_string()];
+        let keys = vec!["id".to_string()];
+        let tuples = vec![vec!["1".to_string(), "9.50".to_string()]];
+        assert_eq!(
+            pg_like
+                .upsert_batch_sql(&scope, "items", &cols, &keys, &tuples)
+                .unwrap(),
+            "INSERT INTO \"public\".\"items\" (\"id\", \"price\") VALUES (1, 9.50) ON CONFLICT (\"id\") DO UPDATE SET \"price\" = EXCLUDED.\"price\""
+        );
+        assert_eq!(
+            pg_like
+                .insert_ignore_batch_sql(&scope, "items", &cols, &keys, &tuples)
+                .unwrap(),
+            "INSERT INTO \"public\".\"items\" (\"id\", \"price\") VALUES (1, 9.50) ON CONFLICT (\"id\") DO NOTHING"
+        );
+
+        let mysql_like = TestDialect(
+            UpsertStrategy::MySqlOnDuplicateKey,
+            InsertIgnoreStrategy::MySqlInsertIgnore,
+        );
+        assert_eq!(
+            mysql_like
+                .upsert_batch_sql(&scope, "items", &cols, &keys, &tuples)
+                .unwrap(),
+            "INSERT INTO \"public\".\"items\" (\"id\", \"price\") VALUES (1, 9.50) ON DUPLICATE KEY UPDATE \"price\" = VALUES(\"price\")"
+        );
+        assert_eq!(
+            mysql_like
+                .insert_ignore_batch_sql(&scope, "items", &cols, &keys, &tuples)
+                .unwrap(),
+            "INSERT IGNORE INTO \"public\".\"items\" (\"id\", \"price\") VALUES (1, 9.50)"
+        );
+
+        let probe = TestDialect(UpsertStrategy::KeyProbe, InsertIgnoreStrategy::KeyProbe);
+        assert!(
+            probe
+                .upsert_batch_sql(&scope, "items", &cols, &keys, &tuples)
+                .is_none()
+        );
     }
 }

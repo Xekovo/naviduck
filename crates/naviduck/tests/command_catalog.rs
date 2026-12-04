@@ -34,7 +34,7 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     let commands = read_commands(cx);
     assert_eq!(
         commands.len(),
-        117,
+        119,
         "update this count deliberately when adding or removing a built-in command"
     );
     let ids: HashSet<_> = commands.iter().map(|command| command.id.as_str()).collect();

@@ -18,9 +18,9 @@ use gpui_kit::{
 use naviduck_app_state::actions::{
     DesignField, DesignTable, DumpSqlFile, ExportConnections, ExportResultSet, ImportConnections,
     InsertText, NewQuery, NewQueryText, NewTable, OpenConnection, OpenConsole, OpenDefinition,
-    OpenExternalQuery, OpenExternalQueryPath, OpenHistoryLog, OpenKey, OpenObject, OpenTool,
-    RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    OpenExportWizard, OpenExternalQuery, OpenExternalQueryPath, OpenHistoryLog, OpenImportWizard,
+    OpenKey, OpenObject, OpenTool, RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -1206,6 +1206,12 @@ impl Render for MainWindow {
             }))
             .on_action(cx.listener(|_, a: &ExportResultSet, window, cx| {
                 naviduck_transfer::open_export_result_dialog(a.clone(), window, cx);
+            }))
+            .on_action(cx.listener(|_, a: &OpenExportWizard, window, cx| {
+                naviduck_transfer::open_export_wizard(a.clone(), window, cx);
+            }))
+            .on_action(cx.listener(|_, a: &OpenImportWizard, window, cx| {
+                naviduck_transfer::open_import_wizard(a.clone(), window, cx);
             }))
             .on_action(cx.listener(|_, _: &ExportConnections, window, cx| {
                 naviduck_transfer::open_export_connections_dialog(window, cx);

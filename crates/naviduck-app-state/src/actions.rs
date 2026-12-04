@@ -349,6 +349,25 @@ pub struct DumpSqlFile {
 // Connection export/import dialogs (`F-CONN-017`, `F-CONN-018`).
 gpui_kit::actions!(transfer, [ExportConnections, ImportConnections]);
 
+/// Opens the 5-step Export Wizard (`F-IO-002`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = transfer, no_json)]
+pub struct OpenExportWizard {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub tables: Vec<SharedString>,
+    pub views: Vec<SharedString>,
+    pub queries: Vec<SharedString>,
+}
+
+/// Opens the 8-step Import Wizard (`F-IO-001`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = transfer, no_json)]
+pub struct OpenImportWizard {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub table: Option<SharedString>,
+    pub paths: Vec<std::path::PathBuf>,
+}
+
 /// Opens a specific external `.sql` file directly in a new query editor tab.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = query, no_json)]
