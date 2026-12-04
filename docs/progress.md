@@ -18,7 +18,7 @@
 | M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 未开始 | | 03-plugin-api | |
-| M6 导入导出 | 进行中 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）与批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）已落地并通过单测、SQLite 实库往返、headless UI、静态检查及浅深色截图目测；批次 C 待开始 |
+| M6 导入导出 | 部分 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；本机未启用 Docker 与未装 `cargo-deny`，三服务端容器 `NAVIDUCK_LIVE=1` 与依赖审计待 CI 复验 |
 | M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
@@ -359,16 +359,18 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-TOOL-001 服务器监控 | 完成 | 同上 | 进程、变量、状态，当前页有选中态，自动刷新走当前页。PostgreSQL 结束进程用 `pg_cancel_backend`，变量页只读。移到新窗口不停止刷新。SQLite 不提供 |
 | F-TOOL-002 在库中查找 | 完成 | 同上 | ⇧⌘F。包含、全字、前缀、正则和区分大小写。非法正则在查找时报告，不发给服务器。SQLite 正则在计划阶段拒绝；MySQL 区分大小写的 LIKE 用 `LIKE BINARY`，正则在模式前加 `(?-i)`。结果仍是文本，不能双击。数据搜索每个对象最多 100 行 |
 
-### M6 批次 A / B（最小闭环与迁移备份）
+### M6 导入与导出（批次 A / B / C）
 
 | 功能 | 状态 | 验证 | 说明 |
 | --- | --- | --- | --- |
 | F-QRY-015 运行 SQL 文件 | 部分 | `naviduck-sql` 流式切分单测、`naviduck-transfer` 编解码与执行单测、`dialogs` headless UI、`m6-run-sql-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-a.md) | 已完成 BOM/严格字符解码、`ScriptSplitter` 流式切分、取消句柄与标志位、遇错继续、`AUTOCOMMIT=0`（含 PostgreSQL `SAVEPOINT` 隔离）、`outcome_unknown` 不重放、连接关闭中断与 Navigator 右键/文件拖放入口；因本机未启动 Docker，MySQL/MariaDB/PG 容器实库与 50 MB 压测留待 CI/环境补充，完成后转「完成」 |
-| F-IO-003 导出结果集 | 部分 | `naviduck-transfer` CSV/SQL 编解码与原子写单测、`dialogs` headless UI、`m6-export-result-*` 浅深色截图 | 表查看器与查询结果网格支持当前结果/矩形选区导出为 CSV 与 SQL `INSERT`；覆盖确认与同目录临时文件原子写生效；SQLite `(BLOB) N bytes` 占位单元格提示；NoSQL 网格隐藏 SQL 格式；批次 C 补齐其余格式后转全量「完成」 |
-| F-IO-004 插件格式（M6 注册表部分） | 部分 | `naviduck-app-state` 注册表单测、`scripts/check-deps.sh` | `FormatRegistry` 与 `TransferFormat` / `SqlSyntax` 契约已在 `naviduck-app-state`/`naviduck-model` 落地，内置注册 `csv`/`sql`；JS 插件加载留 M5 |
+| F-IO-003 导出结果集 | 完成 | `naviduck-transfer` 8 格式编解码、`fixtures_import` 往返与原子写单测、`dialogs` headless UI、`m6-export-result-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md) | 表查看器（菜单选择「导出当前结果…」/「导出向导…」）与查询结果网格支持当前结果/矩形选区导出为全部 8 种内置格式（`csv`/`txt`/`xlsx`/`json`/`xml`/`html`/`markdown`/`sql`）；`.xlsx` 自动禁用编码选择器；覆盖确认与同目录临时文件原子写生效；SQLite `(BLOB) N bytes` 占位单元格提示；NoSQL 网格隐藏 SQL 格式 |
+| F-IO-004 插件格式（M6 注册表部分） | 部分 | `naviduck-app-state` 注册表单测、`dialogs`、`scripts/check-deps.sh` | `FormatRegistry` 与扩展 `TransferFormat` / `StreamExporter` / `SqlSyntax` 契约已在 `naviduck-app-state`/`naviduck-model` 落地，全部 8 种内置格式（`csv`/`txt`/`xlsx`/`json`/`xml`/`html`/`sql`/`markdown`）以 `Source::Builtin` 注册；JS 插件加载留 M5 |
 | F-QRY-016 转储 SQL 文件 | 部分 | 6 驱动 `read_export_batch` 实现与 SQLite/PG 单测、`naviduck-transfer` SQLite 转储→回放往返回归、`fixtures_import` DM8/MSSQL/Oracle 能力测试、`dialogs` headless UI、`m6-dump-sql-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | 外键拓扑序、无损 BLOB/精确数值、方言 prologue/epilogue/`DELIMITER`/`GO`/`/`、不支持对象显式跳过日志、原子写与完成后在查询编辑器/外部编辑器/Finder 打开均已落地；因本机未启 Docker，MySQL/MariaDB/PG 容器实库往返待 CI/环境补齐后转「完成」 |
 | F-CONN-017 导出与导入连接 | 完成 | `naviduck-transfer::conn_bundle` 单测、`fixtures_import`、`dialogs` headless UI（含主密码解锁、空口令明文二次确认、冲突替换与已开连接重连提示）、`m6-export-conn-*`/`m6-import-conflict-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | `.ndconn.json` v1、保留 `profiles + active` 与祖先组层级、Argon2id + XChaCha20-Poly1305 口令加密、组环/高版本/损坏拒绝、ID 重映射、全 profile 重加密与原子落盘 |
 | F-CONN-018 导入 Navicat `.ncx` | 完成 | `naviduck-transfer::ncx` 单测（含 OpenSSL 交叉验证）、脱敏 `sample_v12.ncx`/`corrupted.ncx` fixture 回归、`dialogs` headless UI 坏密文守卫测试、`m6-import-conn-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | 支持 Ver 1.1 Blowfish / Ver 1.2 AES-128-CBC 与可选口令解密、嵌套组/多配置/SSH/SSL 映射、未知驱动拒绝与坏密文显式弹窗选择（清空导入/跳过，绝不静默丢凭据）；本地 `reference/` 无现成 `.ncx` 样本，个别版本分组变体标注待实测 |
+| F-IO-002 导出向导 | 部分 | `naviduck-transfer` 编解码与流式导出单测、`fixtures_import` 8 格式往返与 10 万行 CSV/XLSX 基准、`dialogs` headless UI（含 `800×500` 窄窗、查询跳过第 3 步与配置文件读写）、`m6-export-wizard-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md) | 五步导出向导（`720×620`）覆盖全部 8 种内置格式、表/视图/已保存查询（排除无标题查询，全为查询时自动跳过第 3 步）、无损 `read_export_batch` + `constant_memory` 流式 `.xlsx`、批边界暂停/恢复不占库锁、时间戳与同文件多对象、`.transfer/export/<name>.json` 配置文件及「文件」菜单/导航器/对象栏/表查看器/命令面板入口；MySQL/MariaDB/PG 容器实库待 CI 补验后转「完成」 |
+| F-IO-001 导入向导 | 部分 | `naviduck-transfer::pipeline` 类型推导/智能匹配/SQLite 6 模式回归、`naviduck-sql` Dialect import SQL 测试、`dialogs` 8 步 UI（含嵌套 XML 告警、`441×222` 高级选项、`DatabaseChanged` 联动刷新）、`m6-import-wizard-*`/`m6-import-wizard-adv-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md) | 八步导入向导（`754×506` + `441×222` 高级弹窗）覆盖 CSV/TXT/XLSX/JSON/XML、交互式固定宽度标尺/分隔符、XML 嵌套告警、实时日期预览、1000 行类型推导与智能匹配、20 行预览、`is_new` 建表、全部 6 种导入模式（`Append`/`Update`/`AppendOrUpdate`/`AppendWithoutUpdate`/`Delete`/`Copy`，MySQL/PG/SQLite 走原生批量 DDL/Upsert，其他方言走 `KeyProbe` 回退，无主键禁用键匹配模式）、`WorkspaceEvent::DatabaseChanged`、外部文件拖放与导航器/对象栏/表查看器入口；MySQL/PG 容器 6 模式实库待 CI 补验后转「完成」 |
 
 ### M14 Oracle
 
@@ -396,7 +398,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
-| M6 批次 A / B 的 `NAVIDUCK_LIVE=1` 容器实库测试、50 MB SQL 性能压测及本地 `cargo deny` 审计未在本机执行（Docker 未运行且本地未装 `cargo-deny`）；本地 `reference/` 无现成 `.ncx` 样本 | M6 批次 A / B | 在 CI 或启动 Docker 后补齐三库实库回归与 `cargo deny`；批次 B 已落地 6 驱动无损 `read_export_batch` 与 SQLite 完整转储→回放回归；待拿到真实 Navicat `.ncx` 样本后再复核嵌套组变体 |
+| M6 批次 A / B / C 的 `NAVIDUCK_LIVE=1` 容器实库测试、50 MB SQL 性能压测及本地 `cargo deny` 审计未在本机执行（Docker 未运行且本地未装 `cargo-deny`）；本地 `reference/` 无现成 `.ncx` 样本 | M6 批次 A / B / C | 在 CI 或启动 Docker 后补齐三库实库回归（含批次 C 六导入模式与大表一致性）及 `cargo deny` / `audit`；批次 B 已落地 6 驱动无损 `read_export_batch` 与 SQLite 完整转储→回放回归，批次 C 已落地 8 格式往返、10 万行 CSV/XLSX 流式基准与 SQLite 六模式端到端回归；待拿到真实 Navicat `.ncx` 样本后再复核嵌套组变体 |
 | Oracle Thin beta.6 未公开 cancel/break，超时恢复失败可使会话失效；TLS/SSH 尚未实测，时区值转 UTC | M14 基础接入 | 已完成基础接入，停止/设计入口按能力禁用，会话失效与结果未知不重放 SQL；取消/TLS/SSH/设计器/复杂类型/大值写回/原始时区及其他版本平台暂缓，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | Linux/Windows 窗口内菜单高 28pt 为暂定适配值；本轮仅在 Linux 验证，Windows 与 macOS 原生回归、窄窗口及各动态菜单组合待验 | M1 跨平台修复 | 按 [验收记录](pr/acceptance-cross-platform-settings.md) 在对应平台补验；除设置 Ctrl+, 外，其余历史 Cmd 快捷键的跨平台适配另行处理 |
 | Redis 键编辑器成员区是简单行列表（无 DataTable 列宽/单元格编辑器），String 用单行输入；命令面板（批次 3）、浅深色截图、headless UI 测试未做 | M14 | 批次 3 补命令面板与截图；DataTable 化与分页读值按 Navicat 并排实测后决定 |

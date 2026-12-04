@@ -267,3 +267,7 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 - `transfer::LOG_VIEW_HEIGHT`：`240` pt，源自 `nib:ExportWizardExecuteLogModule` / `ImportWizardStartImportModule`（241/242 pt）。
 - `transfer::LIST_BOX_HEIGHT`：`210` pt，暂定（导出/导入连接勾选列表滚动区高度）。
 - `transfer::FOOTER_HEIGHT`：`52` pt，暂定（对齐向导与执行弹窗底栏高度）。
+- `transfer::EXPORT_WIZARD_WIDTH` / `EXPORT_WIZARD_HEIGHT`：`720 × 620` pt，源自 `nib:ExportWizardWindowController/NSWindowRect`。
+- `transfer::IMPORT_WIZARD_WIDTH` / `IMPORT_WIZARD_HEIGHT`：`754 × 506` pt，源自 `nib:ImportWizardWindowController/NSWindowRect`。
+- `transfer::IMPORT_MODE_ADV_WIDTH` / `IMPORT_MODE_ADV_HEIGHT`：`441 × 222` pt，源自 `nib:ImportWizardImportModeModule/NSWindowRect`。
+- `transfer::WIZARD_MARGIN`（`48` pt）、`transfer::WIZARD_STEP_NAV_WIDTH`（`180` pt）、`transfer::EXPORT_WIZARD_BODY_HEIGHT`（`430` pt）、`transfer::IMPORT_WIZARD_BODY_HEIGHT`（`340` pt）、`transfer::PREVIEW_HEIGHT`（`150` pt）、`transfer::RULER_HEIGHT`（`54` pt）、`transfer::MAPPING_TABLE_HEIGHT`（`190` pt）：暂定（五步导出与八步导入向导表单/标尺/预览区高度及窄窗口夹紧边距，待并排目测 / AX 实测）。
