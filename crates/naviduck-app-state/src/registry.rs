@@ -262,6 +262,28 @@ macro_rules! global_registry {
 
 global_registry!(CommandRegistry, CommandInfo);
 
+/// Streaming destination opened for a format during wizard export.
+pub trait StreamExporter: Send {
+    fn begin_object(
+        &mut self,
+        name: &str,
+        columns: &[naviduck_model::transfer::ExportColumn],
+    ) -> Result<(), naviduck_model::transfer::TransferError>;
+
+    fn write_rows(
+        &mut self,
+        rows: &[Vec<naviduck_model::transfer::ExportValue>],
+    ) -> Result<u64, naviduck_model::transfer::TransferError>;
+
+    fn end_object(&mut self) -> Result<(), naviduck_model::transfer::TransferError> {
+        Ok(())
+    }
+
+    fn finish(
+        self: Box<Self>,
+    ) -> Result<naviduck_model::transfer::TransferStats, naviduck_model::transfer::TransferError>;
+}
+
 /// Format adapter registered in [`FormatRegistry`] by built-in codecs (`naviduck-transfer`)
 /// and future plugins (`F-IO-004`).
 pub trait TransferFormat: Send + Sync {
@@ -277,7 +299,7 @@ pub trait TransferFormat: Send + Sync {
         caps.result_set_export && (!caps.requires_dialect || has_dialect)
     }
 
-    /// Exports `dataset` formatted with `options` using `encode_text` (or raw UTF-8) to `writer`.
+    /// Exports `dataset` formatted with `options` using `encoding_label` (or raw UTF-8) to `writer`.
     fn export_result_set(
         &self,
         dataset: &naviduck_model::transfer::ExportDataset,
@@ -287,6 +309,57 @@ pub trait TransferFormat: Send + Sync {
         writer: naviduck_model::transfer::ByteSink<'_>,
         cancel: &naviduck_model::transfer::CancelFlag,
     ) -> Result<naviduck_model::transfer::TransferStats, naviduck_model::transfer::TransferError>;
+
+    /// Opens a streaming exporter writing directly to `target_path` (using atomic temp files when
+    /// not in append mode). Built-in container formats (such as `.xlsx`) override this for
+    /// `constant_memory` streaming and multi-sheet writes.
+    fn begin_export_file(
+        &self,
+        _target_path: &std::path::Path,
+        _options: &naviduck_model::transfer::FormatOptions,
+        _encoding_label: &str,
+        _sql_syntax: Option<std::sync::Arc<dyn naviduck_model::transfer::SqlSyntax>>,
+        _cancel: &naviduck_model::transfer::CancelFlag,
+    ) -> Result<Box<dyn StreamExporter>, naviduck_model::transfer::TransferError> {
+        Err(naviduck_model::transfer::TransferError::UnsupportedFeature(
+            format!(
+                "streaming file export is not implemented for {}",
+                self.meta().id
+            ),
+        ))
+    }
+
+    /// Inspects an input file to discover sources (sheets, tags, columns) and sample rows.
+    fn inspect_import_path(
+        &self,
+        _path: &std::path::Path,
+        _options: &naviduck_model::transfer::FormatOptions,
+        _encoding_label: &str,
+    ) -> Result<naviduck_model::transfer::ImportInspection, naviduck_model::transfer::TransferError>
+    {
+        Err(naviduck_model::transfer::TransferError::UnsupportedFeature(
+            format!("import inspection is not supported for {}", self.meta().id),
+        ))
+    }
+
+    /// Streams parsed rows from `source_id` inside `path` in chunks of up to `chunk_size` rows.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn stream_import_source(
+        &self,
+        _path: &std::path::Path,
+        _source_id: &str,
+        _options: &naviduck_model::transfer::FormatOptions,
+        _encoding_label: &str,
+        _chunk_size: usize,
+        _cancel: &naviduck_model::transfer::CancelFlag,
+        _on_chunk: &mut dyn FnMut(
+            &[Vec<Option<String>>],
+        ) -> Result<(), naviduck_model::transfer::TransferError>,
+    ) -> Result<u64, naviduck_model::transfer::TransferError> {
+        Err(naviduck_model::transfer::TransferError::UnsupportedFeature(
+            format!("streaming import is not supported for {}", self.meta().id),
+        ))
+    }
 }
 
 /// Registry value stored in [`FormatRegistry`].
@@ -384,6 +457,7 @@ mod tests {
                         export: true,
                         result_set_export: true,
                         requires_dialect: false,
+                        ..Default::default()
                     },
                 })),
             )
@@ -401,6 +475,7 @@ mod tests {
                         export: true,
                         result_set_export: true,
                         requires_dialect: true,
+                        ..Default::default()
                     },
                 })),
             )

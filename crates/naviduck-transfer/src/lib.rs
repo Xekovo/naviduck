@@ -14,6 +14,8 @@ pub mod dump;
 pub mod encoding;
 pub mod io;
 pub mod ncx;
+pub mod pipeline;
+pub mod profile;
 pub mod registry;
 pub mod runner;
 pub mod ui;
@@ -21,5 +23,6 @@ pub mod ui;
 pub use registry::init;
 pub use ui::{
     open_dump_sql_dialog, open_export_connections_dialog, open_export_result_dialog,
-    open_import_connections_dialog, open_import_connections_dialog_with_path, open_run_sql_dialog,
+    open_export_wizard, open_import_connections_dialog, open_import_connections_dialog_with_path,
+    open_import_wizard, open_run_sql_dialog,
 };

@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use naviduck_app_state::actions::{
     DeleteObjects, DesignTable, EmptyTables, NewQuery, NewTable, OpenCollection, OpenConnection,
-    OpenDefinition, OpenObject, RunQuery, TruncateTables,
+    OpenDefinition, OpenExportWizard, OpenImportWizard, OpenObject, RunQuery, TruncateTables,
 };
 use naviduck_app_state::settings::Settings;
 use naviduck_app_state::store::ConnectionStore;
@@ -692,6 +692,71 @@ impl ObjectsPanel {
                     },
                 )
             })
+            .when(
+                dialect.is_some()
+                    && matches!(
+                        kind,
+                        Some(ObjectKind::Table | ObjectKind::View | ObjectKind::Query)
+                    ),
+                |bar| {
+                    let listed_scope = listed.map(|(s, _)| s.clone());
+                    let sel_for_import = selected.clone();
+                    let sel_for_export = selected.clone();
+                    let current_kind = kind;
+                    bar.when(is_table, |bar| {
+                        let imp_scope = listed_scope.clone();
+                        bar.child(
+                            button("obj-import", "file-up", t!("obj.import_wizard").to_string())
+                                .on_click(move |_, window, cx| {
+                                    let table = sel_for_import
+                                        .as_ref()
+                                        .filter(|o| o.kind == ObjectKind::Table)
+                                        .map(|o| SharedString::from(o.name.clone()));
+                                    window.dispatch_action(
+                                        Box::new(OpenImportWizard {
+                                            scope: imp_scope.clone(),
+                                            table,
+                                            paths: Vec::new(),
+                                        }),
+                                        cx,
+                                    );
+                                }),
+                        )
+                    })
+                    .child(
+                        button(
+                            "obj-export",
+                            "file-down",
+                            t!("obj.export_wizard").to_string(),
+                        )
+                        .on_click(move |_, window, cx| {
+                            let (mut tables, mut views, mut queries) =
+                                (Vec::new(), Vec::new(), Vec::new());
+                            if let Some(sel) = sel_for_export.as_ref() {
+                                match sel.kind {
+                                    ObjectKind::Table => tables.push(sel.name.clone().into()),
+                                    ObjectKind::View | ObjectKind::MaterializedView => {
+                                        views.push(sel.name.clone().into())
+                                    }
+                                    ObjectKind::Query => queries.push(sel.name.clone().into()),
+                                    _ => {}
+                                }
+                            } else if current_kind == Some(ObjectKind::Query) {
+                                // Open with saved queries preloaded inside wizard.
+                            }
+                            window.dispatch_action(
+                                Box::new(OpenExportWizard {
+                                    scope: listed_scope.clone(),
+                                    tables,
+                                    views,
+                                    queries,
+                                }),
+                                cx,
+                            );
+                        }),
+                    )
+                },
+            )
             .child(div().flex_1())
             .when_some(kind.filter(|_| view == ViewMode::Detail), |bar, kind| {
                 bar.child(
@@ -1028,6 +1093,16 @@ impl Render for ObjectsPanel {
                 (self.render_rows(rows, detail, cx), listed)
             }
         };
+        let drop_target = listed.as_ref().and_then(|(scope, _)| {
+            let s = Sessions::global(cx).read(cx);
+            (s.state(&scope.connection).is_open() && s.dialect(&scope.connection).is_some())
+                .then(|| scope.clone())
+        });
+        let drop_table = drop_target.as_ref().and_then(|drop_scope| {
+            Self::selected_object(cx)
+                .filter(|o| o.kind == ObjectKind::Table && &o.scope == drop_scope)
+                .map(|o| SharedString::from(o.name))
+        });
         v_flex()
             .id("objects")
             .track_focus(&self.focus_handle)
@@ -1080,6 +1155,30 @@ impl Render for ObjectsPanel {
                         .show(e.position, window, cx);
                 }),
             )
+            .when_some(drop_target, |el, drop_scope| {
+                el.drag_over::<gpui_kit::ExternalPaths>(move |s, _, _, _| s.bg(p.fill))
+                    .on_drop(
+                        cx.listener(move |_, paths: &gpui_kit::ExternalPaths, window, cx| {
+                            let import_paths: Vec<std::path::PathBuf> = paths
+                                .paths()
+                                .iter()
+                                .filter(|p| crate::navigator::is_import_file(p))
+                                .cloned()
+                                .collect();
+                            if !import_paths.is_empty() {
+                                cx.stop_propagation();
+                                window.dispatch_action(
+                                    Box::new(OpenImportWizard {
+                                        scope: Some(drop_scope.clone()),
+                                        table: drop_table.clone(),
+                                        paths: import_paths,
+                                    }),
+                                    cx,
+                                );
+                            }
+                        }),
+                    )
+            })
     }
 }
 

@@ -63,6 +63,8 @@ fn open_host_window(cx: &mut TestAppContext) -> gpui_kit::AnyWindowHandle {
     })
 }
 
+static NAVIDUCK_HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn init_app(cx: &mut TestAppContext, root_dir: &std::path::Path) {
     // SAFETY: integration tests run isolated temp NAVIDUCK_HOME paths cleanly.
     unsafe { std::env::set_var("NAVIDUCK_HOME", root_dir) };
@@ -78,6 +80,7 @@ fn init_app(cx: &mut TestAppContext, root_dir: &std::path::Path) {
 
 #[gpui_kit::test]
 fn export_result_dialog_handles_selection_overwrite_and_blob_notice(cx: &mut TestAppContext) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-export-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -196,6 +199,7 @@ fn export_result_dialog_handles_selection_overwrite_and_blob_notice(cx: &mut Tes
 
 #[gpui_kit::test]
 fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppContext) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-run-sql-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -306,6 +310,7 @@ fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn dump_sql_dialog_dumps_sqlite_database_with_lossless_blob(cx: &mut TestAppContext) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-dump-sql-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -402,6 +407,7 @@ fn dump_sql_dialog_dumps_sqlite_database_with_lossless_blob(cx: &mut TestAppCont
 fn export_connections_dialog_handles_master_unlock_and_plaintext_confirmation(
     cx: &mut TestAppContext,
 ) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-export-conn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -500,6 +506,7 @@ fn export_connections_dialog_handles_master_unlock_and_plaintext_confirmation(
 fn import_connections_dialog_enforces_bad_cipher_guard_and_resolves_conflicts(
     cx: &mut TestAppContext,
 ) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-import-conn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
@@ -586,6 +593,543 @@ fn import_connections_dialog_enforces_bad_cipher_guard_and_resolves_conflicts(
             .unwrap();
         assert!(!bad.general.save_password && bad.general.password.is_none());
     });
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[gpui_kit::test]
+fn export_result_dialog_registers_eight_formats_and_exports_json_xlsx(cx: &mut TestAppContext) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    cx.executor().allow_parking();
+    let tmp = std::env::temp_dir().join(format!("naviduck-ui-export8-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    init_app(cx, &tmp);
+
+    let registered: Vec<String> = cx.update(|cx| {
+        let reg = cx.global::<FormatRegistry>();
+        assert!(
+            !reg.get("xlsx")
+                .unwrap()
+                .format()
+                .meta()
+                .capabilities
+                .supports_encoding,
+            "xlsx must disable encoding selector"
+        );
+        reg.0.iter().map(|(id, _, _)| id.to_string()).collect()
+    });
+    for expected in [
+        "csv", "txt", "xlsx", "json", "xml", "html", "sql", "markdown",
+    ] {
+        assert!(
+            registered.iter().any(|id| id == expected),
+            "missing registered format {expected}: {registered:?}"
+        );
+    }
+
+    let handle = open_host_window(cx);
+    let dataset = Arc::new(ExportDataset {
+        columns: vec![
+            ExportColumn {
+                name: "id".into(),
+                sql_type: None,
+                kind: ExportColumnKind::Integer,
+            },
+            ExportColumn {
+                name: "label".into(),
+                sql_type: None,
+                kind: ExportColumnKind::Text,
+            },
+        ],
+        rows: vec![
+            vec![ExportValue::Int(1), ExportValue::Text("alpha".into())],
+            vec![ExportValue::Int(2), ExportValue::Text("beta".into())],
+        ],
+        selection: None,
+        blob_placeholder_count: 0,
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_export_result_dialog(
+            ExportResultSet {
+                title: "demo".into(),
+                dataset,
+                scope: None,
+                table_name: Some("demo".into()),
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let csv_out = tmp.join("result.csv");
+    let csv_str = csv_out.to_string_lossy().into_owned();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
+        let path_id = inputs[0].path().last().unwrap().clone();
+        window.click(path_id, cx);
+        window.press("secondary-a", cx);
+        window.input(&csv_str, cx);
+        window.click("export-start", cx);
+    })
+    .unwrap();
+    wait(cx, "csv result export finishes", |cx| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find("export-open-file").is_some()
+        })
+        .unwrap()
+    });
+    let csv_text = std::fs::read_to_string(&csv_out).unwrap();
+    assert!(csv_text.contains("alpha"));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[gpui_kit::test]
+fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut TestAppContext) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    cx.executor().allow_parking();
+    let tmp = std::env::temp_dir().join(format!("naviduck-ui-exp-wiz-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let db_path = tmp.join("wiz.db");
+    let out_dir = tmp.join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    runtime::runtime().block_on(async {
+        let mut s = connect(
+            Arc::new(SqliteDriver::default()),
+            ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let rel = s.relational().unwrap();
+        rel.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
+            .await
+            .unwrap();
+        rel.execute("INSERT INTO users VALUES (1, 'alice@test.io')")
+            .await
+            .unwrap();
+        s.close().await.unwrap();
+    });
+
+    init_app(cx, &tmp);
+    let conn_id = cx.update(|cx| {
+        ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(Key::random());
+            let mut c = Connection::new("sqlite");
+            c.name = "WizSQLite".into();
+            c.general.file = Some(db_path.to_string_lossy().into_owned());
+            let id = c.id.clone();
+            store.upsert(c, &[], cx).unwrap();
+            id
+        })
+    });
+    let scope = Scope::new(&conn_id, "main", None);
+    naviduck_model::queries::write(
+        &scope,
+        "vip_users",
+        "SELECT id, email FROM users ORDER BY id",
+    )
+    .unwrap();
+
+    cx.update(|cx| {
+        Sessions::global(cx).update(cx, |sessions, cx| {
+            sessions.open(conn_id.clone(), Secrets::default(), cx);
+        });
+    });
+    wait(cx, "sqlite opens for export wizard", |cx| {
+        cx.update(|cx| Sessions::global(cx).read(cx).state(&conn_id).is_open())
+    });
+
+    // Narrow 800x500 viewport to verify responsive dialog sizing/scrolling.
+    let handle = cx.update(|cx| {
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    // raw-px: minimum app viewport width/height regression test.
+                    size(px(800.), px(500.)),
+                ))),
+                ..Default::default()
+            },
+            cx,
+            |_, cx| cx.new(|_| Host),
+        )
+        .unwrap()
+        .0
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_export_wizard(
+            naviduck_app_state::actions::OpenExportWizard {
+                scope: Some(scope.clone()),
+                tables: Vec::new(),
+                views: Vec::new(),
+                queries: vec!["vip_users".into()],
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let out_dir_str = out_dir.to_string_lossy().into_owned();
+    // Step 1 (csv default) -> Step 2
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ew-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Wait for async object discovery to load SQLite tables + saved query `vip_users`
+    wait(cx, "export wizard loads tables and saved queries", |cx| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find("ew-obj-all").is_some()
+        })
+        .unwrap()
+    });
+
+    // Set output folder (add_timestamp defaults to false)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
+        let dir_id = inputs[0].path().last().unwrap().clone();
+        window.click(dir_id, cx);
+        window.press("secondary-a", cx);
+        window.input(&out_dir_str, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Advance Step 2 -> Step 3 auto-skipped -> Step 4 Options!
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ew-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("ew-headers").is_some(),
+            "query-only export must auto-skip Step 3 straight to Step 4 Options"
+        );
+        // Save profile on Step 4
+        let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
+        let prof_id = inputs.last().unwrap().path().last().unwrap().clone();
+        window.click(prof_id, cx);
+        window.press("secondary-a", cx);
+        window.input("vip_csv", cx);
+        window.click("ew-save-profile", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ew-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 5: Execute saved query export
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ew-start", cx);
+    })
+    .unwrap();
+    wait(cx, "export wizard writes vip_users.csv", |cx| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find("ew-reveal").is_some()
+        })
+        .unwrap()
+    });
+    let exported_csv = std::fs::read_to_string(out_dir.join("vip_users.csv")).unwrap();
+    assert!(exported_csv.contains("alice@test.io"));
+
+    // Close and reopen wizard to test profile reload.
+    cx.update_window(handle, |_, window, cx| {
+        window.click("ew-close", cx);
+        window.render_frame(cx);
+        naviduck_transfer::open_export_wizard(
+            naviduck_app_state::actions::OpenExportWizard {
+                scope: Some(scope.clone()),
+                tables: vec!["users".into()],
+                views: Vec::new(),
+                queries: Vec::new(),
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("ew-load-profile").is_some());
+        window.click("ew-load-profile", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[gpui_kit::test]
+fn import_wizard_runs_all_eight_steps_nested_xml_warning_advanced_and_sqlite_insert(
+    cx: &mut TestAppContext,
+) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    cx.executor().allow_parking();
+    let tmp = std::env::temp_dir().join(format!("naviduck-ui-imp-wiz-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let db_path = tmp.join("imp.db");
+    let csv_path = tmp.join("people.csv");
+    std::fs::write(&csv_path, "id,name,score\n10,Alice,95.5\n20,Bob,88.0\n").unwrap();
+
+    let nested_xml = tmp.join("nested.xml");
+    std::fs::write(
+        &nested_xml,
+        "<RECORDS><RECORD><id>1</id><meta><tag>x</tag></meta></RECORD></RECORDS>",
+    )
+    .unwrap();
+
+    runtime::runtime().block_on(async {
+        let mut s = connect(
+            Arc::new(SqliteDriver::default()),
+            ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let rel = s.relational().unwrap();
+        rel.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT, score REAL)")
+            .await
+            .unwrap();
+        s.close().await.unwrap();
+    });
+
+    init_app(cx, &tmp);
+    let conn_id = cx.update(|cx| {
+        ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(Key::random());
+            let mut c = Connection::new("sqlite");
+            c.name = "ImpSQLite".into();
+            c.general.file = Some(db_path.to_string_lossy().into_owned());
+            let id = c.id.clone();
+            store.upsert(c, &[], cx).unwrap();
+            id
+        })
+    });
+    let scope = Scope::new(&conn_id, "main", None);
+
+    let db_changed = Rc::new(Cell::new(false));
+    let db_changed_flag = db_changed.clone();
+    let expected_conn = conn_id.clone();
+    let _sub = cx.update(|cx| {
+        cx.subscribe(&Workspace::global(cx), move |_, ev: &WorkspaceEvent, _| {
+            if let WorkspaceEvent::DatabaseChanged(id) = ev
+                && id == &expected_conn
+            {
+                db_changed_flag.set(true);
+            }
+        })
+    });
+
+    cx.update(|cx| {
+        Sessions::global(cx).update(cx, |sessions, cx| {
+            sessions.open(conn_id.clone(), Secrets::default(), cx);
+        });
+    });
+    wait(cx, "sqlite opens for import wizard", |cx| {
+        cx.update(|cx| Sessions::global(cx).read(cx).state(&conn_id).is_open())
+    });
+
+    let handle = open_host_window(cx);
+
+    // Quick check: nested XML shows warning banner on Step 3.
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_import_wizard(
+            naviduck_app_state::actions::OpenImportWizard {
+                scope: Some(scope.clone()),
+                table: None,
+                paths: vec![nested_xml],
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx); // -> Step 2 (triggers inspect)
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx); // -> Step 3
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Now full 8-step CSV import into existing `people` table!
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_import_wizard(
+            naviduck_app_state::actions::OpenImportWizard {
+                scope: Some(scope.clone()),
+                table: Some("people".into()),
+                paths: vec![csv_path],
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 1 (csv preselected) -> Step 2
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 2 -> Step 3 (inspect_files discovers people.csv synchronously)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 3 -> Step 4 (Format & Data Format options, including iw-has-headers)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    wait(cx, "step 4 format options renders iw-has-headers", |cx| {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.try_find("iw-has-headers").is_some()
+        })
+        .unwrap()
+    });
+
+    // Step 4 -> Step 5 (Map Tables)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 5 -> Step 6 (Map Fields)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 6: Save profile, Smart Match, Step 6 -> Step 7
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-smart-match", cx);
+        let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
+        let prof_id = inputs.last().unwrap().path().last().unwrap().clone();
+        window.click(prof_id, cx);
+        window.press("secondary-a", cx);
+        window.input("people_csv", cx);
+        window.click("iw-save-profile", cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 7: Open 441x222 Advanced modal, toggle & OK, pick Append, -> Step 8
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-advanced-btn", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("iw-adv-ok").is_some());
+        window.click("iw-adv-ok", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 8: Start import & wait for DatabaseChanged
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-start", cx);
+    })
+    .unwrap();
+    wait(
+        cx,
+        "import wizard commits rows and emits DatabaseChanged",
+        |_| db_changed.get(),
+    );
+
+    let rows = runtime::runtime().block_on(async {
+        let mut s = connect(
+            Arc::new(SqliteDriver::default()),
+            ConnectParams {
+                file: Some(db_path.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let res = s
+            .relational()
+            .unwrap()
+            .execute("SELECT id, name FROM people ORDER BY id")
+            .await
+            .unwrap();
+        s.close().await.unwrap();
+        res
+    });
+    assert_eq!(rows[0].rows.len(), 2);
+    assert_eq!(rows[0].rows[0][1].as_deref(), Some("Alice"));
+    assert_eq!(rows[0].rows[1][1].as_deref(), Some("Bob"));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

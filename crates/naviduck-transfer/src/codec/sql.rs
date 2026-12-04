@@ -1,18 +1,21 @@
 //! SQL `INSERT` script encoder (`sql` format in [`FormatRegistry`]).
 
+use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use gpui_kit::SharedString;
-use naviduck_app_state::registry::TransferFormat;
+use naviduck_app_state::registry::{StreamExporter, TransferFormat};
 use naviduck_model::transfer::{
-    ByteSink, CancelFlag, ExportDataset, ExportValue, FormatCapabilities, FormatMeta,
+    ByteSink, CancelFlag, ExportColumn, ExportDataset, ExportValue, FormatCapabilities, FormatMeta,
     FormatOptions, SqlInsertOptions, SqlSyntax, TransferError, TransferStats,
 };
 use rust_i18n::t;
 
-use crate::encoding::{EncodedWriter, TextEncoding};
+use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding};
 
 use super::hex_prefixed;
+use super::value_format::{ExportWriteDest, open_text_export_sink};
 
 pub struct SqlFormat {
     meta: FormatMeta,
@@ -26,10 +29,16 @@ impl SqlFormat {
                 name: "SQL Script File (.sql)".to_string(),
                 extensions: vec!["sql".to_string()],
                 capabilities: FormatCapabilities {
-                    import: true,
+                    import: false,
                     export: true,
                     result_set_export: true,
                     requires_dialect: true,
+                    multi_object_same_file: true,
+                    supports_append: false,
+                    supports_encoding: true,
+                    supports_fixed_width: false,
+                    supports_tagged_records: false,
+                    supports_sheet_selection: false,
                 },
             },
         }
@@ -72,6 +81,205 @@ impl TransferFormat for SqlFormat {
         };
         let encoding = TextEncoding::from_label(encoding_label)?;
         write_sql_inserts(dataset, opts, encoding, syntax, writer, cancel)
+    }
+
+    fn begin_export_file(
+        &self,
+        target_path: &Path,
+        options: &FormatOptions,
+        encoding_label: &str,
+        sql_syntax: Option<Arc<dyn SqlSyntax>>,
+        cancel: &CancelFlag,
+    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+        let FormatOptions::SqlInsert(opts) = options else {
+            return Err(TransferError::InvalidOption(
+                "SQL codec requires SqlInsertOptions".into(),
+            ));
+        };
+        let Some(syntax) = sql_syntax else {
+            return Err(TransferError::UnsupportedFeature(
+                "SQL export requires a relational SQL dialect".into(),
+            ));
+        };
+        if cancel.load(Ordering::Relaxed) {
+            return Err(TransferError::Cancelled);
+        }
+        let encoding = TextEncoding::from_label(encoding_label)?;
+        Ok(Box::new(SqlStreamExporter::open(
+            target_path,
+            opts.clone(),
+            encoding,
+            syntax,
+        )?))
+    }
+}
+
+struct SqlStreamExporter {
+    sink: Option<EncodedSink<ExportWriteDest>>,
+    opts: SqlInsertOptions,
+    syntax: Arc<dyn SqlSyntax>,
+    target: String,
+    col_list: String,
+    col_count: usize,
+    rows_written: u64,
+    stmt_buf: String,
+    in_batch: usize,
+    in_object_tx: bool,
+}
+
+impl SqlStreamExporter {
+    fn open(
+        target_path: &Path,
+        opts: SqlInsertOptions,
+        encoding: TextEncoding,
+        syntax: Arc<dyn SqlSyntax>,
+    ) -> Result<Self, TransferError> {
+        let (sink, _) = open_text_export_sink(target_path, encoding, false, false)?;
+        Ok(Self {
+            sink: Some(sink),
+            opts,
+            syntax,
+            target: String::new(),
+            col_list: String::new(),
+            col_count: 0,
+            rows_written: 0,
+            stmt_buf: String::with_capacity(1024),
+            in_batch: 0,
+            in_object_tx: false,
+        })
+    }
+
+    fn flush_stmt(&mut self) -> Result<(), TransferError> {
+        if self.in_batch > 0 {
+            self.stmt_buf.push_str(";\n");
+            self.sink
+                .as_mut()
+                .expect("sink present")
+                .write_str(&self.stmt_buf)?;
+            self.stmt_buf.clear();
+            self.in_batch = 0;
+        }
+        Ok(())
+    }
+}
+
+impl StreamExporter for SqlStreamExporter {
+    fn begin_object(&mut self, name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
+        if columns.is_empty() {
+            return Err(TransferError::InvalidOption(
+                "cannot export object with no columns".into(),
+            ));
+        }
+        self.flush_stmt()?;
+        let table_name = if !name.trim().is_empty() {
+            name.trim()
+        } else if !self.opts.table_name.trim().is_empty() {
+            self.opts.table_name.trim()
+        } else {
+            "result"
+        };
+        self.target = self
+            .syntax
+            .qualify_table(self.opts.schema_name.as_deref(), table_name);
+        self.col_count = columns.len();
+        self.col_list = if self.opts.include_column_list {
+            let cols: Vec<String> = columns
+                .iter()
+                .map(|c| self.syntax.quote_ident(&c.name))
+                .collect();
+            format!(" ({})", cols.join(", "))
+        } else {
+            String::new()
+        };
+        self.in_object_tx = false;
+        if self.opts.wrap_transaction {
+            self.sink
+                .as_mut()
+                .expect("sink present")
+                .write_str(&format!("{};\n", self.syntax.begin_transaction()))?;
+            self.in_object_tx = true;
+        }
+        Ok(())
+    }
+
+    fn write_rows(&mut self, rows: &[Vec<ExportValue>]) -> Result<u64, TransferError> {
+        let batch_cap = if self.opts.extended_insert {
+            self.opts.batch_rows.max(1)
+        } else {
+            1
+        };
+        let max_bytes = if self.opts.extended_insert && self.opts.max_statement_bytes > 0 {
+            self.opts.max_statement_bytes
+        } else {
+            usize::MAX
+        };
+        let mut count = 0u64;
+        for row in rows {
+            if self.in_batch == 0 {
+                self.stmt_buf.clear();
+                self.stmt_buf.push_str("INSERT INTO ");
+                self.stmt_buf.push_str(&self.target);
+                self.stmt_buf.push_str(&self.col_list);
+                self.stmt_buf.push_str(" VALUES ");
+            } else {
+                self.stmt_buf.push_str(",\n  ");
+            }
+            self.stmt_buf.push('(');
+            for col_idx in 0..self.col_count {
+                if col_idx > 0 {
+                    self.stmt_buf.push_str(", ");
+                }
+                let literal = sql_value_literal(
+                    row.get(col_idx).unwrap_or(&ExportValue::Null),
+                    self.syntax.as_ref(),
+                );
+                self.stmt_buf.push_str(&literal);
+            }
+            self.stmt_buf.push(')');
+            self.in_batch += 1;
+            count += 1;
+            if self.in_batch >= batch_cap || self.stmt_buf.len() >= max_bytes {
+                self.flush_stmt()?;
+            }
+        }
+        self.rows_written += count;
+        Ok(count)
+    }
+
+    fn end_object(&mut self) -> Result<(), TransferError> {
+        self.flush_stmt()?;
+        if self.in_object_tx {
+            self.sink
+                .as_mut()
+                .expect("sink present")
+                .write_str(&format!("{};\n", self.syntax.commit_transaction()))?;
+            self.in_object_tx = false;
+        }
+        Ok(())
+    }
+
+    fn finish(mut self: Box<Self>) -> Result<TransferStats, TransferError> {
+        self.end_object()?;
+        let sink = self.sink.take().expect("sink present");
+        let (dest, bytes_written) = sink.flush_and_into_inner()?;
+        dest.commit()?;
+        Ok(TransferStats {
+            rows_written: self.rows_written,
+            bytes_written,
+        })
+    }
+}
+
+fn sql_value_literal(value: &ExportValue, syntax: &dyn SqlSyntax) -> String {
+    match value {
+        ExportValue::Null => "NULL".to_string(),
+        ExportValue::Int(n) => n.to_string(),
+        ExportValue::Numeric(s) if is_plain_sql_number(s) => s.trim().to_string(),
+        ExportValue::Numeric(s) | ExportValue::Text(s) => syntax.string_literal(s),
+        ExportValue::Bool(b) => syntax.bool_literal(*b).to_string(),
+        ExportValue::Bytes(bytes) => syntax
+            .blob_literal(bytes)
+            .unwrap_or_else(|| syntax.string_literal(&hex_prefixed(bytes))),
     }
 }
 

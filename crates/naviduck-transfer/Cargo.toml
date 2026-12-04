@@ -28,11 +28,13 @@ serde_json.workspace = true
 jiff.workspace = true
 hex.workspace = true
 base64 = "0.22"
-quick-xml = "0.41"
+quick-xml = "0.42"
 aes = "0.9"
 blowfish = "0.10"
 cipher = "0.5"
 sha1 = "0.10"
+calamine = { version = "0.39", default-features = false }
+rust_xlsxwriter = { version = "0.105", default-features = false, features = ["constant_memory"] }
 
 [dev-dependencies]
 naviduck-sqlite = { path = "../naviduck-sqlite" }

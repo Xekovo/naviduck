@@ -1,12 +1,15 @@
 //! Strict character-encoding detection, streaming decoding and strict encoding
 //! (no silent U+FFFD or '?' data corruption on read/write).
 
-use std::io::Write;
+use std::fs::File;
+use std::io::{BufReader, Read, Write};
+use std::path::Path;
+use std::sync::atomic::Ordering;
 
 use encoding_rs::{
     BIG5, EUC_KR, Encoding, GB18030, GBK, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252,
 };
-use naviduck_model::transfer::TransferError;
+use naviduck_model::transfer::{CancelFlag, TransferError};
 
 /// Canonical encoding label strings understood by codecs and dialogs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -383,6 +386,139 @@ impl<'a> EncodedWriter<'a> {
         self.bytes_written += bytes.len() as u64;
         Ok(())
     }
+}
+
+/// Owned variant of [`EncodedWriter`] backed by a concrete `W: Write` (such as
+/// [`crate::io::AtomicFileWriter`] or an append file handle).
+pub struct EncodedSink<W: Write> {
+    encoding: TextEncoding,
+    sink: W,
+    wrote_bom: bool,
+    force_utf8_bom: bool,
+    bytes_written: u64,
+    scratch: Vec<u8>,
+}
+
+impl<W: Write> EncodedSink<W> {
+    pub fn new(
+        encoding: TextEncoding,
+        sink: W,
+        force_utf8_bom: bool,
+        skip_initial_bom: bool,
+    ) -> Self {
+        Self {
+            encoding,
+            sink,
+            wrote_bom: skip_initial_bom,
+            force_utf8_bom,
+            bytes_written: 0,
+            scratch: Vec::with_capacity(8192),
+        }
+    }
+
+    pub fn bytes_written(&self) -> u64 {
+        self.bytes_written
+    }
+
+    pub fn write_str(&mut self, text: &str) -> Result<(), TransferError> {
+        let mut inner = EncodedWriter {
+            encoding: self.encoding,
+            sink: &mut self.sink,
+            wrote_bom: self.wrote_bom,
+            force_utf8_bom: self.force_utf8_bom,
+            bytes_written: 0,
+            scratch: std::mem::take(&mut self.scratch),
+        };
+        let res = inner.write_str(text);
+        self.wrote_bom = inner.wrote_bom;
+        self.bytes_written += inner.bytes_written;
+        self.scratch = inner.scratch;
+        res
+    }
+
+    pub fn flush_and_into_inner(mut self) -> Result<(W, u64), TransferError> {
+        if !self.wrote_bom {
+            let mut inner = EncodedWriter {
+                encoding: self.encoding,
+                sink: &mut self.sink,
+                wrote_bom: self.wrote_bom,
+                force_utf8_bom: self.force_utf8_bom,
+                bytes_written: 0,
+                scratch: std::mem::take(&mut self.scratch),
+            };
+            inner.ensure_bom()?;
+            self.wrote_bom = inner.wrote_bom;
+            self.bytes_written += inner.bytes_written;
+            self.scratch = inner.scratch;
+        }
+        self.sink.flush()?;
+        Ok((self.sink, self.bytes_written))
+    }
+}
+
+/// Checks whether appending with `encoding` matches any BOM at the start of an existing file.
+pub fn validate_append_compatibility(
+    path: &Path,
+    encoding: TextEncoding,
+    want_utf8_bom: bool,
+) -> Result<bool, TransferError> {
+    let Ok(mut file) = File::open(path) else {
+        return Ok(false);
+    };
+    let len = file.metadata()?.len();
+    if len == 0 {
+        return Ok(false);
+    }
+    let mut head = [0u8; 4];
+    let n = file.read(&mut head)?;
+    let prefix = &head[..n];
+    let expected_utf16_le = encoding == TextEncoding::Utf16Le;
+    let expected_utf16_be = encoding == TextEncoding::Utf16Be;
+    let file_utf16_le = prefix.starts_with(&[0xFF, 0xFE]);
+    let file_utf16_be = prefix.starts_with(&[0xFE, 0xFF]);
+    let file_utf8_bom = prefix.starts_with(&[0xEF, 0xBB, 0xBF]);
+    if file_utf16_le != expected_utf16_le || file_utf16_be != expected_utf16_be {
+        return Err(TransferError::Encoding(format!(
+            "cannot append with {}: existing file BOM does not match",
+            encoding.label()
+        )));
+    }
+    if (encoding == TextEncoding::Utf8Bom || want_utf8_bom) && !file_utf8_bom {
+        return Err(TransferError::Encoding(
+            "cannot append with UTF-8 BOM onto a file without a UTF-8 BOM".into(),
+        ));
+    }
+    if encoding == TextEncoding::Utf8 && !want_utf8_bom && file_utf8_bom {
+        return Err(TransferError::Encoding(
+            "cannot append plain UTF-8 onto a file that starts with a UTF-8 BOM".into(),
+        ));
+    }
+    Ok(true)
+}
+
+/// Streams a text file in 64 KiB chunks through [`StreamingDecoder`] with cancellation support.
+pub fn stream_decode_file(
+    path: &Path,
+    encoding: TextEncoding,
+    cancel: &CancelFlag,
+    mut on_text: impl FnMut(&str) -> Result<(), TransferError>,
+) -> Result<(), TransferError> {
+    let file = File::open(path)?;
+    let mut reader = BufReader::with_capacity(64 * 1024, file);
+    let mut decoder = StreamingDecoder::new(encoding);
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(TransferError::Cancelled);
+        }
+        let n = reader.read(&mut buf)?;
+        let eof = n == 0;
+        decoder.push_bytes(&buf[..n], eof, &mut on_text)?;
+        if eof {
+            break;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

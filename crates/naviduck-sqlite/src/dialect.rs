@@ -74,6 +74,15 @@ impl Dialect for SqliteDialect {
     fn consistent_dump_begin_sql(&self) -> Option<&'static str> {
         Some("BEGIN")
     }
+    fn upsert_strategy(&self) -> naviduck_sql::dialect::UpsertStrategy {
+        naviduck_sql::dialect::UpsertStrategy::OnConflictDoUpdate
+    }
+    fn insert_ignore_strategy(&self) -> naviduck_sql::dialect::InsertIgnoreStrategy {
+        naviduck_sql::dialect::InsertIgnoreStrategy::OnConflictDoNothing
+    }
+    fn import_fk_check_sql(&self) -> Option<(&'static str, &'static str)> {
+        Some(("PRAGMA foreign_keys = OFF", "PRAGMA foreign_keys = ON"))
+    }
     fn is_system_database(&self, _: &str) -> bool {
         false
     }

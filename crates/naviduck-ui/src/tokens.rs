@@ -364,6 +364,23 @@ pub mod transfer {
     pub const LIST_BOX_HEIGHT: Pt = Pt(210.);
     // Matches wizard footer strip height (provisional until measured with AX)
     pub const FOOTER_HEIGHT: Pt = Pt(52.);
+    // nib:ExportWizardWindowController/NSWindowRect
+    pub const EXPORT_WIZARD_WIDTH: Pt = Pt(720.);
+    pub const EXPORT_WIZARD_HEIGHT: Pt = Pt(620.);
+    // nib:ImportWizardWindowController/NSWindowRect
+    pub const IMPORT_WIZARD_WIDTH: Pt = Pt(754.);
+    pub const IMPORT_WIZARD_HEIGHT: Pt = Pt(506.);
+    // nib:ImportWizardImportModeModule/NSWindowRect
+    pub const IMPORT_MODE_ADV_WIDTH: Pt = Pt(441.);
+    pub const IMPORT_MODE_ADV_HEIGHT: Pt = Pt(222.);
+    // Viewport clamping margin and wizard layout sizing (provisional until measured with AX)
+    pub const WIZARD_MARGIN: Pt = Pt(48.);
+    pub const WIZARD_STEP_NAV_WIDTH: Pt = Pt(180.);
+    pub const EXPORT_WIZARD_BODY_HEIGHT: Pt = Pt(430.);
+    pub const IMPORT_WIZARD_BODY_HEIGHT: Pt = Pt(340.);
+    pub const PREVIEW_HEIGHT: Pt = Pt(150.);
+    pub const RULER_HEIGHT: Pt = Pt(54.);
+    pub const MAPPING_TABLE_HEIGHT: Pt = Pt(190.);
 }
 
 /// Preferences window size (no rem exists yet when the window is created, so convert 1:1).

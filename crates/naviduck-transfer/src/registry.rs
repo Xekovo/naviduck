@@ -1,16 +1,27 @@
 //! Format registry and command palette registration (`F-IO-004`).
 
 use gpui_kit::{App, BorrowAppContext as _};
-use naviduck_app_state::actions::{DumpSqlFile, ExportConnections, ImportConnections, RunSqlFile};
+use naviduck_app_state::actions::{
+    DumpSqlFile, ExportConnections, ImportConnections, OpenExportWizard, OpenImportWizard,
+    RunSqlFile,
+};
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTitle, FormatEntry, FormatRegistry, Source,
+    TransferFormat,
 };
 use rust_i18n::t;
 
 use crate::codec::csv::CsvFormat;
+use crate::codec::html::HtmlFormat;
+use crate::codec::json::JsonFormat;
+use crate::codec::markdown::MarkdownFormat;
 use crate::codec::sql::SqlFormat;
+use crate::codec::txt::TxtFormat;
+use crate::codec::xlsx::XlsxFormat;
+use crate::codec::xml::XmlFormat;
 
-/// Registers the built-in transfer formats (`csv`, `sql`) and global transfer commands.
+/// Registers all 8 built-in transfer formats (`txt`, `csv`, `xlsx`, `html`, `xml`, `json`,
+/// `sql`, `markdown`) and global transfer commands.
 pub fn init(cx: &mut App) {
     register_builtin_formats(cx);
     register_commands(cx);
@@ -19,11 +30,21 @@ pub fn init(cx: &mut App) {
 fn register_builtin_formats(cx: &mut App) {
     cx.update_global::<FormatRegistry, _>(|reg, _| {
         reg.unregister_source(&Source::Builtin);
-        if let Err(err) = reg.register("csv", Source::Builtin, FormatEntry::new(CsvFormat::new())) {
-            tracing::warn!("failed to register built-in CSV format: {err}");
-        }
-        if let Err(err) = reg.register("sql", Source::Builtin, FormatEntry::new(SqlFormat::new())) {
-            tracing::warn!("failed to register built-in SQL format: {err}");
+        let builtins: Vec<(&str, Box<dyn TransferFormat>)> = vec![
+            ("csv", Box::new(CsvFormat::new())),
+            ("txt", Box::new(TxtFormat::new())),
+            ("xlsx", Box::new(XlsxFormat::new())),
+            ("json", Box::new(JsonFormat::new())),
+            ("xml", Box::new(XmlFormat::new())),
+            ("html", Box::new(HtmlFormat::new())),
+            ("sql", Box::new(SqlFormat::new())),
+            ("markdown", Box::new(MarkdownFormat::new())),
+        ];
+        for (id, fmt) in builtins {
+            let entry = FormatEntry(std::sync::Arc::from(fmt));
+            if let Err(err) = reg.register(id, Source::Builtin, entry) {
+                tracing::warn!("failed to register built-in {id} format: {err}");
+            }
         }
     });
 }
@@ -31,6 +52,30 @@ fn register_builtin_formats(cx: &mut App) {
 fn register_commands(cx: &mut App) {
     cx.update_global::<CommandRegistry, _>(|reg, _| {
         let cmds: Vec<(&str, CommandInfo)> = vec![
+            (
+                "transfer.import_wizard",
+                CommandInfo::new(
+                    CommandGroup::File,
+                    CommandTitle::localized("transfer.command.import_wizard", |_| {
+                        t!("transfer.command.import_wizard").to_string().into()
+                    }),
+                    || Box::new(OpenImportWizard::default()),
+                )
+                .keywords(&["import", "wizard", "csv", "xlsx", "json", "xml", "txt"]),
+            ),
+            (
+                "transfer.export_wizard",
+                CommandInfo::new(
+                    CommandGroup::File,
+                    CommandTitle::localized("transfer.command.export_wizard", |_| {
+                        t!("transfer.command.export_wizard").to_string().into()
+                    }),
+                    || Box::new(OpenExportWizard::default()),
+                )
+                .keywords(&[
+                    "export", "wizard", "csv", "xlsx", "json", "xml", "html", "markdown",
+                ]),
+            ),
             (
                 "transfer.run_sql_file",
                 CommandInfo::new(

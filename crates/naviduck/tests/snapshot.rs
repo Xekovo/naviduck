@@ -1522,7 +1522,7 @@ mod macos {
             dispatch(
                 &mut cx,
                 Box::new(naviduck_app_state::actions::DumpSqlFile {
-                    scope: Some(Scope::new(lite, "main", None)),
+                    scope: Some(Scope::new(&lite, "main", None)),
                     tables: vec!["actor".into(), "film".into()],
                     include_data: true,
                 }),
@@ -1633,6 +1633,86 @@ mod macos {
                 window.click("import-conflict-cancel", cx);
                 window.render_frame(cx);
                 window.click("import-conn-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            // M6 Batch C wizards: 5-step Export Wizard, 8-step Import Wizard, and 441x222 Advanced modal.
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenExportWizard {
+                    scope: Some(Scope::new(&lite, "main", None)),
+                    tables: vec!["actor".into(), "film".into()],
+                    views: Vec::new(),
+                    queries: Vec::new(),
+                }),
+            );
+            shot(&mut cx, "m6-export-wizard-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-export-wizard-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("ew-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            let wiz_csv = home.join("wizard_sample.csv");
+            std::fs::write(
+                &wiz_csv,
+                "actor_id,first_name,last_name\n1,PENELOPE,GUINESS\n",
+            )
+            .unwrap();
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenImportWizard {
+                    scope: Some(Scope::new(&lite, "main", None)),
+                    table: Some("actor".into()),
+                    paths: vec![wiz_csv],
+                }),
+            );
+            shot(&mut cx, "m6-import-wizard-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-import-wizard-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+            // Advance to Step 7 and open the 441x222 Advanced options overlay for light/dark snapshots.
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("iw-next", cx); // Step 2
+            })
+            .unwrap();
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("iw-next", cx); // Step 3
+            })
+            .unwrap();
+            cx.run_until_parked();
+            for _ in 0..4 {
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("iw-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+            }
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("iw-advanced-btn", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m6-import-wizard-adv-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m6-import-wizard-adv-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("iw-adv-ok", cx);
+                window.render_frame(cx);
+                window.click("iw-close", cx);
             })
             .unwrap();
             cx.run_until_parked();
