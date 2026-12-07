@@ -10,35 +10,35 @@ naviduck 的插件是 [gpui-shell](https://gpui-kit.com/zh-CN/shell) 应用：�
 
 ### 1.1 来自 `gpui-shell` 的核心约束
 
-| 约束 | 实际 API / 机制（待 M5 切片 0 编译核对） | 对 naviduck 的约束 |
+| 约束 | 实际 API / 机制（已按 `gpui-shell 0.8.1` 源码核对） | 对 naviduck 的约束 |
 | --- | --- | --- |
-| 脚本默认零系统权限，文件、网络、剪贴板、存储均由宿主显式授予，加载时冻结 | `Capabilities`（私有字段 + builder 配置，默认全空） | 系统能力授权必须在创建插件运行实例前冻结；修改任何授权后必须安全停用并重载插件才能生效 |
-| `gpui-shell.json` 出现未知字段时整个 manifest 判无效 | `gpui-shell` manifest 严格校验 | naviduck 扩展声明独立存放在 `naviduck.json`，禁止写进 `gpui-shell.json` |
+| 脚本默认零系统权限，文件、网络、剪贴板、存储均由宿主显式授予，加载时冻结 | `Capabilities`（私有字段 + builder 配置，默认全空）；`Policy` 在构建 `ScriptView` 时冻结 `Capabilities` | 系统能力授权必须在创建插件运行实例前按用户批准逐项构造成 `Capabilities` 并冻结；修改任何授权后必须安全停用并重载插件才能生效 |
+| `gpui-shell.json` 出现未知字段时整个 manifest 判无效 | `gpui_shell::plugin::PluginManifest::read` / `parse` 严格校验 8 个已知字段与 `shell-version` | naviduck 扩展声明独立存放在 `naviduck.json`，禁止写进 `gpui-shell.json`；发现阶段直接复用 `PluginManifest::read` 做权威校验 |
 | HostModule 边界只能传纯数据（`HostValue`：null/布尔/数字/字符串/数组/对象） | `gpui_shell::host_modules`（`HostModule`、`HostValue`、`HostArguments`、`HostResult`） | 宿主不持有 JS 回调句柄，插件不能直接向宿主注册 Rust 闭包/回调函数 |
-| host function 禁止直接回调进脚本引擎 | 事件队列 + 插件主动拉取 | 宿主要驱动插件响应命令、格式导入导出或驱动请求，统一由插件调用 `await next_event()` 拉取并经 `respond()` / `respond_chunk()` 回传 |
-| `ShellRuntime` 是 `!Send + !Sync` 的主线程状态，且 `new_isolated` 支持多隔离 VM | `ShellRuntime::new(cx)` / `ShellRuntime::new_isolated` | JS 执行必须在 GPUI 主线程调度；后台线程（`naviduck-db`、`naviduck-transfer`）必须经跨线程 channel 与主线程 `PluginHost` 通信，严禁阻塞主线程 |
+| host function 禁止直接回调进脚本引擎 | 事件队列 + 插件主动拉取（`HostModule::async_function` 返回 `Send` future） | 宿主要驱动插件响应命令、格式导入导出或驱动请求，统一由插件调用 `await next_event()` 拉取并经 `respond()` / `respond_chunk()` 回传 |
+| `ShellRuntime` 是 `!Send + !Sync` 的主线程状态，且 `new_isolated` 支持多隔离 VM | `ShellRuntime::new(cx)` / `ShellRuntime::new_isolated()` | JS 执行必须在 GPUI 主线程调度；后台线程（`naviduck-db`、`naviduck-transfer`）必须经跨线程 channel 与主线程 `PluginHost` 通信，严禁阻塞主线程 |
 | `ShellRoot` 是窗口级 overlay host，管理脚本 dialog/sheet/toast/focus | `ShellRoot`（`gpui_shell::root`）与 `ScriptView`（`gpui_shell::view`）、`gpui_shell::dock` | 宿主主窗口已挂载 `gpui_component::Root`，面板集成必须验证共存策略，禁止不经验证直接在 Dock 面板内嵌套第二个窗口级 `ShellRoot` |
 
 ### 1.2 M0 规格与当前代码 / 依赖不一致之处
 
 对比 M0 初版与当前仓库（`gpui-kit = "0.8.0"`、M1 ~ M4、M6、M14、M15 已落地）逐项核对，发现以下 8 处必须修正的差异：
 
-1. **`gpui-shell` 依赖与 `naviduck-plugin` crate 尚未接入**：
-   - `00-overview.md` 曾计划“M1 建 `naviduck-plugin` 空壳”，但当前 `crates/` 下尚无 `naviduck-plugin`，根 `Cargo.toml` 与 `Cargo.lock` 仅锁定 `gpui-kit = "0.8.0"`（内含 `gpui-component = "0.8.0"`），并未包含 `gpui-shell`。
-   - `gpui-shell` 为独立发布的 crate（crates.io 自 `0.8.1` 起发布，后续随 `gpui-kit` 版本演进）。M5 启动前须先完成切片 0 依赖与 API 核对，确保 `gpui-shell` 与现有 `gpui-kit = "0.8"` 共享同一代 `gpui-base` / `gpui-pre`（遵守 `00-overview.md` 不单独覆盖 `gpui-pre-*` 原则）。
+1. **`gpui-shell` 依赖版本与 `naviduck-plugin` crate 接入**：
+   - 根 `Cargo.toml` 保持 `gpui-kit = "0.8"` 主线，并引入配套的 `gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }`（`gpui-kit` 同步解析至 `0.8.1`，共用 `gpui-pre =0.3.10` / `gpui-base 0.8.1` / `gpui-component 0.8.1`，不单独覆盖 `gpui-pre-*`，也不启用 `webview` 特性以控制依赖体积与跨平台打包）。
+   - 新建 `crates/naviduck-plugin` 作为插件宿主 crate。
 
 2. **`ShellRoot` 与宿主 `gpui_component::Root` 共存风险**：
    - 当前所有窗口均经 `gpui_kit::open_window` 打开，窗口顶层已挂载 `gpui_component::Root`（负责全局 `Dialog`、`AlertDialog`、`Notification`、`AppMenuBar` 与 `DockArea`）。
    - `gpui-shell` 的 `ShellRoot` 同样是窗口级 overlay host（等价于 `Root`）。若直接把 `ShellRoot` 塞进 `DockArea` 的单个 `Panel` 内部（M0 §1/§10 原设想），可能与外层 `Root` 在焦点链、`Escape`/`Tab` 键拦截、弹窗遮罩范围及 `pop_out` 弹出新窗口时产生冲突。
    - **修正方案**：面板 UI 默认仅包装 `ScriptView`（结合 `gpui_shell::dock`）进入 `PluginPanel`，通知和提示经 HostModule `naviduck.notify` 桥接到外层 `Root`；独立弹出窗口需要完整脚本覆盖层时才使用 `ShellRoot`。是否允许 Dock 面板内嵌 `ShellRoot` 作为独立切片 3 的前置技术验证，未验证通过前不允许脚本视图在 Dock 面板内直接调起原生 `ShellRoot` 弹窗。
 
-3. **`HostModule` 纯数据边界与 `Policy::with_host_module` 假设不符**：
-   - M0 §1 假设每个插件可通过 `Policy::with_host_module` 独立构造 `naviduck` 模块使未授权函数“不出现”。但当前 `gpui-shell` 公开文档中暴露的是 `HostModule` + `gpui_shell::export_module(...)`（全局模块注册）与 `Capabilities` / `Policy` 能力检查。
-   - **修正方案**：不能仅依赖“JS 侧看不到函数声明”作为安全门禁。无论 `gpui-shell` 最终在 `new_isolated` 下是否支持按实例隔离导出模块，**Rust 侧每一个 `naviduck` HostFunction 内部都必须根据调用所属插件 ID 的冻结授权快照强制二次鉴权**，未获授权的调用立即返回 `PermissionDenied` 结构化错误。
+3. **`HostModule` 纯数据边界与实例级 `Policy::with_host_module`**：
+   - 核对 `gpui-shell 0.8.1` 源码确认：`Policy::with_host_module` 已存在，且可通过 `ShellRuntime::new_isolated` + `Policy` 为每个插件单独绑定独立的 `HostModule::new("naviduck")` 实例（各插件闭包直接绑定所属 `plugin_id` 与隔离事件队列）。
+   - **纵深防御要求**：仍不在 Rust 侧仅靠“按权限隐藏 JS 导出名”作为唯一防线，**Rust 侧每一个 `naviduck` HostFunction 内部都必须再次校验调用所属插件 ID 的冻结授权快照**，未获授权的调用立即返回结构化 `PermissionDenied` 错误。
 
 4. **`next_event()` 拉取模型、跨线程死锁风险与服务生命周期**：
    - **线程模型冲突**：M6 已落地的 `TransferFormat`（`naviduck-app-state/src/registry.rs`）和 `naviduck-db` 的 `Driver`/`Relational` 在 `tokio` 后台工作线程执行，而 `ShellRuntime` 是主线程 `!Send` 对象。如果直接让后台代码在主线程同步等 JS，会立即死锁；反之也不能在后台线程触碰 QuickJS。必须由 `naviduck-plugin` 建立 `tokio::sync::mpsc` + `oneshot` 跨线程桥接。
-   - **无主窗口生命周期**：M0 §5.1 让后台 `Service` 写成一个在主窗口中“实例化但不渲染”的 `View`。但按 `10-shell.md §2` 与 `main_window.rs`，macOS 关闭最后一个主窗口后进程仍留在程序坞，且之后 `present_main_window` 会新建 `MainWindow`。若 `Service` 绑死在某个 `MainWindow` 实例上，关闭主窗口后再开或仅打开偏好设置/弹出窗口时插件服务就会静默中断。必须在 M5 阶段 0 验证 `ShellRuntime` 在无窗口/隐藏上下文下的存活方式；若 `gpui-shell` 强制依赖活 `Window`，需明确随主窗口重绑/保活或暂停语义（见第 12 节开放问题）。
+   - **主窗口绑定与无窗口暂停策略**：核对 `gpui-shell 0.8.1` 源码（`scheduler::resume` 与 `load_view_with_policy`）确认：`ScriptView` 实例化以及 `HostModule::async_function` / `cx.spawn` 恢复均依赖一个活的 `Window` 句柄（`host.window.update(...)`）。按 `10-shell.md §2` 与 `main_window.rs`，macOS 关闭最后一个主窗口后进程仍留在程序坞，且之后 `present_main_window` 会新建 `MainWindow`。因此采用**全局 `PluginHost` + 主窗口挂接/暂停恢复（方案 A）**：`PluginHost` 作为 `App` 全局实体持有发现清单与 `plugins.json` 状态（不绑定偏好设置窗口），将运行中插件的 `ScriptView` 挂接到活跃 `MainWindow`；当最后一个主窗口关闭时自动安全排空并暂停活跃插件运行时（保留 `plugins.json` 启用开关与授权），当主窗口重新打开时自动恢复已启用插件。
    - **超时机制**：M0 §5.1 一刀切“默认 30 秒超时”不适用于大数据集导入导出（10 万行以上可能耗时数分钟）。应区分“轻量请求固定超时”与“流式分块（`respond_chunk`）活动空闲超时 + 背压队列上限”。
 
 5. **授权冻结与热重载的排空闭环缺失**：
@@ -46,7 +46,7 @@ naviduck 的插件是 [gpui-shell](https://gpui-kit.com/zh-CN/shell) 应用：�
    - 修改授权、停用或开发模式热重载前，必须先按依赖逆序**安全排空**：中止进行中的插件命令/导入导出任务 → 关闭该插件驱动已打开的数据库连接（触发 `Sessions::close`）→ 将 Dock / 弹出窗口中的插件面板退化为占位面板 → 批量 `unregister_source` 清理注册表并刷新菜单 → 结束事件队列并销毁旧 VM → 最后再按新冻结授权重建运行实例。
 
 6. **五大注册表与当前实现存在结构性缺口**：
-   - **`CommandRegistry`**（`crates/naviduck-app-state/src/registry.rs`）：已完成阶段 1–2，但 `CommandInfo` 当前字段为 `keywords: &'static [&'static str]`、`action: fn() -> Box<dyn Action>`、`enabled: Option<fn(&App) -> bool>`——全是无捕获静态函数指针或 `'static` 引用，**无法容纳运行时解析的插件命令列表、不能在 `action` 中捕获 `plugin_id`/`command_id`**。M5 切片 2 须扩展 `CommandInfo`（保留内置零分配静态构造的同时支持运行时插件数据与闭包/上下文谓词）。
+   - **`CommandRegistry`**（`crates/naviduck-app-state/src/registry.rs`）：已完成阶段 1–2，但 `CommandInfo` 当前字段为 `keywords: &'static [&'static str]`、`action: fn() -> Box<dyn Action>`、`enabled: Option<fn(&App) -> bool>`——全是无捕获静态函数指针或 `'static` 引用，**无法容纳运行时解析的插件命令列表、不能在 `action` 中捕获 `plugin_id`/`command_id`**。M5 切片 1 扩展 `CommandInfo`（保留内置零分配静态构造的同时支持运行时插件数据与闭包/上下文谓词）以打通最小 JS 命令闭环。
    - **`FormatRegistry`**（`crates/naviduck-app-state/src/registry.rs`、`crates/naviduck-model/src/transfer.rs`）：M6 已落地，但实际签名与 `60-import-export.md §3.3` 原设想有两处差异：
      1. `TransferFormat` 的 `export_result_set`、`begin_export_file`（返回 `Box<dyn StreamExporter>`）、`inspect_import_path`、`stream_import_source` 全部是**同步阻塞方法**（在后台线程运行），而非 `BoxFuture`；
      2. `FormatMeta` 目前没有 `api_version` 字段；`naviduck-model/src/transfer.rs` 注释中的 ID 示例 `"plugin/foo"` 也应统一修正为 `"<plugin_id>/<format_id>"`。
@@ -158,9 +158,9 @@ pub struct CommandInfo {
   - 确认选中命令时先再次校验 `info.is_enabled(cx)`，通过 `(info.action)()` 构造已有 typed `Action`，随后关闭面板、恢复打开前的焦点（若已失效则回退主窗口），并在恢复后的焦点路径上 `dispatch_action`，保证窗口级与面板级命令均走原有 `on_action` 路径。
   - 命令标题、分组名、目标标签与面板提示文案不在打开期之外跨语言切换缓存，每次打开或语言设置变更时通过 `CommandInfo::label()`（`CommandTitle::resolve`）与当前 locale 重新解析。
 
-### 2.3 插件命令、菜单与快捷键接入（M5 切片 2）
+### 2.3 插件命令、菜单与快捷键接入（M5 切片 1 基础闭环 + 切片 2 菜单扩展）
 
-M5 在不阻塞阶段 3–5 的前提下，把插件命令接入 `CommandRegistry`、命令面板、菜单栏与右键菜单：
+M5 在不阻塞阶段 3–5 的前提下，分两步把插件命令接入 `CommandRegistry`、命令面板、菜单栏与右键菜单（切片 1 交付第 1–3 项与命令面板，切片 2 交付第 4 项菜单投影）：
 
 1. **扩展 `CommandInfo` 以容纳运行时插件命令**：
    - 将 `keywords` 从 `&'static [&'static str]` 调整为兼顾内置静态零分配与插件动态列表的表示（如 `Cow<'static, [SharedString]>` 或 `Vec<SharedString>`），`title` 支持多语言映射解析（`CommandTitle::LocalizedMap` 或回调），`action` 与 `enabled` 支持上下文闭合（如 `Arc<dyn Fn() -> Box<dyn Action> + Send + Sync>`、`Option<Arc<dyn Fn(&App) -> bool + Send + Sync>>`），同时保持内置 `CommandInfo::new` 与 `command_catalog` 测试现有调用兼容。
@@ -298,12 +298,18 @@ M5 在不阻塞阶段 3–5 的前提下，把插件命令接入 `CommandRegistr
       "manifest_hash": "sha256:...",
       "granted_capabilities": {
         "storage": true,
-        "clipboard": false,
+        "clipboard_read": false,
+        "clipboard_write": false,
         "read_roots": ["${pluginDir}"],
         "write_roots": ["${dataDir}"],
-        "http": ["https://api.example.com/*"]
+        "network_hosts": [],
+        "http_requests": ["GET https://api.example.com/*"],
+        "execute": [],
+        "exit": false,
+        "env_variables": []
       },
-      "granted_permissions": ["connections.read", "query.execute"]
+      "granted_permissions": ["connections.read", "query.execute"],
+      "last_error": null
     }
   }
 }
@@ -450,19 +456,27 @@ export function insert_text(text: string): boolean;
 ### 5.3 服务入口生命周期
 
 ```js
+import { View } from "gpui-kit";
 import { next_event, respond } from "naviduck";
 
-export default class Service {
-  async main() {
-    for (;;) {
-      const event = await next_event();
-      // ...
-    }
+export default class Service extends View {
+  init(_props, cx) {
+    cx.spawn(async () => {
+      for (;;) {
+        const event = await next_event();
+        if (!event || event.kind === "shutdown") break;
+        // ...
+      }
+    });
+  }
+
+  render() {
+    return null;
   }
 }
 ```
 
-M5 切片 0 技术验证需确认 `gpui-shell` 的服务入口实例化形态：若 `gpui-shell` 允许无渲染非 UI 模块直接运行，则由 `PluginHost` 独立托管服务生命周期（不受主窗口关闭/重开影响）；若 `gpui-shell` 要求必须挂载 `View` 到一个活 `Window`，则由 `PluginHost` 在应用主窗口（或保活隐藏宿主窗口，待第 12 节拍板）挂载并监听窗口重建自动恢复事件循环。
+按 `gpui-shell 0.8.1` 源码核对结果：入口脚本必须 `export default` 一个继承 `View` 的类，宿主 `mount_application` 时构造 `ScriptView` 并自动调用 `init(props, cx)`（传入异步 `cx`）；所有 `HostModule::async_function` 与 `cx.spawn` 续体通过创建时捕获的 `AnyWindowHandle` 回到主线程。`PluginHost` 作为 `App` 全局状态托管插件生命周期，在主窗口打开时挂接并在最后一个主窗口关闭时暂停/释放运行时，在重开主窗口时自动恢复。
 
 ---
 
@@ -605,41 +619,41 @@ stateDiagram-v2
 
 ## 11. 垂直切片交付计划与验收标准
 
-M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**（另含切片 1 前置的短周期依赖验证）：
+M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
 
-### 切片 1：最小加载、管理与授权闭环（`F-PLUG-001`、`F-PLUG-002`、`F-PLUG-008`）
+### 切片 1：最小加载、管理、授权与 JS 命令闭环（`F-PLUG-001`、`F-PLUG-002`、`F-PLUG-008`、`F-PLUG-003` 命令面板部分）
 
 - **交付内容**：
-  - 前置技术验证：在 `Cargo.toml` 引入与 `gpui-kit = "0.8"` 兼容的 `gpui-shell`（若版本冲突先记录并按第 12 节拍板），验证 `ShellRuntime::new_isolated`、`Capabilities`、`HostModule`、`Service` 无渲染运行及发布构建二进制增量；
-  - 新建 `crates/naviduck-plugin` 并接入 `scripts/check-deps.sh`、`scripts/check-i18n.sh`；
-  - 实现插件目录扫描、路径逃逸检查、双 manifest 严格校验（`api` 与 `shell-version` 版本不兼容拒绝）、`plugins.json`（v1 原子写）与授权升级 diff 检测；
-  - 实现授权确认模态对话框（分别展示系统 `capabilities` 与 naviduck `permissions`，逐项取消勾选）与「偏好设置 > 插件」管理页（列表、状态徽章、启用/停用、查看/修改授权并触发安全重载、查看不兼容/错误原因、刷新、打开插件目录）；
-  - 实现基础 `HostModule "naviduck"`（`api_version`、`locale`、`next_event`、`respond`、`notify`）及单插件失败隔离（崩溃/异常不拖垮主窗口）。
+  - 依赖接入：在 `Cargo.toml` 引入 `gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }`（匹配 `gpui-kit 0.8.x`）；新建 `crates/naviduck-plugin` 并接入 `scripts/check-deps.sh`、`scripts/check-i18n.sh`；
+  - 目录发现与双 manifest 严格校验：扫描 `<config_dir>/plugins/*/`，复用 `PluginManifest::read` 校验 `gpui-shell.json`（未知字段、`id`、`entry`、`shell-version`）并额外解析细粒度 `capabilities`；校验 `naviduck.json`（`api == 1`、路径防逃逸与符号链接越界检查）；校验失败仅隔离单个插件，不阻塞应用启动；
+  - 持久化与迁移：`plugins.json` 顶层带 `"version": 1`，从第一版纳入 `naviduck_model::migration` 与原子写（`write_atomic`），保存启用状态、逐项授权结果、`manifest_hash` 与最近一次加载错误，不保存秘密；
+  - 授权对话框与插件管理 UI：首次启用（或授权变更/升级）弹窗分别展示 `gpui-shell` 系统能力与 `naviduck` 领域权限并允许逐项取消勾选（附本地未签名插件风险提示）；「偏好设置 > 插件」页展示名称、版本、启用状态、授权摘要、快捷键/加载错误，支持启用、停用、重载、查看/撤销授权；
+  - 最小 JS 命令闭环与生命周期隔离：扩展 `CommandRegistry`（`CommandInfo`）与 `RunPluginCommand`，实现内置保留快捷键索引与插件快捷键冲突拒绝；实现基础 `HostModule "naviduck"`（`api_version`、`locale`、`next_event`、`respond`、`notify`）；提供测试用示例插件将命令注册至 `CommandRegistry`（`source = Source::Plugin(id)`、`id = <plugin_id>/<cmd_id>`），在命令面板可执行并经 `RunPluginCommand` 投递事件；停用/重载安全排空并立即移除命令、释放 `ScriptView`/运行时，应用退出取消任务，重复打开偏好设置不重复加载。
 - **验收标准**：
-  - 未启用或不兼容插件绝不执行任何 JS 代码；
-  - 首次启用弹出双层授权框，拒绝或取消不启用；修改任意权限保存后自动重载并按新权限生效；
+  - 未启用、损坏或不兼容插件绝不执行任何 JS 代码；
+  - 首次启用弹出双层授权框，拒绝或取消不启用；撤销或修改任意权限保存后自动重载并按新冻结授权生效；
+  - 示例插件命令出现在命令面板并可执行，快捷键冲突不覆盖内置命令，停用后命令立即消失、重新启用恢复；
   - 损坏 manifest、未捕获 JS 异常、版本不兼容插件被严格隔离，偏好设置页清晰展示英文/中文原因。
 - **测试策略**：
-  - 单元测试：manifest 解析与拒绝矩阵（未知字段、路径 `..` 逃逸、符号链接越界、`api != 1`、`shell-version` 不兼容）、`plugins.json` v1 原子读写与权限升级 diff；
-  - Headless UI 测试：偏好设置「插件」页渲染、启用触发授权弹窗、逐项取消勾选并确认、停用/重载状态切换、坏插件隔离不崩溃；
-  - 浅/深色截图目测（偏好设置插件页与授权弹窗）+ `cargo test --workspace` + 全套静态检查。
+  - 单元测试：目录发现、manifest 严格校验（未知字段、路径 `..` 逃逸、符号链接越界、`api != 1`、`shell-version` 不兼容）、`plugins.json` v1 读写与版本迁移、授权持久化与权限 diff、停用清理、快捷键冲突拒绝；
+  - Headless UI 测试：首次启用授权、逐项取消授权、启用/停用/重载、示例命令出现在命令面板并可执行、停用后消失、损坏插件不阻塞启动、偏好设置重开不重复加载；
+  - 浅/深色截图目测（偏好设置插件页、授权弹窗、命令面板中的插件命令）+ `cargo test --workspace` + 全套静态检查。
 
-### 切片 2：命令、菜单、快捷键与导入导出格式（`F-PLUG-003`、`F-PLUG-004`、`F-IO-004`）
+### 切片 2：菜单、导入导出格式与领域业务 API（`F-PLUG-003` 菜单部分、`F-PLUG-004`、`F-IO-004`）
 
 - **交付内容**：
-  - 扩展 `naviduck-app-state::registry::CommandInfo` 支持动态插件命令与 `RunPluginCommand`，接入阶段 2 命令面板、主菜单插件锚点与右键菜单（`grid.context`、`query.context`、`navigator.*`）；
-  - 实现内置保留快捷键索引与插件快捷键解析/冲突检测拒绝逻辑；
+  - 将插件命令接入主菜单插件锚点与右键菜单（`grid.context`、`query.context`、`navigator.*`），完善 `when` 上下文谓词求值；
   - 实现 `naviduck` 授权业务函数：`connections.read`（严格脱敏）、`query.execute`（独立操作会话、`LogEntry` 标明 `plugin:<plugin_id>`、取消/代际校验、`outcome_unknown` 不重放）、`grid.read`、`editor.write`；
   - 在 `naviduck-model` 为 `FormatMeta` 增加 `api_version` 字段并修正注释；在 `naviduck-plugin` 实现 `PluginTransferFormat` 与 `StreamExporter` 跨线程桥接接入 M6 `FormatRegistry`（结果集导出 + 导出向导 + 导入向导），实现版本不匹配禁用与失效配置提示。
 - **验收标准**：
-  - 插件命令出现在命令面板、指定右键菜单和主菜单锚点，语言切换后标题实时更新；冲突快捷键被拒绝绑定并可见提示，内置快捷键行为不被覆盖；
+  - 插件命令出现在指定右键菜单和主菜单锚点，语言切换后标题实时更新；
   - `connections.read` 实测返回结果绝对不含密码字段；未授权插件调 `execute`/`grid_selection`/`insert_text` 被 Rust 侧拒绝；
   - `query.execute` 写入 `QueryExec.log` 并标明插件 ID；模拟网络断连 `outcome_unknown` 时返回结构化错误且驱动只调用一次（不重放）；
   - 插件格式可在 M6「导出结果」与向导中流式导出/导入并支持中途取消；版本不兼容或停用后从 `FormatRegistry` 移除，旧向导配置文件打开时报错禁用开始而非静默降级。
 - **测试策略**：
-  - 集成测试（真实 QuickJS 运行时 + 测试 SQLite 连接）：验证端到端命令派发、`connections.read` 脱敏断言、`query.execute` 审计日志与 `outcome_unknown` 不重放、权限越界拒绝；
+  - 集成测试（真实 QuickJS 运行时 + 测试 SQLite 连接）：验证 `connections.read` 脱敏断言、`query.execute` 审计日志与 `outcome_unknown` 不重放、权限越界拒绝；
   - M6 桥接测试：插件格式注册/停用 `unregister_source`、分块导出/导入往返、中途 `CancelFlag` 取消、超时与版本不匹配配置报错；
-  - Headless UI 测试：命令面板执行插件命令、网格右键弹出插件命令、冲突快捷键不劫持内置命令。
+  - Headless UI 测试：网格右键弹出插件命令、导出向导失效插件格式提示。
 
 ### 切片 3：Dock 面板与声明式单元格格式化器（`F-PLUG-005`、`F-PLUG-007`）
 
@@ -674,17 +688,17 @@ M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**（另
 
 ---
 
-## 12. 开放问题（待用户拍板）
+## 12. 已拍板决策（M5 切片 1 起执行）
 
-以下决策无法从现有设计文档或 Navicat 基线推导，需在 M5 切片 0 / 切片 1 开工前确认：
+以下 4 项在切片 1 开工前已确认并定案：
 
 1. **`gpui-shell` 依赖版本与升级范围**：
-   - 当前仓库 `Cargo.toml` 锁定 `gpui-kit = "0.8.0"`，而 `gpui-shell` 自 `0.8.1` 起发布在 crates.io（后续随 `gpui-kit` 迭代至更高版本）。M5 是**仅引入与 `gpui-kit 0.8` 兼容的 `gpui-shell 0.8.x`**（保持 `gpui-component 0.8` 不动、改动风险最小），还是借 M5 同步升级整个工作区的 `gpui-kit` / `gpui-shell` 到最新配套版本？
+   - 采用 **`gpui-shell = "0.8.1"`**（`default-features = false`，启用 `quickjs`、`components`、`gpui-fast`，不引入 `webview`），并将工作区 `gpui-kit` 对齐到同代 `0.8.1`（避免将整个工作区跨大版本升级至 `0.12` 带来无关 UI 回归风险）。
+   - `gpui-shell 0.8.1` 已提供 `PluginManifest`、`Capabilities`、`Policy::with_host_module`、`ShellRuntime::new_isolated`、`HostModule::async_function` 与 `ScriptView`/`dock`。
 2. **macOS 关闭全部主窗口时的后台 `Service` 策略**：
-   - 若切片 0 验证表明 `gpui-shell` 强制脚本 `View` 依赖活 `Window` 才能存活，而 macOS 关闭所有主窗口后应用仍驻留 Dock（`10-shell.md §2`），则当最后一个主窗口关闭时：
-     - **方案 A**：自动暂停运行中的插件服务（停用后台事件循环与 JS 驱动会话），重开主窗口时再恢复；
-     - **方案 B**：在 macOS 保持一个不可见后台宿主上下文（或要求仅绑定当前主窗口生命周期、关闭主窗口前若有插件长任务/连接在跑给予提示）。
-3. **JS 驱动一期范围边界**：
-   - 一期 JS 驱动是否**明确限定为 `Family::Relational`（SQL 驱动，且不接入 M4 表设计器 DDL 生成）**，暂不开放 `Document`（MongoDB 模型）与 `KeyValue`（Redis 模型）的 JS 驱动协议？
+   - 经 `gpui-shell 0.8.1` 源码核对，`ScriptView` 构造与异步任务恢复（`scheduler::resume`）必须依托活的 `Window` 句柄。
+   - 采用 **方案 A（随主窗口挂接、关闭暂停、重开恢复）**：`PluginHost` 作为 `App` 全局服务持有插件发现、启用与授权状态；当最后一个主窗口关闭时安全排空并暂停活跃插件运行时（保留 `plugins.json` 配置），不创建不可见后台窗口；当主窗口打开/重开时自动恢复已启用插件，应用退出时统一取消全部插件任务。
+3. **JS 驱动一期范围边界（切片 4）**：
+   - 一期 JS 驱动明确限定为 **`Family::Relational`**（SQL 驱动，且不接入 M4 表设计器 DDL 迁移生成器），暂不开放 `Document` 与 `KeyValue` 的 JS 驱动协议。
 4. **本地插件信任提示门禁**：
-   - 依据 `00-overview.md` 决策 9，插件只从本地 `plugins/` 加载且不做插件市场。在首次发现外部放入目录的插件时，除了首次启用弹窗逐项授权（`F-PLUG-002`）外，是否还需要额外设置“开发者模式开关 / 未签名本地插件风险确认横幅”作为总闸？
+   - 不额外增加隐藏的“开发者模式”总开关；所有新发现的本地插件默认处于禁用状态（发现期零 JS 执行），以**每插件首次启用双层授权弹窗（`F-PLUG-002`）**作为唯一且强制的安全门禁，并在「偏好设置 > 插件」页顶部与授权弹窗中展示清晰的本地未签名插件风险提示横幅；manifest 哈希或申请权限扩展时强制重新询问授权。
