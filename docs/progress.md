@@ -17,7 +17,7 @@
 | M2 对象树、对象选项卡、表查看器 | 完成 | `m2-specs`、`m2-objects-grid`、`m2-visual-acceptance` | 20-objects、21-table-viewer | 并排目测、AX 实测 token 修正、10 万行滚动 spike 与实库数据走查均已补齐；见 [M2 视觉验收记录](pr/acceptance-m2-visual.md) |
 | M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
-| M5 插件体系 | 未开始 | | 03-plugin-api | |
+| M5 插件体系 | 未开始 | `m5-specs-review`（待建代码分支 `m5-slice-1` ~ `m5-slice-4`） | [03-plugin-api](design/03-plugin-api.md) | 规格已完成复核与 4 个垂直切片拆解（最小闭环 → 命令与格式 → 面板与格式化器 → JS 驱动），对齐当前代码实现与 `gpui-shell` 约束并列出 4 项开放问题；代码尚未开始 |
 | M6 导入导出 | 部分 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；本机未启用 Docker 与未装 `cargo-deny`，三服务端容器 `NAVIDUCK_LIVE=1` 与依赖审计待 CI 复验 |
 | M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
 | M8 数据传输与同步 | 未开始 | | | |
