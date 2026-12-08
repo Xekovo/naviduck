@@ -24,6 +24,7 @@ impl HtmlFormat {
         Self {
             meta: FormatMeta {
                 id: "html".to_string(),
+                api_version: 1,
                 name: "HTML Table (.html)".to_string(),
                 extensions: vec!["html".to_string(), "htm".to_string()],
                 capabilities: FormatCapabilities {

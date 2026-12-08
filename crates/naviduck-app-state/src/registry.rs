@@ -260,11 +260,148 @@ pub struct CommandInfo {
     /// Extra search terms, in addition to the command id and localized title.
     pub keywords: CommandKeywords,
     pub target: CommandTarget,
+    /// Menu anchor slot (e.g. `"tools"`, `"grid.context"`).
+    pub menu: Option<SharedString>,
+    /// Declarative UI condition evaluated purely in Rust before showing/enabling menu items.
+    pub when: Option<CommandWhen>,
     /// Whether a palette without a target picker should list this command.
     pub show_in_palette: bool,
     pub action: CommandAction,
     /// Whether it is currently enabled (for example a database must be selected); `None` means always
     pub enabled: Option<CommandEnabled>,
+}
+
+/// Declarative context predicates supported for plugin commands (`03-plugin-api.md` section 2.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CommandWhen {
+    Always,
+    ConnectionOpen,
+    GridActive,
+    GridSelection,
+    EditorActive,
+    NavigatorSelection,
+}
+
+impl CommandWhen {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "always" => Some(Self::Always),
+            "connection.open" => Some(Self::ConnectionOpen),
+            "grid.active" => Some(Self::GridActive),
+            "grid.selection" => Some(Self::GridSelection),
+            "editor.active" => Some(Self::EditorActive),
+            "navigator.selection" => Some(Self::NavigatorSelection),
+            _ => None,
+        }
+    }
+
+    pub fn is_satisfied(self, cx: &App) -> bool {
+        if self == Self::Always {
+            return true;
+        }
+        let Some(hooks) = cx.try_global::<HostUiHooks>() else {
+            return false;
+        };
+        match self {
+            Self::Always => true,
+            Self::ConnectionOpen => (hooks.has_open_connection)(cx),
+            Self::GridActive => (hooks.has_active_grid)(cx),
+            Self::GridSelection => (hooks.has_grid_selection)(cx),
+            Self::EditorActive => (hooks.has_active_editor)(cx),
+            Self::NavigatorSelection => (hooks.has_navigator_selection)(cx),
+        }
+    }
+}
+
+/// Visible active grid selection returned to plugins with `grid.read` (`03-plugin-api.md` §4.3).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GridSelectionSnapshot {
+    pub connection_id: Option<String>,
+    pub database: Option<String>,
+    pub columns: Vec<naviduck_model::transfer::ExportColumn>,
+    pub rows: Vec<Vec<naviduck_model::transfer::ExportValue>>,
+    pub total_selected_rows: usize,
+    pub truncated: bool,
+}
+
+/// Predicate callback used by [`HostUiHooks`] to inspect host UI state.
+pub type HostPredicate = Arc<dyn Fn(&App) -> bool + Send + Sync>;
+
+/// Callback used by [`HostUiHooks`] to snapshot the active grid's selection.
+pub type GridSelectionReader = Arc<dyn Fn(&App) -> Option<GridSelectionSnapshot> + Send + Sync>;
+
+/// Callback used by [`HostUiHooks`] to insert text into the active query editor.
+pub type EditorTextInserter = Arc<dyn Fn(&str, &mut App) -> Result<(), String> + Send + Sync>;
+
+/// Cross-feature UI hooks registered by the application shell (`crates/naviduck`) so
+/// `naviduck-plugin` and `naviduck-app-state` evaluate `when`, `grid.read`, and `editor.write`
+/// without depending on feature crates.
+pub struct HostUiHooks {
+    pub has_open_connection: HostPredicate,
+    pub has_active_grid: HostPredicate,
+    pub has_grid_selection: HostPredicate,
+    pub has_active_editor: HostPredicate,
+    pub has_navigator_selection: HostPredicate,
+    pub read_grid_selection: GridSelectionReader,
+    pub insert_editor_text: EditorTextInserter,
+}
+
+impl Default for HostUiHooks {
+    fn default() -> Self {
+        Self {
+            has_open_connection: Arc::new(|_| false),
+            has_active_grid: Arc::new(|_| false),
+            has_grid_selection: Arc::new(|_| false),
+            has_active_editor: Arc::new(|_| false),
+            has_navigator_selection: Arc::new(|_| false),
+            read_grid_selection: Arc::new(|_| None),
+            insert_editor_text: Arc::new(|_, _| Err("no active query editor".to_owned())),
+        }
+    }
+}
+
+impl Global for HostUiHooks {}
+
+/// Menu projection of a registered plugin command for main menus and context menus.
+#[derive(Clone)]
+pub struct PluginMenuItem {
+    pub id: CommandId,
+    pub label: SharedString,
+    pub shortcut: Option<SharedString>,
+    pub enabled: bool,
+    action: CommandAction,
+}
+
+impl PluginMenuItem {
+    pub fn build_action(&self) -> Box<dyn Action> {
+        (self.action)()
+    }
+}
+
+/// Lists plugin commands targeting `menu_slot`, preserving registration order and evaluating
+/// declarative `when` / `enabled` predicates synchronously in Rust.
+pub fn plugin_menu_items(menu_slot: &str, cx: &App) -> Vec<PluginMenuItem> {
+    let Some(registry) = cx.try_global::<CommandRegistry>() else {
+        return Vec::new();
+    };
+    registry
+        .iter()
+        .filter_map(|(id, source, info)| {
+            if !matches!(source, Source::Plugin(_)) {
+                return None;
+            }
+            if info.menu.as_deref() != Some(menu_slot) {
+                return None;
+            }
+            Some(PluginMenuItem {
+                id: id.clone(),
+                label: info.label(),
+                shortcut: info.shortcut.clone(),
+                enabled: info.is_enabled(cx),
+                action: info.action.clone(),
+            })
+        })
+        .collect()
 }
 
 impl fmt::Debug for CommandInfo {
@@ -276,6 +413,8 @@ impl fmt::Debug for CommandInfo {
             .field("shortcut", &self.shortcut)
             .field("keywords", &self.keywords)
             .field("target", &self.target)
+            .field("menu", &self.menu)
+            .field("when", &self.when)
             .field("show_in_palette", &self.show_in_palette)
             .field("has_enabled_predicate", &self.enabled.is_some())
             .finish()
@@ -295,6 +434,8 @@ impl CommandInfo {
             shortcut: None,
             keywords: CommandKeywords::default(),
             target: CommandTarget::None,
+            menu: None,
+            when: None,
             show_in_palette: true,
             action: Arc::new(action),
             enabled: None,
@@ -331,6 +472,26 @@ impl CommandInfo {
         self
     }
 
+    pub fn menu(mut self, menu: impl Into<SharedString>) -> Self {
+        self.menu = Some(menu.into());
+        self
+    }
+
+    pub fn menu_opt(mut self, menu: Option<SharedString>) -> Self {
+        self.menu = menu;
+        self
+    }
+
+    pub fn when(mut self, when: CommandWhen) -> Self {
+        self.when = Some(when);
+        self
+    }
+
+    pub fn when_opt(mut self, when: Option<CommandWhen>) -> Self {
+        self.when = when;
+        self
+    }
+
     pub fn enabled(mut self, enabled: impl Fn(&App) -> bool + Send + Sync + 'static) -> Self {
         self.enabled = Some(Arc::new(enabled));
         self
@@ -346,7 +507,7 @@ impl CommandInfo {
     }
 
     pub fn is_enabled(&self, cx: &App) -> bool {
-        self.enabled.as_ref().is_none_or(|f| f(cx))
+        self.when.is_none_or(|w| w.is_satisfied(cx)) && self.enabled.as_ref().is_none_or(|f| f(cx))
     }
 }
 
@@ -397,6 +558,12 @@ pub trait StreamExporter: Send {
 /// and future plugins (`F-IO-004`).
 pub trait TransferFormat: Send + Sync {
     fn meta(&self) -> &naviduck_model::transfer::FormatMeta;
+
+    /// Declarative format-specific options rendered in transfer dialogs and stored in
+    /// `FormatOptions::CustomJson` (`03-plugin-api.md` §6.1).
+    fn options_schema(&self) -> &[naviduck_model::transfer::FormatOptionSchema] {
+        &[]
+    }
 
     fn display_name(&self) -> SharedString {
         self.meta().name.clone().into()
@@ -489,6 +656,7 @@ global_registry!(FormatRegistry, FormatEntry);
 pub(crate) fn init(cx: &mut App) {
     cx.set_global(CommandRegistry::default());
     cx.set_global(FormatRegistry::default());
+    cx.set_global(HostUiHooks::default());
 }
 
 #[cfg(test)]
@@ -597,6 +765,7 @@ mod tests {
                 Source::Builtin,
                 FormatEntry::new(DummyFormat(FormatMeta {
                     id: "csv".into(),
+                    api_version: 1,
                     name: "CSV".into(),
                     extensions: vec!["csv".into()],
                     capabilities: FormatCapabilities {
@@ -615,6 +784,7 @@ mod tests {
                 Source::Builtin,
                 FormatEntry::new(DummyFormat(FormatMeta {
                     id: "sql".into(),
+                    api_version: 1,
                     name: "SQL".into(),
                     extensions: vec!["sql".into()],
                     capabilities: FormatCapabilities {
@@ -646,6 +816,95 @@ mod tests {
                 .format()
                 .supports_result_set_export(true)
         );
+    }
+
+    #[gpui_kit::test]
+    fn plugin_menu_items_evaluate_when_hooks(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            let mut reg = CommandRegistry::default();
+            reg.0
+                .register(
+                    "demo/always",
+                    Source::Plugin("demo".into()),
+                    CommandInfo::new(
+                        CommandGroup::Tools,
+                        CommandTitle::static_text("Always"),
+                        || Box::new(Noop),
+                    )
+                    .menu("tools")
+                    .when(CommandWhen::Always),
+                )
+                .unwrap();
+            reg.0
+                .register(
+                    "demo/grid",
+                    Source::Plugin("demo".into()),
+                    CommandInfo::new(
+                        CommandGroup::Tools,
+                        CommandTitle::static_text("Grid"),
+                        || Box::new(Noop),
+                    )
+                    .menu("grid.context")
+                    .when(CommandWhen::GridSelection),
+                )
+                .unwrap();
+            reg.0
+                .register(
+                    "builtin.tools",
+                    Source::Builtin,
+                    CommandInfo::new(
+                        CommandGroup::Tools,
+                        CommandTitle::static_text("Builtin"),
+                        || Box::new(Noop),
+                    )
+                    .menu("tools"),
+                )
+                .unwrap();
+            cx.set_global(reg);
+            cx.set_global(HostUiHooks::default());
+
+            let tools = plugin_menu_items("tools", cx);
+            assert_eq!(tools.len(), 1);
+            assert_eq!(tools[0].id.as_ref(), "demo/always");
+            assert!(tools[0].enabled);
+
+            let grid_disabled = plugin_menu_items("grid.context", cx);
+            assert_eq!(grid_disabled.len(), 1);
+            assert!(!grid_disabled[0].enabled);
+
+            cx.set_global(HostUiHooks {
+                has_grid_selection: Arc::new(|_| true),
+                ..Default::default()
+            });
+            let grid_enabled = plugin_menu_items("grid.context", cx);
+            assert!(grid_enabled[0].enabled);
+        });
+    }
+
+    #[test]
+    fn command_when_parses_known_predicates_only() {
+        assert_eq!(CommandWhen::parse("always"), Some(CommandWhen::Always));
+        assert_eq!(
+            CommandWhen::parse("connection.open"),
+            Some(CommandWhen::ConnectionOpen)
+        );
+        assert_eq!(
+            CommandWhen::parse("grid.active"),
+            Some(CommandWhen::GridActive)
+        );
+        assert_eq!(
+            CommandWhen::parse("grid.selection"),
+            Some(CommandWhen::GridSelection)
+        );
+        assert_eq!(
+            CommandWhen::parse("editor.active"),
+            Some(CommandWhen::EditorActive)
+        );
+        assert_eq!(
+            CommandWhen::parse("navigator.selection"),
+            Some(CommandWhen::NavigatorSelection)
+        );
+        assert_eq!(CommandWhen::parse("unknown.cond"), None);
     }
 
     gpui_kit::actions!(test, [Noop]);

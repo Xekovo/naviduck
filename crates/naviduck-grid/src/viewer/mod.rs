@@ -334,10 +334,12 @@ impl BasePanel for TableViewer {
         );
         let workspace = Workspace::global(cx);
         if active {
+            crate::grid::set_active_grid(self.view.grid.downgrade(), cx);
             // The info pane and the navigator follow the tab, not the last tree click.
             let object = self.object.clone();
             workspace.update(cx, |w, cx| w.select(Selection::Object(object), cx));
         } else {
+            crate::grid::clear_active_grid(self.view.grid.entity_id(), cx);
             workspace.update(cx, |w, cx| w.set_focused_column(None, cx));
         }
     }
@@ -346,6 +348,7 @@ impl BasePanel for TableViewer {
         if tabs::removed(PanelId::from(cx.entity_id()), cx) {
             return;
         }
+        crate::grid::clear_active_grid(self.view.grid.entity_id(), cx);
         let Some(session) = self.session.take() else {
             return;
         };

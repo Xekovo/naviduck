@@ -26,6 +26,7 @@ impl CsvFormat {
         Self {
             meta: FormatMeta {
                 id: "csv".to_string(),
+                api_version: 1,
                 name: "CSV File (.csv)".to_string(),
                 extensions: vec!["csv".to_string()],
                 capabilities: FormatCapabilities {

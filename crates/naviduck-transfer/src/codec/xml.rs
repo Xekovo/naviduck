@@ -30,6 +30,7 @@ impl XmlFormat {
         Self {
             meta: FormatMeta {
                 id: "xml".to_string(),
+                api_version: 1,
                 name: "XML File (.xml)".to_string(),
                 extensions: vec!["xml".to_string()],
                 capabilities: FormatCapabilities {

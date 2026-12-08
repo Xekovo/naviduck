@@ -17,7 +17,7 @@
 | M2 对象树、对象选项卡、表查看器 | 完成 | `m2-specs`、`m2-objects-grid`、`m2-visual-acceptance` | 20-objects、21-table-viewer | 并排目测、AX 实测 token 修正、10 万行滚动 spike 与实库数据走查均已补齐；见 [M2 视觉验收记录](pr/acceptance-m2-visual.md) |
 | M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
-| M5 插件体系 | 进行中 | `m5-slice-1-plugin-skeleton` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、严格双 manifest 校验、`plugins.json` v1 迁移与持久化、双重能力授权框、偏好设置 > 插件页、最小 JS 命令闭环与窗口/退出生命周期）已完成并经单测、headless UI、浅深色截图与静态检查验收，见 [验收记录](pr/acceptance-m5-slice-1.md)；剩余切片 2（菜单与领域/M6 格式 API）、切片 3（Dock 面板与单元格格式化器）、切片 4（JS 驱动）待推进 |
+| M5 插件体系 | 进行中 | `m5-slice-1-plugin-skeleton`、`m5-slice-2-menus-formats-apis` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、授权、插件页与命令面板闭环，见 [验收记录](pr/acceptance-m5-slice-1.md)）与切片 2（主菜单/右键菜单锚点与 `when` 谓词、`connections.read`/`query.execute`/`grid.read`/`editor.write` 领域 API、M6 `FormatRegistry` 流式桥接与向导自定义选项/失效配置守卫，见 [验收记录](pr/acceptance-m5-slice-2.md)）已完成并经单测、QuickJS + SQLite 集成测试、headless UI、浅深色截图与静态检查验收；剩余切片 3（Dock 面板与单元格格式化器）、切片 4（JS 驱动）待推进 |
 | M6 导入导出 | 部分 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；本机未启用 Docker 与未装 `cargo-deny`，三服务端容器 `NAVIDUCK_LIVE=1` 与依赖审计待 CI 复验 |
 | M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
 | M8 数据传输与同步 | 未开始 | | | |
@@ -359,14 +359,14 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-TOOL-001 服务器监控 | 完成 | 同上 | 进程、变量、状态，当前页有选中态，自动刷新走当前页。PostgreSQL 结束进程用 `pg_cancel_backend`，变量页只读。移到新窗口不停止刷新。SQLite 不提供 |
 | F-TOOL-002 在库中查找 | 完成 | 同上 | ⇧⌘F。包含、全字、前缀、正则和区分大小写。非法正则在查找时报告，不发给服务器。SQLite 正则在计划阶段拒绝；MySQL 区分大小写的 LIKE 用 `LIKE BINARY`，正则在模式前加 `(?-i)`。结果仍是文本，不能双击。数据搜索每个对象最多 100 行 |
 
-### M5 插件体系（切片 1）
+### M5 插件体系（切片 1–2）
 
 | 功能 | 状态 | 验证 | 说明 |
 | --- | --- | --- | --- |
 | F-PLUG-001 插件加载 | 完成 | `naviduck-plugin` manifest 单测、`plugins` headless UI | `<config_dir>/plugins/*/` 只读发现（默认停用、零 JS 执行），严格校验 `gpui-shell.json` 未知字段 / `shell-version` 与 `naviduck.json` `api == 1` / 路径逃逸 / 重名 ID；单个插件错误完全隔离 |
 | F-PLUG-002 能力授权 | 完成 | `naviduck-plugin` 权限交集单测、`plugins` headless UI、`plugin-auth-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m5-slice-1.md) | 首次启用或 manifest 哈希变化时弹窗分栏展示 `gpui-shell` 系统能力与 `naviduck` 领域权限（含本地未签名风险提示），支持逐项取消、查看/修改后重载、一键撤销；`plugins.json` v1 持久化与迁移 |
-| F-PLUG-003 命令与菜单（命令面板部分） | 部分 | `naviduck-app-state` 注册表单测、`naviduck-plugin` 快捷键单测、`plugins` headless UI、`command-palette-plugin-*` 浅深色截图 | 命令面板、快捷键冲突拒绝（不覆盖内置）与 `RunPluginCommand` → `next_event()` → `respond()`/`notify()` 最小 JS 闭环已落地；主菜单/右键菜单锚点与 `when` 谓词留切片 2 |
-| F-PLUG-004 导入导出格式 | 未开始 | | 切片 2（接入 M6 `FormatRegistry`） |
+| F-PLUG-003 命令与菜单 | 完成 | `naviduck-app-state` 注册表单测、`naviduck-plugin` 快捷键与 `slice2_apis`、`plugins`/`plugins_slice2` headless UI、`command-palette-plugin-*` 浅深色截图、[验收记录](pr/acceptance-m5-slice-2.md) | 已完成命令面板、快捷键冲突拒绝、`RunPluginCommand` 事件循环，以及主菜单插件锚点（File/Edit/View/Tools）、网格/查询/导航器右键菜单（`grid.context`/`query.context`/`navigator.*`）、`when` 上下文谓词（`has_connection`/`has_selection`/`has_editor`/`has_grid`）与语言切换实时刷新 |
+| F-PLUG-004 导入导出格式 | 完成 | `naviduck-plugin` `slice2_apis` 集成测试、`naviduck-transfer` `dialogs`、`m5-plugin-format-options-*`/`m5-unavailable-format-*` 浅深色截图、[验收记录](pr/acceptance-m5-slice-2.md) | `PluginTransferFormat`/`PluginStreamExporter` 跨线程有界流桥接 M6 `FormatRegistry`，支持结果集导出/导出向导/导入向导（含 `options_schema` 渲染）、Rust 侧采样/流式读取、中途 `CancelFlag` 取消、停用 `unregister_source` 清理与格式 `api_version` 不兼容拦截 |
 | F-PLUG-005 单元格格式化器 | 未开始 | | 切片 3 |
 | F-PLUG-006 JS 驱动 | 未开始 | | 切片 4 |
 | F-PLUG-007 Dock 面板 | 未开始 | | 切片 3 |
@@ -378,7 +378,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | --- | --- | --- | --- |
 | F-QRY-015 运行 SQL 文件 | 部分 | `naviduck-sql` 流式切分单测、`naviduck-transfer` 编解码与执行单测、`dialogs` headless UI、`m6-run-sql-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-a.md) | 已完成 BOM/严格字符解码、`ScriptSplitter` 流式切分、取消句柄与标志位、遇错继续、`AUTOCOMMIT=0`（含 PostgreSQL `SAVEPOINT` 隔离）、`outcome_unknown` 不重放、连接关闭中断与 Navigator 右键/文件拖放入口；因本机未启动 Docker，MySQL/MariaDB/PG 容器实库与 50 MB 压测留待 CI/环境补充，完成后转「完成」 |
 | F-IO-003 导出结果集 | 完成 | `naviduck-transfer` 8 格式编解码、`fixtures_import` 往返与原子写单测、`dialogs` headless UI、`m6-export-result-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md) | 表查看器（菜单选择「导出当前结果…」/「导出向导…」）与查询结果网格支持当前结果/矩形选区导出为全部 8 种内置格式（`csv`/`txt`/`xlsx`/`json`/`xml`/`html`/`markdown`/`sql`）；`.xlsx` 自动禁用编码选择器；覆盖确认与同目录临时文件原子写生效；SQLite `(BLOB) N bytes` 占位单元格提示；NoSQL 网格隐藏 SQL 格式 |
-| F-IO-004 插件格式（M6 注册表部分） | 部分 | `naviduck-app-state` 注册表单测、`dialogs`、`scripts/check-deps.sh` | `FormatRegistry` 与扩展 `TransferFormat` / `StreamExporter` / `SqlSyntax` 契约已在 `naviduck-app-state`/`naviduck-model` 落地，全部 8 种内置格式（`csv`/`txt`/`xlsx`/`json`/`xml`/`html`/`sql`/`markdown`）以 `Source::Builtin` 注册；JS 插件加载留 M5 |
+| F-IO-004 插件格式 | 完成 | `naviduck-app-state` 注册表单测、`naviduck-plugin::slice2_apis`、`naviduck-transfer::dialogs`、`m5-plugin-format-options-*`/`m5-unavailable-format-*` 浅深色截图、`scripts/check-deps.sh` | `FormatRegistry`、`FormatMeta::api_version`、`TransferFormat::options_schema` 与自定义选项 UI、保存向导配置缺失格式拦截（错误提示、禁用开始且不回退/不覆写原配置）及 `naviduck-plugin` 流式格式桥接全链路已落地 |
 | F-QRY-016 转储 SQL 文件 | 部分 | 6 驱动 `read_export_batch` 实现与 SQLite/PG 单测、`naviduck-transfer` SQLite 转储→回放往返回归、`fixtures_import` DM8/MSSQL/Oracle 能力测试、`dialogs` headless UI、`m6-dump-sql-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | 外键拓扑序、无损 BLOB/精确数值、方言 prologue/epilogue/`DELIMITER`/`GO`/`/`、不支持对象显式跳过日志、原子写与完成后在查询编辑器/外部编辑器/Finder 打开均已落地；因本机未启 Docker，MySQL/MariaDB/PG 容器实库往返待 CI/环境补齐后转「完成」 |
 | F-CONN-017 导出与导入连接 | 完成 | `naviduck-transfer::conn_bundle` 单测、`fixtures_import`、`dialogs` headless UI（含主密码解锁、空口令明文二次确认、冲突替换与已开连接重连提示）、`m6-export-conn-*`/`m6-import-conflict-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | `.ndconn.json` v1、保留 `profiles + active` 与祖先组层级、Argon2id + XChaCha20-Poly1305 口令加密、组环/高版本/损坏拒绝、ID 重映射、全 profile 重加密与原子落盘 |
 | F-CONN-018 导入 Navicat `.ncx` | 完成 | `naviduck-transfer::ncx` 单测（含 OpenSSL 交叉验证）、脱敏 `sample_v12.ncx`/`corrupted.ncx` fixture 回归、`dialogs` headless UI 坏密文守卫测试、`m6-import-conn-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-b.md) | 支持 Ver 1.1 Blowfish / Ver 1.2 AES-128-CBC 与可选口令解密、嵌套组/多配置/SSH/SSL 映射、未知驱动拒绝与坏密文显式弹窗选择（清空导入/跳过，绝不静默丢凭据）；本地 `reference/` 无现成 `.ncx` 样本，个别版本分组变体标注待实测 |

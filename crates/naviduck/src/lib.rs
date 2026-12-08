@@ -221,6 +221,7 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_transfer::init(cx);
     menu_catalog::init(cx);
     naviduck_plugin::init(cx);
+    register_host_ui_hooks(cx);
     let mut state = AppState::load();
     state.migration_blocked = migration.has_failure_for(std::path::Path::new("state.json"));
     cx.set_global(StartupMigration(migration));
@@ -376,6 +377,64 @@ pub fn register_app_menus(cx: &mut App) {
     cx.observe_global::<Settings>(menus::set_menus).detach();
     cx.observe_global::<naviduck_ui::tabs::ActiveMenu>(menus::set_menus)
         .detach();
+    if let Some(host) = naviduck_plugin::PluginHost::try_global(cx) {
+        cx.observe(&host, |_, cx| menus::set_menus(cx)).detach();
+    }
+    if let Some(sessions) = naviduck_session::sessions::Sessions::try_global(cx) {
+        cx.observe(&sessions, |_, cx| menus::set_menus(cx)).detach();
+    }
+    if let Some(ws) = naviduck_app_state::workspace::Workspace::try_global(cx) {
+        cx.observe(&ws, |_, cx| menus::set_menus(cx)).detach();
+    }
+}
+
+fn register_host_ui_hooks(cx: &mut App) {
+    use naviduck_app_state::registry::HostUiHooks;
+    use naviduck_app_state::workspace::{Selection, Workspace};
+    use naviduck_session::sessions::Sessions;
+    use std::sync::Arc;
+
+    cx.set_global(HostUiHooks {
+        has_open_connection: Arc::new(|cx| {
+            Sessions::try_global(cx).is_some_and(|s| s.read(cx).any_open())
+        }),
+        has_active_grid: Arc::new(|cx| naviduck_grid::active_grid(cx).is_some()),
+        has_grid_selection: Arc::new(|cx| {
+            naviduck_grid::active_grid(cx).is_some_and(|g| g.read(cx).has_selection(cx))
+        }),
+        has_active_editor: Arc::new(|cx| naviduck_query::active_editor(cx).is_some()),
+        has_navigator_selection: Arc::new(|cx| {
+            Workspace::try_global(cx)
+                .is_some_and(|w| !matches!(w.read(cx).selection(), Selection::None))
+        }),
+        read_grid_selection: Arc::new(|cx| {
+            naviduck_grid::active_grid(cx).and_then(|g| g.read(cx).selected_export_snapshot(cx))
+        }),
+        insert_editor_text: Arc::new(|text, cx| {
+            let Some(editor) = naviduck_query::active_editor(cx) else {
+                return Err("no active query editor".to_owned());
+            };
+            let Some(window) = front_window(cx) else {
+                return Err("no window available for query editor".to_owned());
+            };
+            let text_now = text.to_owned();
+            if window
+                .update(cx, |_, window, cx| {
+                    editor.update(cx, |ed, cx| ed.insert_text(&text_now, false, window, cx));
+                })
+                .is_err()
+            {
+                // QuickJS tasks run inside the host window's update slot; defer until it returns.
+                let text_later = text.to_owned();
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        editor.update(cx, |ed, cx| ed.insert_text(&text_later, false, window, cx));
+                    });
+                });
+            }
+            Ok(())
+        }),
+    });
 }
 
 /// Wires the app-menu actions to their listeners independently of menu presentation.
@@ -427,6 +486,16 @@ pub fn register_app_actions(cx: &mut App) {
                     .ok_text(t!("prefs.ok").to_string())
             });
         });
+    });
+    cx.on_action(|a: &naviduck_app_state::actions::RunPluginCommand, cx| {
+        if let Err(err) = naviduck_plugin::dispatch_command(&a.plugin_id, &a.command_id, cx) {
+            on_front_window(cx, move |window, cx| {
+                window.push_notification(
+                    gpui_kit::component::notification::Notification::error(err),
+                    cx,
+                );
+            });
+        }
     });
 }
 

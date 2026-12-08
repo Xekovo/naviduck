@@ -25,6 +25,8 @@ pub struct LogEntry {
     pub elapsed: Duration,
     pub sql: String,
     pub error: Option<String>,
+    /// Optional initiator source, e.g. `"plugin:com.example.tool"`, for audit logging.
+    pub source: Option<String>,
 }
 
 /// Which header fields the viewer shows; the file always has all of them.
@@ -71,13 +73,16 @@ impl LogEntry {
             (false, true) => time,
             (false, false) => String::new(),
         };
-        let fields = [
+        let mut fields = vec![
             (h.date || h.time, stamp),
             (h.server, self.connection.clone()),
             (h.session, self.session.to_string()),
             (h.kind, self.kind.clone()),
             (h.elapsed, format!("{:.3}s", self.elapsed.as_secs_f64())),
         ];
+        if let Some(source) = &self.source {
+            fields.push((true, source.clone()));
+        }
         for (shown, text) in fields {
             if shown {
                 out.push('[');
@@ -194,6 +199,7 @@ pub struct Tag {
     pub connection: String,
     pub kind: String,
     pub session: u64,
+    pub source: Option<String>,
 }
 
 impl Tag {
@@ -202,7 +208,13 @@ impl Tag {
             connection: connection.to_string(),
             kind: driver_name.to_ascii_uppercase(),
             session: 0,
+            source: None,
         }
+    }
+
+    pub fn with_source(mut self, source: impl Into<String>) -> Self {
+        self.source = Some(source.into());
+        self
     }
 }
 
@@ -222,6 +234,7 @@ mod tests {
             elapsed: Duration::from_millis(2),
             sql: sql.into(),
             error: error.map(String::from),
+            source: None,
         }
     }
 

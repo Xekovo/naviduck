@@ -4,6 +4,7 @@
 mod bridge;
 mod conn_export;
 mod conn_import;
+mod custom_options;
 mod dump_sql;
 mod export_result;
 mod export_wizard;

@@ -193,6 +193,9 @@ plugin:
     api_version:
       en: "Unsupported naviduck plugin API v%{required} (supported: v%{supported})"
       zh-CN: "不支持的插件 API v%{required}（当前支持：v%{supported}）"
+    format_api_version:
+      en: "Format `%{format}` requires API v%{required} (supported: v%{supported})"
+      zh-CN: "格式 `%{format}` 需要 API v%{required}（当前支持：v%{supported}）"
     shell_manifest:
       en: "Invalid gpui-shell.json: %{reason}"
       zh-CN: "gpui-shell.json 无效：%{reason}"
@@ -206,3 +209,6 @@ plugin:
     shortcut_invalid:
       en: "Shortcut for command `%{command}` is invalid: %{reason}"
       zh-CN: "命令 `%{command}` 的快捷键无效：%{reason}"
+    format_conflict:
+      en: "Format `%{format}` could not be registered: %{reason}"
+      zh-CN: "格式 `%{format}` 注册失败：%{reason}"

@@ -302,6 +302,9 @@ impl BasePanel for QueryEditor {
         if tabs::removed(PanelId::from(cx.entity_id()), cx) {
             return;
         }
+        if active_editor(cx).is_some_and(|e| e.entity_id() == cx.entity_id()) {
+            cx.set_global(ActiveEditor(None));
+        }
         Workspace::global(cx).update(cx, |w, cx| w.set_query_context(None, cx));
         if let Some(live) = self.live.take() {
             live.close();
@@ -677,15 +680,15 @@ impl Render for QueryEditor {
 }
 
 /// The query editor tab last activated, for commands from outside it (inserting identifiers).
-struct ActiveEditor(WeakEntity<QueryEditor>);
+struct ActiveEditor(Option<WeakEntity<QueryEditor>>);
 impl gpui_kit::Global for ActiveEditor {}
 
 fn set_active_editor(editor: WeakEntity<QueryEditor>, cx: &mut App) {
-    cx.set_global(ActiveEditor(editor));
+    cx.set_global(ActiveEditor(Some(editor)));
 }
 
 pub fn active_editor(cx: &App) -> Option<Entity<QueryEditor>> {
-    cx.try_global::<ActiveEditor>()?.0.upgrade()
+    cx.try_global::<ActiveEditor>()?.0.as_ref()?.upgrade()
 }
 
 impl QueryEditor {

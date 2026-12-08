@@ -350,6 +350,7 @@ impl ResultView {
             };
             this.grid.update(cx, |g, cx| g.set_locked(true, cx));
             this.find_table(cx);
+            naviduck_grid::set_active_grid(this.grid.downgrade(), cx);
             this
         })
     }

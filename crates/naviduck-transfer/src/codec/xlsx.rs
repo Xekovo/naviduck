@@ -30,6 +30,7 @@ impl XlsxFormat {
         Self {
             meta: FormatMeta {
                 id: "xlsx".to_string(),
+                api_version: 1,
                 name: "Excel Workbook (.xlsx)".to_string(),
                 extensions: vec!["xlsx".to_string()],
                 capabilities: FormatCapabilities {

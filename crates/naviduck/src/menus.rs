@@ -155,6 +155,25 @@ fn recent_menu(cx: &App) -> Menu {
     Menu::new(t!("menu.open_recent").to_string()).items(items)
 }
 
+fn with_plugin_items(slot: &str, mut base: Vec<MenuItem>, cx: &App) -> Vec<MenuItem> {
+    let items = naviduck_app_state::registry::plugin_menu_items(slot, cx);
+    if items.is_empty() {
+        return base;
+    }
+    base.push(MenuItem::separator());
+    for item in items {
+        let action = item.build_action();
+        base.push(MenuItem::Action {
+            name: item.label,
+            action,
+            os_action: None,
+            checked: false,
+            disabled: !item.enabled,
+        });
+    }
+    base
+}
+
 fn checked(name: String, action: Box<dyn gpui_kit::Action>, on: bool) -> MenuItem {
     MenuItem::Action {
         name: name.into(),
@@ -326,249 +345,265 @@ pub fn set_menus(cx: &mut App) {
     let surface = naviduck_ui::tabs::active_menu(cx);
     let mut menus = vec![
         Menu::new("Naviduck").items(app_items),
-        Menu::new(t!("menu.file").to_string()).items([
-            MenuItem::submenu(Menu::new(t!("menu.new").to_string()).items([
-                MenuItem::submenu(new_connection),
-                MenuItem::action(t!("menu.connection").to_string() + "…", NewConnection),
-                MenuItem::separator(),
-                MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
-                MenuItem::separator(),
-                MenuItem::action(t!("menu.group").to_string(), NewGroup),
-            ])),
-            MenuItem::submenu(Menu::new(t!("menu.open_external").to_string()).items([
+        Menu::new(t!("menu.file").to_string()).items(with_plugin_items(
+            "file",
+            vec![
+                MenuItem::submenu(Menu::new(t!("menu.new").to_string()).items([
+                    MenuItem::submenu(new_connection),
+                    MenuItem::action(t!("menu.connection").to_string() + "…", NewConnection),
+                    MenuItem::separator(),
+                    MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
+                    MenuItem::separator(),
+                    MenuItem::action(t!("menu.group").to_string(), NewGroup),
+                ])),
+                MenuItem::submenu(Menu::new(t!("menu.open_external").to_string()).items([
+                    MenuItem::action(
+                        t!("menu.open_external_query").to_string(),
+                        OpenExternalQuery,
+                    ),
+                ])),
+                MenuItem::submenu(recent_menu(cx)),
+                MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
+                MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
                 MenuItem::action(
-                    t!("menu.open_external_query").to_string(),
-                    OpenExternalQuery,
+                    t!("menu.import_wizard").to_string(),
+                    OpenImportWizard::default(),
                 ),
-            ])),
-            MenuItem::submenu(recent_menu(cx)),
-            MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
-            MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
-            MenuItem::action(
-                t!("menu.import_wizard").to_string(),
-                OpenImportWizard::default(),
-            ),
-            MenuItem::action(
-                t!("menu.export_wizard").to_string(),
-                OpenExportWizard::default(),
-            ),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.save").to_string(), query::SaveQuery),
-            MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs),
-            MenuItem::action(
-                t!("menu.save_as_external").to_string(),
-                query::SaveAsExternal,
-            ),
-            MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
-            MenuItem::action(t!("menu.export_connections").to_string(), ExportConnections),
-            MenuItem::action(t!("menu.import_connections").to_string(), ImportConnections),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.close_tab").to_string(), CloseTab),
-            MenuItem::action(t!("menu.close_window").to_string(), CloseWindow),
-        ]),
-        Menu::new(t!("menu.edit").to_string()).items([
-            MenuItem::os_action(t!("menu.undo").to_string(), Undo, OsAction::Undo),
-            MenuItem::os_action(t!("menu.redo").to_string(), Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action(t!("menu.cut").to_string(), Cut, OsAction::Cut),
-            MenuItem::os_action(t!("menu.copy").to_string(), Copy, OsAction::Copy),
-            MenuItem::os_action(t!("menu.paste").to_string(), Paste, OsAction::Paste),
-            MenuItem::os_action(
-                t!("menu.select_all").to_string(),
-                SelectAll,
-                OsAction::SelectAll,
-            ),
-            MenuItem::action(
-                t!("menu.paste_from_stack").to_string(),
-                query::PasteFromStack,
-            ),
-            MenuItem::separator(),
-            MenuItem::submenu(Menu::new(t!("menu.find").to_string()).items([
-                MenuItem::action(t!("menu.find_find").to_string(), naviduck_grid::ShowFind),
                 MenuItem::action(
-                    t!("menu.find_replace").to_string(),
-                    naviduck_grid::ShowReplace,
+                    t!("menu.export_wizard").to_string(),
+                    OpenExportWizard::default(),
                 ),
-                MenuItem::action(t!("menu.find_next").to_string(), naviduck_grid::FindNext),
-                MenuItem::action(t!("menu.find_previous").to_string(), query::FindPrevious),
-            ])),
-            MenuItem::submenu(Menu::new(t!("menu.code_completion").to_string()).items([
-                MenuItem::action(t!("menu.update_outline").to_string(), query::UpdateOutline),
-            ])),
-        ]),
-        Menu::new(t!("menu.view").to_string()).items([
-            MenuItem::submenu(Menu::new(t!("menu.navigation_pane").to_string()).items([
-                MenuItem::action(t!("menu.show_navigation_pane").to_string(), ToggleNavigator),
-                checked(
-                    t!("menu.hide_groups").to_string(),
-                    Box::new(ToggleHideGroups),
-                    state.view.hide_groups,
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.save").to_string(), query::SaveQuery),
+                MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs),
+                MenuItem::action(
+                    t!("menu.save_as_external").to_string(),
+                    query::SaveAsExternal,
                 ),
-                checked(
-                    t!("menu.filter_on_top").to_string(),
-                    Box::new(ToggleFilterOnTop),
-                    state.view.filter_on_top,
+                MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
+                MenuItem::action(t!("menu.export_connections").to_string(), ExportConnections),
+                MenuItem::action(t!("menu.import_connections").to_string(), ImportConnections),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.close_tab").to_string(), CloseTab),
+                MenuItem::action(t!("menu.close_window").to_string(), CloseWindow),
+            ],
+            cx,
+        )),
+        Menu::new(t!("menu.edit").to_string()).items(with_plugin_items(
+            "edit",
+            vec![
+                MenuItem::os_action(t!("menu.undo").to_string(), Undo, OsAction::Undo),
+                MenuItem::os_action(t!("menu.redo").to_string(), Redo, OsAction::Redo),
+                MenuItem::separator(),
+                MenuItem::os_action(t!("menu.cut").to_string(), Cut, OsAction::Cut),
+                MenuItem::os_action(t!("menu.copy").to_string(), Copy, OsAction::Copy),
+                MenuItem::os_action(t!("menu.paste").to_string(), Paste, OsAction::Paste),
+                MenuItem::os_action(
+                    t!("menu.select_all").to_string(),
+                    SelectAll,
+                    OsAction::SelectAll,
                 ),
-                checked(
-                    t!("menu.only_active").to_string(),
-                    Box::new(ToggleOnlyActive),
-                    state.view.only_active,
+                MenuItem::action(
+                    t!("menu.paste_from_stack").to_string(),
+                    query::PasteFromStack,
                 ),
-            ])),
-            checked(
-                t!("menu.show_hidden").to_string(),
-                Box::new(ToggleShowHidden),
-                settings.show_system_objects,
-            ),
-            checked(
-                t!("menu.hide_object_groups").to_string(),
-                Box::new(ToggleHideObjectGroups),
-                state.view.hide_object_groups,
-            ),
-            checked(
-                t!("menu.show_table_profile").to_string(),
-                Box::new(ToggleShowTableProfile),
-                state.view.show_table_profile,
-            ),
-            MenuItem::submenu(Menu::new(t!("menu.info_pane").to_string()).items([
-                MenuItem::action(t!("menu.show_info_pane").to_string(), ToggleInfoPane),
-            ])),
-            MenuItem::separator(),
-            MenuItem::action(
-                t!("menu.raw_data").to_string(),
-                naviduck_grid::ToggleRawData,
-            ),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.word_wrap").to_string(), query::ToggleWordWrap),
-            MenuItem::action(t!("menu.zoom_in").to_string(), query::ZoomIn),
-            MenuItem::action(t!("menu.zoom_out").to_string(), query::ZoomOut),
-            MenuItem::action(t!("menu.actual_size").to_string(), query::ActualSize),
-            MenuItem::submenu(Menu::new(t!("menu.results").to_string()).items([
+                MenuItem::separator(),
+                MenuItem::submenu(Menu::new(t!("menu.find").to_string()).items([
+                    MenuItem::action(t!("menu.find_find").to_string(), naviduck_grid::ShowFind),
+                    MenuItem::action(
+                        t!("menu.find_replace").to_string(),
+                        naviduck_grid::ShowReplace,
+                    ),
+                    MenuItem::action(t!("menu.find_next").to_string(), naviduck_grid::FindNext),
+                    MenuItem::action(t!("menu.find_previous").to_string(), query::FindPrevious),
+                ])),
+                MenuItem::submenu(Menu::new(t!("menu.code_completion").to_string()).items([
+                    MenuItem::action(t!("menu.update_outline").to_string(), query::UpdateOutline),
+                ])),
+            ],
+            cx,
+        )),
+        Menu::new(t!("menu.view").to_string()).items(with_plugin_items(
+            "view",
+            vec![
+                MenuItem::submenu(Menu::new(t!("menu.navigation_pane").to_string()).items([
+                    MenuItem::action(t!("menu.show_navigation_pane").to_string(), ToggleNavigator),
+                    checked(
+                        t!("menu.hide_groups").to_string(),
+                        Box::new(ToggleHideGroups),
+                        state.view.hide_groups,
+                    ),
+                    checked(
+                        t!("menu.filter_on_top").to_string(),
+                        Box::new(ToggleFilterOnTop),
+                        state.view.filter_on_top,
+                    ),
+                    checked(
+                        t!("menu.only_active").to_string(),
+                        Box::new(ToggleOnlyActive),
+                        state.view.only_active,
+                    ),
+                ])),
                 checked(
-                    t!("menu.results_below").to_string(),
-                    Box::new(query::ResultsBelow),
-                    settings.results_position == ResultsPosition::Below,
-                ),
-                checked(
-                    t!("menu.results_beside").to_string(),
-                    Box::new(query::ResultsBeside),
-                    settings.results_position == ResultsPosition::Beside,
-                ),
-                checked(
-                    t!("menu.results_new_page").to_string(),
-                    Box::new(query::ResultsNewPage),
-                    settings.results_position == ResultsPosition::NewPage,
-                ),
-            ])),
-            MenuItem::submenu(Menu::new(t!("menu.show_after_run").to_string()).items([
-                checked(
-                    t!("menu.show_result_tab").to_string(),
-                    Box::new(query::ShowResultAfterRun),
-                    settings.show_after_run == ShowAfterRun::Result,
-                ),
-                checked(
-                    t!("menu.show_messages_tab").to_string(),
-                    Box::new(query::ShowMessagesAfterRun),
-                    settings.show_after_run == ShowAfterRun::Messages,
+                    t!("menu.show_hidden").to_string(),
+                    Box::new(ToggleShowHidden),
+                    settings.show_system_objects,
                 ),
                 checked(
-                    t!("menu.show_summary_tab").to_string(),
-                    Box::new(query::ShowSummaryAfterRun),
-                    settings.show_after_run == ShowAfterRun::Summary,
-                ),
-            ])),
-            checked(
-                t!("menu.show_profile").to_string(),
-                Box::new(query::ToggleProfile),
-                settings.show_profile,
-            ),
-            MenuItem::submenu(Menu::new(t!("menu.history_log").to_string()).items([
-                checked(
-                    t!("menu.history_date").to_string(),
-                    Box::new(query::ToggleHistoryDate),
-                    settings.history_header.date,
+                    t!("menu.hide_object_groups").to_string(),
+                    Box::new(ToggleHideObjectGroups),
+                    state.view.hide_object_groups,
                 ),
                 checked(
-                    t!("menu.history_time").to_string(),
-                    Box::new(query::ToggleHistoryTime),
-                    settings.history_header.time,
+                    t!("menu.show_table_profile").to_string(),
+                    Box::new(ToggleShowTableProfile),
+                    state.view.show_table_profile,
+                ),
+                MenuItem::submenu(Menu::new(t!("menu.info_pane").to_string()).items([
+                    MenuItem::action(t!("menu.show_info_pane").to_string(), ToggleInfoPane),
+                ])),
+                MenuItem::separator(),
+                MenuItem::action(
+                    t!("menu.raw_data").to_string(),
+                    naviduck_grid::ToggleRawData,
+                ),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.word_wrap").to_string(), query::ToggleWordWrap),
+                MenuItem::action(t!("menu.zoom_in").to_string(), query::ZoomIn),
+                MenuItem::action(t!("menu.zoom_out").to_string(), query::ZoomOut),
+                MenuItem::action(t!("menu.actual_size").to_string(), query::ActualSize),
+                MenuItem::submenu(Menu::new(t!("menu.results").to_string()).items([
+                    checked(
+                        t!("menu.results_below").to_string(),
+                        Box::new(query::ResultsBelow),
+                        settings.results_position == ResultsPosition::Below,
+                    ),
+                    checked(
+                        t!("menu.results_beside").to_string(),
+                        Box::new(query::ResultsBeside),
+                        settings.results_position == ResultsPosition::Beside,
+                    ),
+                    checked(
+                        t!("menu.results_new_page").to_string(),
+                        Box::new(query::ResultsNewPage),
+                        settings.results_position == ResultsPosition::NewPage,
+                    ),
+                ])),
+                MenuItem::submenu(Menu::new(t!("menu.show_after_run").to_string()).items([
+                    checked(
+                        t!("menu.show_result_tab").to_string(),
+                        Box::new(query::ShowResultAfterRun),
+                        settings.show_after_run == ShowAfterRun::Result,
+                    ),
+                    checked(
+                        t!("menu.show_messages_tab").to_string(),
+                        Box::new(query::ShowMessagesAfterRun),
+                        settings.show_after_run == ShowAfterRun::Messages,
+                    ),
+                    checked(
+                        t!("menu.show_summary_tab").to_string(),
+                        Box::new(query::ShowSummaryAfterRun),
+                        settings.show_after_run == ShowAfterRun::Summary,
+                    ),
+                ])),
+                checked(
+                    t!("menu.show_profile").to_string(),
+                    Box::new(query::ToggleProfile),
+                    settings.show_profile,
+                ),
+                MenuItem::submenu(Menu::new(t!("menu.history_log").to_string()).items([
+                    checked(
+                        t!("menu.history_date").to_string(),
+                        Box::new(query::ToggleHistoryDate),
+                        settings.history_header.date,
+                    ),
+                    checked(
+                        t!("menu.history_time").to_string(),
+                        Box::new(query::ToggleHistoryTime),
+                        settings.history_header.time,
+                    ),
+                    checked(
+                        t!("menu.history_server").to_string(),
+                        Box::new(query::ToggleHistoryServer),
+                        settings.history_header.server,
+                    ),
+                    checked(
+                        t!("menu.history_session").to_string(),
+                        Box::new(query::ToggleHistorySession),
+                        settings.history_header.session,
+                    ),
+                    checked(
+                        t!("menu.history_kind").to_string(),
+                        Box::new(query::ToggleHistoryKind),
+                        settings.history_header.kind,
+                    ),
+                    checked(
+                        t!("menu.history_elapsed").to_string(),
+                        Box::new(query::ToggleHistoryElapsed),
+                        settings.history_header.elapsed,
+                    ),
+                ])),
+                MenuItem::separator(),
+                checked(
+                    t!("menu.show_status_bar").to_string(),
+                    Box::new(ToggleStatusBar),
+                    state.show_status_bar,
                 ),
                 checked(
-                    t!("menu.history_server").to_string(),
-                    Box::new(query::ToggleHistoryServer),
-                    settings.history_header.server,
+                    t!("menu.show_toolbar").to_string(),
+                    Box::new(ToggleToolbar),
+                    state.show_toolbar,
                 ),
-                checked(
-                    t!("menu.history_session").to_string(),
-                    Box::new(query::ToggleHistorySession),
-                    settings.history_header.session,
-                ),
-                checked(
-                    t!("menu.history_kind").to_string(),
-                    Box::new(query::ToggleHistoryKind),
-                    settings.history_header.kind,
-                ),
-                checked(
-                    t!("menu.history_elapsed").to_string(),
-                    Box::new(query::ToggleHistoryElapsed),
-                    settings.history_header.elapsed,
-                ),
-            ])),
-            MenuItem::separator(),
-            checked(
-                t!("menu.show_status_bar").to_string(),
-                Box::new(ToggleStatusBar),
-                state.show_status_bar,
-            ),
-            checked(
-                t!("menu.show_toolbar").to_string(),
-                Box::new(ToggleToolbar),
-                state.show_toolbar,
-            ),
-            MenuItem::separator(),
-            MenuItem::action(t!("menu.focus_mode").to_string(), ToggleFocusMode),
-            MenuItem::action(t!("menu.full_screen").to_string(), ToggleFullScreen),
-        ]),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.focus_mode").to_string(), ToggleFocusMode),
+                MenuItem::action(t!("menu.full_screen").to_string(), ToggleFullScreen),
+            ],
+            cx,
+        )),
         favorites_menu(cx),
-        Menu::new(t!("menu.tools").to_string()).items([
-            MenuItem::action(t!("menu.console").to_string(), OpenConsole),
-            MenuItem::action(t!("menu.history_log").to_string(), OpenHistoryLog),
-            MenuItem::separator(),
-            MenuItem::action(
-                t!("menu.users").to_string(),
-                OpenTool {
-                    scope: None,
-                    tool: "users".into(),
-                    target: None,
-                },
-            ),
-            MenuItem::action(
-                t!("menu.privileges").to_string(),
-                OpenTool {
-                    scope: None,
-                    tool: "privileges".into(),
-                    target: None,
-                },
-            ),
-            MenuItem::action(
-                t!("menu.server_monitor").to_string(),
-                OpenTool {
-                    scope: None,
-                    tool: "monitor".into(),
-                    target: None,
-                },
-            ),
-            MenuItem::action(
-                t!("menu.find_in_database").to_string(),
-                OpenTool {
-                    scope: None,
-                    tool: "find".into(),
-                    target: None,
-                },
-            ),
-        ]),
+        Menu::new(t!("menu.tools").to_string()).items(with_plugin_items(
+            "tools",
+            vec![
+                MenuItem::action(t!("menu.console").to_string(), OpenConsole),
+                MenuItem::action(t!("menu.history_log").to_string(), OpenHistoryLog),
+                MenuItem::separator(),
+                MenuItem::action(
+                    t!("menu.users").to_string(),
+                    OpenTool {
+                        scope: None,
+                        tool: "users".into(),
+                        target: None,
+                    },
+                ),
+                MenuItem::action(
+                    t!("menu.privileges").to_string(),
+                    OpenTool {
+                        scope: None,
+                        tool: "privileges".into(),
+                        target: None,
+                    },
+                ),
+                MenuItem::action(
+                    t!("menu.server_monitor").to_string(),
+                    OpenTool {
+                        scope: None,
+                        tool: "monitor".into(),
+                        target: None,
+                    },
+                ),
+                MenuItem::action(
+                    t!("menu.find_in_database").to_string(),
+                    OpenTool {
+                        scope: None,
+                        tool: "find".into(),
+                        target: None,
+                    },
+                ),
+            ],
+            cx,
+        )),
         Menu::new(t!("menu.window").to_string()).items([
             MenuItem::action(t!("menu.minimize").to_string(), Minimize),
             MenuItem::action(t!("menu.zoom").to_string(), Zoom),

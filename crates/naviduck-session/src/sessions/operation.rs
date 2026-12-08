@@ -42,6 +42,16 @@ impl OperationScope {
         params: ConnectParams,
         f: impl for<'a> FnOnce(&'a mut dyn Relational) -> BoxFuture<'a, DbResult<T>> + Send + 'static,
     ) -> JoinHandle<DbResult<T>> {
+        self.run_with_cancel(driver, params, None, f)
+    }
+
+    pub(super) fn run_with_cancel<T: Send + 'static>(
+        &self,
+        driver: Arc<dyn Driver>,
+        params: ConnectParams,
+        mut external_cancel: Option<watch::Receiver<bool>>,
+        f: impl for<'a> FnOnce(&'a mut dyn Relational) -> BoxFuture<'a, DbResult<T>> + Send + 'static,
+    ) -> JoinHandle<DbResult<T>> {
         let mut revoked = self.revoked.subscribe();
         runtime::spawn(async move {
             let initialization_may_write = !params.initial_queries.trim().is_empty();
@@ -49,12 +59,15 @@ impl OperationScope {
             let mut connecting_started = false;
             let connected = {
                 let state = revoked.clone();
+                let ext_state = external_cancel.clone();
                 tokio::select! {
                     biased;
                     _ = until_revoked(&mut revoked) => None,
+                    _ = until_external_cancel(external_cancel.as_mut()) => None,
                     result = poll_fn(|cx| {
-                        let current = state.borrow();
-                        if *current {
+                        let current = *state.borrow();
+                        let ext_cancelled = ext_state.as_ref().is_some_and(|rx| *rx.borrow());
+                        if current || ext_cancelled {
                             Poll::Ready(None)
                         } else {
                             connecting_started = true;
@@ -87,6 +100,7 @@ impl OperationScope {
             let mut started = false;
             let result = {
                 let state = revoked.clone();
+                let ext_state = external_cancel.clone();
                 let mut operation = Box::pin(async {
                     match session.relational() {
                         Some(rel) => {
@@ -99,11 +113,13 @@ impl OperationScope {
                 tokio::select! {
                     biased;
                     _ = until_revoked(&mut revoked) => None,
+                    _ = until_external_cancel(external_cancel.as_mut()) => None,
                     result = poll_fn(|cx| {
-                        // Revocation and starting/polling the business closure have a definite
+                        // Revocation/cancellation and polling the business closure have a definite
                         // order. Never begin another closure poll after this domain is revoked.
-                        let current = state.borrow();
-                        if *current {
+                        let current = *state.borrow();
+                        let ext_cancelled = ext_state.as_ref().is_some_and(|rx| *rx.borrow());
+                        if current || ext_cancelled {
                             Poll::Ready(None)
                         } else {
                             operation.as_mut().poll(cx).map(Some)
@@ -142,6 +158,13 @@ pub(super) async fn connect_after_drain(
 async fn until_revoked(revoked: &mut watch::Receiver<bool>) {
     if !*revoked.borrow() {
         let _ = revoked.changed().await;
+    }
+}
+
+async fn until_external_cancel(external: Option<&mut watch::Receiver<bool>>) {
+    match external {
+        Some(rx) => until_revoked(rx).await,
+        None => std::future::pending().await,
     }
 }
 

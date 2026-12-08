@@ -13,7 +13,7 @@ pub mod grid;
 pub mod model;
 mod viewer;
 
-pub use grid::{GridEvent, GridTarget, ResultGrid, ToggleRawData};
+pub use grid::{GridEvent, GridTarget, ResultGrid, ToggleRawData, active_grid, set_active_grid};
 pub use model::{Cell, GridColumn};
 pub use viewer::{
     ApplyFilterSort, BeginTransaction, ClearFilterSort, CommitTransaction, FindNext, QueryTable,

@@ -3,6 +3,8 @@
 rust_i18n::i18n!("locales", fallback = "en");
 const _: &str = include_str!("../locales/plugin.yml");
 
+pub mod bridge;
+pub mod formats;
 pub mod host;
 pub mod manifest;
 pub mod runtime;

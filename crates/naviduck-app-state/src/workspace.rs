@@ -94,6 +94,10 @@ impl Workspace {
         cx.global::<GlobalWorkspace>().0.clone()
     }
 
+    pub fn try_global(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<GlobalWorkspace>().map(|g| g.0.clone())
+    }
+
     pub fn selection(&self) -> &Selection {
         &self.selection
     }

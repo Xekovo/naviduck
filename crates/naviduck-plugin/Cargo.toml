@@ -13,6 +13,9 @@ gpui-shell.workspace = true
 naviduck-model.workspace = true
 naviduck-app-state.workspace = true
 naviduck-ui.workspace = true
+naviduck-session = { path = "../naviduck-session" }
+naviduck-db.workspace = true
+naviduck-sql-log = { path = "../naviduck-sql-log" }
 rust-i18n.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -21,8 +24,13 @@ anyhow.workspace = true
 tracing.workspace = true
 sha2 = "0.10"
 hex.workspace = true
+base64 = "0.22"
+uuid.workspace = true
+tokio.workspace = true
 async-channel = "2"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-sql = { path = "../naviduck-sql" }
 tempfile = "3"

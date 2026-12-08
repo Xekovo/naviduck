@@ -1157,3 +1157,309 @@ fn import_wizard_runs_all_eight_steps_nested_xml_warning_advanced_and_sqlite_ins
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+struct SchemaTestFormat {
+    meta: naviduck_model::transfer::FormatMeta,
+    schema: Vec<naviduck_model::transfer::FormatOptionSchema>,
+    captured_custom_json: Arc<std::sync::Mutex<Option<String>>>,
+}
+
+impl naviduck_app_state::registry::TransferFormat for SchemaTestFormat {
+    fn meta(&self) -> &naviduck_model::transfer::FormatMeta {
+        &self.meta
+    }
+
+    fn options_schema(&self) -> &[naviduck_model::transfer::FormatOptionSchema] {
+        &self.schema
+    }
+
+    fn export_result_set(
+        &self,
+        _dataset: &ExportDataset,
+        options: &naviduck_model::transfer::FormatOptions,
+        _encoding_label: &str,
+        _sql_syntax: Option<&dyn naviduck_model::transfer::SqlSyntax>,
+        writer: naviduck_model::transfer::ByteSink<'_>,
+        _cancel: &naviduck_model::transfer::CancelFlag,
+    ) -> Result<naviduck_model::transfer::TransferStats, naviduck_model::transfer::TransferError>
+    {
+        if let naviduck_model::transfer::FormatOptions::CustomJson(raw) = options {
+            *self.captured_custom_json.lock().unwrap() = Some(raw.clone());
+        }
+        writer.write_all(b"OK\n")?;
+        Ok(naviduck_model::transfer::TransferStats {
+            rows_written: 1,
+            bytes_written: 3,
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn saved_profile_with_unavailable_plugin_format_shows_error_and_blocks_start(
+    cx: &mut TestAppContext,
+) {
+    let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    cx.executor().allow_parking();
+    let tmp = std::env::temp_dir().join(format!("naviduck-ui-prof-guard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let db_path = tmp.join("guard.sqlite");
+    runtime::runtime().block_on(async {
+        let s = connect(
+            Arc::new(SqliteDriver::default()),
+            ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        s.close().await.unwrap();
+    });
+
+    init_app(cx, &tmp);
+    let conn_id = cx.update(|cx| {
+        ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(Key::random());
+            let mut c = Connection::new("sqlite");
+            c.name = "GuardSQLite".into();
+            c.general.file = Some(db_path.to_string_lossy().into_owned());
+            let id = c.id.clone();
+            store.upsert(c, &[], cx).unwrap();
+            id
+        })
+    });
+    let scope = Scope::new(&conn_id, "main", None);
+
+    let captured_json = Arc::new(std::sync::Mutex::new(None));
+    cx.update(|cx| {
+        use naviduck_app_state::registry::{FormatEntry, Source};
+        use naviduck_model::transfer::{
+            FormatCapabilities, FormatMeta, FormatOptionKind, FormatOptionSchema,
+        };
+        let meta = FormatMeta {
+            id: "demo/customfmt".into(),
+            api_version: 1,
+            name: "Custom Plugin Format (.cust)".into(),
+            extensions: vec!["cust".into()],
+            capabilities: FormatCapabilities {
+                export: true,
+                result_set_export: true,
+                ..Default::default()
+            },
+        };
+        let schema = vec![FormatOptionSchema {
+            key: "pretty".into(),
+            kind: FormatOptionKind::Checkbox,
+            title: Some("Pretty Output".into()),
+            titles: Default::default(),
+            default: Some(serde_json::Value::Bool(false)),
+            choices: Vec::new(),
+        }];
+        cx.global_mut::<FormatRegistry>()
+            .register(
+                "demo/customfmt",
+                Source::Plugin("demo".into()),
+                FormatEntry::new(SchemaTestFormat {
+                    meta,
+                    schema,
+                    captured_custom_json: captured_json.clone(),
+                }),
+            )
+            .unwrap();
+    });
+
+    // Seed saved Export + Import profiles referencing an unavailable plugin format.
+    let export_prof = naviduck_model::transfer::ExportWizardProfileData {
+        format_id: "com.example.missing/parquet".into(),
+        output_dir: tmp.to_string_lossy().into_owned(),
+        same_file: false,
+        same_file_name: "out.parquet".into(),
+        encoding: "UTF-8".into(),
+        add_timestamp: false,
+        timestamp_format: "YYYYMMDD_HHMMSS".into(),
+        continue_on_error: false,
+        objects: Vec::new(),
+        options: naviduck_model::transfer::FormatOptions::CustomJson("{}".into()),
+    };
+    let export_prof_path =
+        naviduck_transfer::profile::save_export_profile(&conn_id, "missing_fmt", export_prof)
+            .unwrap();
+    let original_export_json = std::fs::read_to_string(&export_prof_path).unwrap();
+
+    let import_prof = naviduck_model::transfer::ImportWizardProfileData {
+        format_id: "com.example.missing/parquet".into(),
+        files: Vec::new(),
+        encoding: "UTF-8".into(),
+        options: naviduck_model::transfer::FormatOptions::CustomJson("{}".into()),
+        table_mappings: Vec::new(),
+        field_mappings: Vec::new(),
+        mode: naviduck_model::transfer::ImportMode::Append,
+        advanced: Default::default(),
+    };
+    let import_prof_path =
+        naviduck_transfer::profile::save_import_profile(&conn_id, "missing_fmt", import_prof)
+            .unwrap();
+    let original_import_json = std::fs::read_to_string(&import_prof_path).unwrap();
+
+    let handle = open_host_window(cx);
+
+    // 1. Export Wizard loads missing plugin profile -> error displayed, Next blocked, profile preserved.
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_export_wizard(
+            naviduck_app_state::actions::OpenExportWizard {
+                scope: Some(scope.clone()),
+                tables: Vec::new(),
+                views: Vec::new(),
+                queries: Vec::new(),
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("ew-fmt-demo/customfmt").is_some());
+        window.click("ew-load-profile", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("ew-format-unavailable").is_some(),
+            "missing plugin format warning banner must appear"
+        );
+        // Attempting to click disabled Next must stay on Step 1.
+        window.click("ew-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("ew-format-unavailable").is_some(),
+            "wizard must stay blocked on Step 1 when format is unavailable"
+        );
+        assert!(window.try_find("ew-back").is_none());
+        window.click("ew-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(
+        std::fs::read_to_string(&export_prof_path).unwrap(),
+        original_export_json,
+        "saved export profile must not be overwritten or fallen back to CSV"
+    );
+
+    // 2. Import Wizard loads missing plugin profile -> error displayed & Next blocked.
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_import_wizard(
+            naviduck_app_state::actions::OpenImportWizard {
+                scope: Some(scope.clone()),
+                table: None,
+                paths: Vec::new(),
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("iw-load-profile", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("iw-format-unavailable").is_some());
+        window.click("iw-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("iw-format-unavailable").is_some(),
+            "import wizard must stay blocked on Step 1 when format is unavailable"
+        );
+        assert!(window.try_find("iw-back").is_none());
+        window.click("iw-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(
+        std::fs::read_to_string(&import_prof_path).unwrap(),
+        original_import_json
+    );
+
+    // 3. Verify ExportResultDialog renders options_schema Checkbox & forwards CustomJson.
+    // Narrow FormatRegistry to demo/customfmt so it renders as initial default without popup scrolling.
+    cx.update(|cx| {
+        cx.global_mut::<FormatRegistry>()
+            .unregister_source(&naviduck_app_state::registry::Source::Builtin);
+    });
+    let ds = Arc::new(ExportDataset {
+        columns: vec![ExportColumn {
+            name: "id".into(),
+            sql_type: Some("INTEGER".into()),
+            kind: ExportColumnKind::Integer,
+        }],
+        rows: vec![vec![ExportValue::Int(1)]],
+        selection: None,
+        blob_placeholder_count: 0,
+    });
+    let out_custom = tmp.join("schema_out.cust");
+    cx.update_window(handle, |_, window, cx| {
+        naviduck_transfer::open_export_result_dialog(
+            ExportResultSet {
+                title: "schema_out".into(),
+                table_name: None,
+                scope: Some(scope),
+                dataset: ds,
+            },
+            window,
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find(("export-result-opt-chk", 0usize)).is_some(),
+            "options_schema checkbox must render"
+        );
+        window.click(("export-result-opt-chk", 0usize), cx);
+        let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
+        let path_scope = inputs[0].path().iter().rev().nth(2).unwrap().clone();
+        window.within(path_scope).click("input-state", cx);
+        window.press("secondary-a", cx);
+        window.input(&out_custom.to_string_lossy(), cx);
+        window.click("export-start", cx);
+    })
+    .unwrap();
+    wait(cx, "custom format export completes", |_| {
+        captured_json.lock().unwrap().is_some()
+    });
+    let raw = captured_json.lock().unwrap().clone().unwrap();
+    assert!(
+        raw.contains("\"pretty\":true"),
+        "expected toggled custom option in {raw}"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
