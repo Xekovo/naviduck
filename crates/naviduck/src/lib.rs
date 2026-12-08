@@ -455,6 +455,12 @@ pub fn register_app_actions(cx: &mut App) {
     cx.on_action(|_: &ShowMainWindow, cx| present_main_window(cx));
     cx.on_action(|_: &BringAllToFront, cx| cx.activate(true));
     cx.on_action(|_: &Preferences, cx| preferences::open(cx));
+    cx.on_action(
+        |_: &naviduck_app_state::actions::OpenPluginsPreferences, cx| {
+            cx.stop_propagation();
+            preferences::open_plugins(cx);
+        },
+    );
     cx.on_action(|_: &CheckForUpdates, cx| {
         on_front_window(cx, update::manual_check);
     });

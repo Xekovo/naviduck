@@ -9,6 +9,7 @@ description = "Design tokens, theme, and shared widgets for naviduck."
 
 [dependencies]
 gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+naviduck-model.workspace = true
 naviduck-sql = { path = "../naviduck-sql" }
 tracing.workspace = true
 rust-i18n.workspace = true

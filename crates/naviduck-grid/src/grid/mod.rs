@@ -19,6 +19,7 @@ use gpui_kit::{
     MouseUpEvent, ParentElement as _, Pixels, Render, SharedString, Styled as _, Subscription,
     TextAlign, WeakEntity, Window, actions, div, px,
 };
+use naviduck_app_state::registry::CellFormatterRegistry;
 use naviduck_app_state::settings::{RowShade, Settings};
 use naviduck_model::object::Scope;
 use naviduck_sql::dialect::Dialect;
@@ -228,6 +229,8 @@ impl ResultGrid {
             selecting: false,
             arm_click_edit: false,
             commit_requested: false,
+            formatter_revision: None,
+            column_formatters: Vec::new(),
         };
         let table = cx.new(|cx| {
             TableState::new(delegate, window, cx)
@@ -424,6 +427,8 @@ impl ResultGrid {
             d.settled = Some(d.model.head().0);
             d.dragged = false;
             d.commit_requested = false;
+            d.invalidate_formatters();
+            d.sync_formatters(cx);
             refit_auto(d, cx);
             t.refresh(cx);
             cx.notify();
@@ -466,6 +471,8 @@ impl ResultGrid {
             });
             d.editing = None;
             d.settled = Some(d.model.head().0);
+            d.invalidate_formatters();
+            d.sync_formatters(cx);
             refit_auto(d, cx);
             t.refresh(cx);
             true
@@ -491,6 +498,17 @@ impl ResultGrid {
         m.row_count() > 0
             && !m.columns.is_empty()
             && (self.table.read(cx).selected_cell().is_some() || m.selection() != (0..=0, 0..=0))
+    }
+
+    /// Evaluates active plugin cell formatters for display at `(r, c)` (returns `None` in Raw Data
+    /// mode or when no formatter matches).
+    pub fn formatted_cell_for_display(
+        &self,
+        r: usize,
+        c: usize,
+        cx: &App,
+    ) -> Option<naviduck_app_state::registry::FormattedCell> {
+        self.table.read(cx).delegate().evaluate_cell_formatter(r, c)
     }
 
     /// Exports only the visible selected cell range (hidden columns already omitted from `GridModel`).
@@ -773,6 +791,19 @@ impl ResultGrid {
 
 impl Render for ResultGrid {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let stale_formatters = match cx.try_global::<CellFormatterRegistry>() {
+            Some(reg) => {
+                let d = self.table.read(cx).delegate();
+                d.formatter_revision != Some(reg.revision())
+                    || d.column_formatters.len() != d.model.columns.len()
+            }
+            None => !self.table.read(cx).delegate().column_formatters.is_empty(),
+        };
+        if stale_formatters {
+            self.table.update(cx, |t, cx| {
+                t.delegate_mut().sync_formatters(cx);
+            });
+        }
         let rem = self.table.read(cx).delegate().rem;
         let show_type = self.table.read(cx).delegate().show_type;
         let row = self.row_height.to_pixels(rem);
@@ -1020,7 +1051,14 @@ fn refit_auto(d: &mut GridDelegate, cx: &App) {
             continue;
         }
         let texts: Vec<gpui_kit::SharedString> = (0..rows)
-            .map(|r| cell_text(&d.model, r, c, raw, dialect.as_deref()))
+            .map(|r| {
+                if let Some(fmt) = d.evaluate_cell_formatter(r, c)
+                    && let Some(text) = fmt.text
+                {
+                    return SharedString::from(text);
+                }
+                cell_text(&d.model, r, c, raw, dialect.as_deref())
+            })
             .collect();
         auto.insert(
             name.clone(),

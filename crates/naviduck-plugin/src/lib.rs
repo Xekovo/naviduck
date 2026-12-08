@@ -7,6 +7,7 @@ pub mod bridge;
 pub mod formats;
 pub mod host;
 pub mod manifest;
+pub mod panel;
 pub mod runtime;
 pub mod shortcuts;
 pub mod ui;
@@ -17,6 +18,10 @@ use gpui_kit::{App, Window};
 
 pub use host::{PluginHost, PluginRecord, PluginStatus};
 pub use manifest::{DiscoveredEntry, RequestedCapabilities, ValidatedPlugin};
+pub use panel::{
+    PluginPanel, build_plugin_panel_handle, find_open_plugin_panel, intern_panel_name,
+    register_panel_builder, register_saved_panel_placeholders,
+};
 pub use runtime::{PluginNotification, PluginResponse};
 pub use ui::{PluginsPage, open_authorization_dialog};
 

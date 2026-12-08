@@ -809,3 +809,143 @@ fn hiding_a_column_keeps_a_pending_write(cx: &mut TestAppContext) {
         })
     });
 }
+
+#[gpui_kit::test]
+fn cell_formatters_display_bypass_raw_mode_preserve_copy_and_edit_and_unregister(
+    cx: &mut TestAppContext,
+) {
+    use gpui_kit::{BorrowAppContext as _, Focusable as _};
+    use naviduck_app_state::registry::{CellFormatterRegistry, CompiledCellFormatter, Source};
+    use naviduck_model::plugins::{
+        CellFormatterDisplayDecl, CellFormatterMatchDecl, PluginCellFormatterDecl,
+        SemanticColorToken, TimestampTimezone, UnixTimestampUnit,
+    };
+
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        naviduck_app_state::init(cx);
+        naviduck_ui::theme::init(cx);
+        naviduck_grid::init(cx);
+
+        let ts_fmt = CompiledCellFormatter::compile(
+            "com.example.gridfmt",
+            &PluginCellFormatterDecl {
+                id: "ts".into(),
+                match_rule: CellFormatterMatchDecl {
+                    types: vec!["bigint".into(), "int".into()],
+                    column: Some("_at$".into()),
+                    value: None,
+                },
+                display: CellFormatterDisplayDecl::UnixTimestamp {
+                    unit: UnixTimestampUnit::S,
+                    format: "%Y-%m-%d %H:%M:%S".into(),
+                    timezone: TimestampTimezone::Utc,
+                },
+            },
+        )
+        .unwrap();
+        let err_color = CompiledCellFormatter::compile(
+            "com.example.gridfmt",
+            &PluginCellFormatterDecl {
+                id: "err_color".into(),
+                match_rule: CellFormatterMatchDecl {
+                    types: vec!["varchar".into()],
+                    column: Some("^status$".into()),
+                    value: Some("^failed$".into()),
+                },
+                display: CellFormatterDisplayDecl::Color {
+                    token: Some("danger".into()),
+                    background: Some("find_highlight".into()),
+                },
+            },
+        )
+        .unwrap();
+        let source = Source::Plugin("com.example.gridfmt".into());
+        cx.update_global::<CellFormatterRegistry, _>(|reg, _| {
+            reg.register(source.clone(), ts_fmt).unwrap();
+            reg.register(source, err_color).unwrap();
+        });
+    });
+
+    let typed_col = |name: &str, type_name: &str| {
+        let mut c = col(name, false);
+        c.type_name = type_name.to_owned().into();
+        c
+    };
+
+    let (handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
+        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| {
+                let mut g = ResultGrid::new(window, cx);
+                g.set_data(
+                    vec![
+                        typed_col("created_at", "bigint"),
+                        typed_col("status", "varchar(32)"),
+                    ],
+                    vec![vec![Some("1700000000".into()), Some("failed".into())]],
+                    cx,
+                );
+                g
+            })
+        })
+        .unwrap()
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let grid_ref = grid.read(cx);
+        let ts_cell = grid_ref.formatted_cell_for_display(0, 0, cx).unwrap();
+        assert_eq!(ts_cell.text.as_deref(), Some("2023-11-14 22:13:20"));
+        let status_cell = grid_ref.formatted_cell_for_display(0, 1, cx).unwrap();
+        assert_eq!(status_cell.foreground, Some(SemanticColorToken::Danger));
+        assert_eq!(
+            status_cell.background,
+            Some(SemanticColorToken::FindHighlight)
+        );
+        // Copy SQL/export dataset operates on underlying raw cell values rather than formatted strings.
+        let ds = grid_ref.export_dataset(cx);
+        assert_eq!(
+            ds.rows[0][0],
+            naviduck_model::transfer::ExportValue::Int(1700000000)
+        );
+        grid.update(cx, |g, cx| {
+            g.update_model(cx, |m| m.select((0, 0), false));
+        });
+        window.focus(&grid.read(cx).focus_handle(cx), cx);
+        window.render_frame(cx);
+        window.press("secondary-c", cx);
+        assert_eq!(
+            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
+            Some("1700000000")
+        );
+
+        // Raw Data mode bypasses all plugin formatters.
+        grid.update(cx, |g, cx| g.set_raw_mode(true, cx));
+        window.render_frame(cx);
+        assert!(grid.read(cx).formatted_cell_for_display(0, 0, cx).is_none());
+        assert!(grid.read(cx).formatted_cell_for_display(0, 1, cx).is_none());
+
+        grid.update(cx, |g, cx| g.set_raw_mode(false, cx));
+        window.render_frame(cx);
+        assert!(grid.read(cx).formatted_cell_for_display(0, 0, cx).is_some());
+
+        // Starting an in-place edit keeps raw value in the editor.
+        grid.update(cx, |g, cx| g.start_edit((0, 0), window, cx));
+        window.render_frame(cx);
+        assert_eq!(
+            grid.read(cx).model(cx).value(0, 0),
+            Some(&Some("1700000000".into()))
+        );
+        window.press("escape", cx);
+        window.render_frame(cx);
+
+        // Unregistering the plugin removes its rules on next render.
+        cx.update_global::<CellFormatterRegistry, _>(|reg, _| {
+            reg.unregister_source(&Source::Plugin("com.example.gridfmt".into()));
+        });
+        window.render_frame(cx);
+        assert!(grid.read(cx).formatted_cell_for_display(0, 0, cx).is_none());
+        assert!(grid.read(cx).formatted_cell_for_display(0, 1, cx).is_none());
+    })
+    .unwrap();
+}

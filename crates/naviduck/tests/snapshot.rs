@@ -924,6 +924,194 @@ mod macos {
         cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
             .unwrap();
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+        // M5 Slice 3: dockable plugin panels, placeholder recovery, and cell_formatters.
+        {
+            let formatted_db = home.join("app.db");
+            execute_sample_sql(
+                &formatted_db,
+                "CREATE TABLE plugin_fmt_demo(id INTEGER PRIMARY KEY, created_at INTEGER, status INTEGER, amount REAL, payload TEXT); \
+                 INSERT INTO plugin_fmt_demo VALUES \
+                 (1, 1700000000, 1, 12500.5, '{\"region\":\"us-east\",\"ok\":true}'), \
+                 (2, 1700086400, 0, 980.25, '{\"region\":\"eu-west\",\"retry\":3}');",
+            );
+
+            let s3_dir = home.join("plugins").join("slice3-inspector");
+            std::fs::create_dir_all(s3_dir.join("panels")).unwrap();
+            std::fs::write(
+                s3_dir.join("gpui-shell.json"),
+                r#"{"id":"slice3-inspector","name":"Row Inspector & Formatters","version":"1.0.0","shell-version":"0.8.1","entry":"main.js","capabilities":{}}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                s3_dir.join("naviduck.json"),
+                serde_json::to_vec_pretty(&serde_json::json!({
+                    "api": 1,
+                    "permissions": [],
+                    "cell_formatters": [
+                        {
+                            "id": "ts",
+                            "match": { "types": ["integer", "bigint"], "column": "^created_at$" },
+                            "display": { "kind": "unix_timestamp", "unit": "s", "format": "%Y-%m-%d %H:%M:%S", "timezone": "utc" }
+                        },
+                        {
+                            "id": "status_enum",
+                            "match": { "column": "^status$" },
+                            "display": { "kind": "enum_map", "map": { "1": "Active", "0": "Suspended" } }
+                        },
+                        {
+                            "id": "status_warn",
+                            "match": { "column": "^status$", "value": "^0$" },
+                            "display": { "kind": "color", "token": "warning" }
+                        },
+                        {
+                            "id": "amount_fmt",
+                            "match": { "column": "^amount$" },
+                            "display": { "kind": "number", "decimals": 2, "thousands": true, "prefix": "$" }
+                        },
+                        {
+                            "id": "payload_json",
+                            "match": { "column": "^payload$" },
+                            "display": { "kind": "json_pretty", "max_len": 32 }
+                        }
+                    ],
+                    "panels": [{
+                        "id": "inspector",
+                        "title": "Row Inspector",
+                        "title_zh": "行检查器",
+                        "entry": "panels/inspector.js",
+                        "placement": "right",
+                        "size": 280.0
+                    }]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            std::fs::write(
+                s3_dir.join("main.js"),
+                "import { View } from 'gpui-kit'; export default class Main extends View { render() { return null; } }",
+            )
+            .unwrap();
+            std::fs::write(
+                s3_dir.join("panels").join("inspector.js"),
+                r#"
+                import { View, div } from "gpui-kit";
+                import { v_flex } from "gpui-base";
+                import { Tag, Button, Separator } from "gpui-component";
+                import * as navi from "naviduck";
+                export default class SnapshotInspectorPanel extends View {
+                    render() {
+                        return v_flex()
+                            .p_3()
+                            .gap_2()
+                            .child(Tag.new().variant("info").child("Plugin API v" + navi.api_version()))
+                            .child(Separator.new())
+                            .child(div().child("Row Inspector Panel (DockArea + ScriptView)"))
+                            .child(Button.new("snapshot-refresh").size("small").outline().label("Refresh").on_click(() => navi.notify("info", "refreshed")));
+                    }
+                }
+                "#,
+            )
+            .unwrap();
+
+            cx.update_window(handle, |_, window, cx| {
+                naviduck_plugin::PluginHost::global(cx).update(cx, |host, cx| {
+                    host.refresh_discovery(Some(window), cx);
+                    host.authorize_and_enable(
+                        "slice3-inspector",
+                        naviduck_model::plugins::GrantedCapabilities::default(),
+                        Vec::new(),
+                        Some(window),
+                        cx,
+                    )
+                    .unwrap();
+                });
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            dispatch(
+                &mut cx,
+                Box::new(OpenObject {
+                    object: ObjectRef {
+                        scope: Scope::new(lite.clone(), "main", None),
+                        kind: ObjectKind::Table,
+                        name: "plugin_fmt_demo".into(),
+                    },
+                }),
+            );
+            wait_for_table(&mut cx, handle, "12500.5");
+            // Collapse selection from wait_for_table's SelectAll onto (0,0) so row 2's semantic
+            // warning color is visible unhighlighted.
+            cx.update_window(handle, |_, window, cx| {
+                if let Some(grid) = naviduck_grid::active_grid(cx) {
+                    grid.update(cx, |g, cx| g.update_model(cx, |m| m.select((0, 0), false)));
+                }
+                window.render_frame(cx);
+            })
+            .unwrap();
+
+            for (mode, name) in [
+                (ThemeMode::Light, "m5-cell-formatters-light.png"),
+                (ThemeMode::Dark, "m5-cell-formatters-dark.png"),
+            ] {
+                cx.update(|cx| Theme::change(mode, None, cx));
+                shot(&mut cx, name);
+            }
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+            let panel_key =
+                naviduck_app_state::registry::plugin_panel_key("slice3-inspector", "inspector");
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenPluginPanel {
+                    panel_key: panel_key.clone(),
+                }),
+            );
+            cx.run_until_parked();
+
+            for (mode, name) in [
+                (ThemeMode::Light, "m5-plugin-panel-light.png"),
+                (ThemeMode::Dark, "m5-plugin-panel-dark.png"),
+            ] {
+                cx.update(|cx| Theme::change(mode, None, cx));
+                shot(&mut cx, name);
+            }
+
+            cx.update_window(handle, |_, window, cx| {
+                naviduck_plugin::PluginHost::global(cx).update(cx, |host, cx| {
+                    host.disable_plugin("slice3-inspector", cx);
+                });
+                window.render_frame(cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            for (mode, name) in [
+                (ThemeMode::Light, "m5-plugin-panel-placeholder-light.png"),
+                (ThemeMode::Dark, "m5-plugin-panel-placeholder-dark.png"),
+            ] {
+                cx.update(|cx| Theme::change(mode, None, cx));
+                shot(&mut cx, name);
+            }
+
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            if let Some((entity, _)) =
+                cx.update(|cx| naviduck_plugin::find_open_plugin_panel(&panel_key, cx))
+            {
+                let pid = gpui_kit::component::dock::PanelId::from(entity.entity_id());
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_ui::tabs::CloseTabs {
+                        panel: Some(pid),
+                        which: naviduck_ui::tabs::Close::This,
+                    }),
+                );
+                cx.run_until_parked();
+            }
+            dispatch(&mut cx, Box::new(naviduck_ui::tabs::CloseTab));
+            cx.run_until_parked();
+        }
         // Optional real-server snapshots also exercise the dialect option forms.
         if std::env::var_os("NAVIDUCK_LIVE").is_some() {
             for (driver, port, database, user, key, value) in [

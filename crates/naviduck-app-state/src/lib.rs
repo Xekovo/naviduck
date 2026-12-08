@@ -14,6 +14,8 @@ extern crate gpui_kit as gpui;
 pub mod actions;
 pub mod favorites;
 pub mod registry;
+pub mod registry_formatters;
+pub mod registry_panels;
 pub mod settings;
 pub mod snippets;
 pub mod store;

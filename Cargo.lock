@@ -6749,7 +6749,10 @@ name = "naviduck-app-state"
 version = "0.0.1"
 dependencies = [
  "gpui-kit",
+ "jiff",
  "naviduck-model",
+ "naviduck-util",
+ "regex",
  "rust-i18n",
  "serde",
  "serde_json",
@@ -7242,6 +7245,7 @@ version = "0.0.1"
 dependencies = [
  "gpui-kit",
  "hex",
+ "naviduck-model",
  "naviduck-sql",
  "rust-i18n",
  "serde_json",

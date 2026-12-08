@@ -653,9 +653,19 @@ impl FormatEntry {
 
 global_registry!(FormatRegistry, FormatEntry);
 
+pub use crate::registry_formatters::{
+    CellFormatterCompileError, CellFormatterRegistry, CompiledCellFormatter, FormattedCell,
+    evaluate_column_formatters,
+};
+pub use crate::registry_panels::{
+    PanelRegistry, PluginPanelMeta, parse_plugin_panel_key, plugin_panel_key,
+};
+
 pub(crate) fn init(cx: &mut App) {
     cx.set_global(CommandRegistry::default());
     cx.set_global(FormatRegistry::default());
+    cx.set_global(CellFormatterRegistry::default());
+    cx.set_global(PanelRegistry::default());
     cx.set_global(HostUiHooks::default());
 }
 

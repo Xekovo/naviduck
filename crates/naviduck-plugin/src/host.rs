@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, Global, SharedString, Window,
 };
-use naviduck_app_state::actions::RunPluginCommand;
+use naviduck_app_state::actions::{OpenPluginPanel, RunPluginCommand};
 use naviduck_app_state::registry::{
-    CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, CommandWhen,
-    FormatEntry, FormatRegistry, Source,
+    CellFormatterRegistry, CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle,
+    CommandWhen, CompiledCellFormatter, FormatEntry, FormatRegistry, PanelRegistry,
+    PluginPanelMeta, Source,
 };
 use naviduck_model::paths;
 use naviduck_model::plugins::{
@@ -22,6 +23,10 @@ use rust_i18n::t;
 use crate::bridge::PluginBridge;
 use crate::formats::PluginTransferFormat;
 use crate::manifest::{DiscoveredEntry, ValidatedPlugin, discover_plugins};
+use crate::panel::{
+    dehydrate_panels_for_plugin, hydrate_panels_for_plugin, notify_all_plugin_panels,
+    register_discovered_plugin_panels, register_panel_builder,
+};
 use crate::runtime::{HostBridgeLog, PluginInstance, PluginNotification, PluginResponse};
 use crate::shortcuts::{remove_plugin_key_bindings, reserved_shortcuts, try_bind_plugin_shortcut};
 
@@ -55,6 +60,8 @@ pub struct PluginRecord {
     pub shortcut_warnings: Vec<String>,
     pub registered_commands: Vec<String>,
     pub registered_formats: Vec<String>,
+    pub registered_formatters: Vec<String>,
+    pub registered_panels: Vec<String>,
 }
 
 impl PluginRecord {
@@ -149,6 +156,20 @@ impl PluginHost {
             .lock()
             .map(|g| g.responses.clone())
             .unwrap_or_default()
+    }
+
+    /// Mounts the JS panel view for `plugin_id` if active, or returns `Ok(None)` when inactive.
+    pub(crate) fn mount_panel_view(
+        &self,
+        plugin_id: &str,
+        entry: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Option<Entity<gpui_shell::ScriptView>>, String> {
+        let Some(instance) = self.instances.get(plugin_id) else {
+            return Ok(None);
+        };
+        instance.mount_panel(entry, window, cx).map(Some)
     }
 
     /// Registers a main window with the host and activates any enabled/paused plugins on it.
@@ -252,6 +273,8 @@ impl PluginHost {
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
+                        registered_formatters: Vec::new(),
+                        registered_panels: Vec::new(),
                     });
                 }
                 DiscoveredEntry::Incompatible {
@@ -284,10 +307,15 @@ impl PluginHost {
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
+                        registered_formatters: Vec::new(),
+                        registered_panels: Vec::new(),
                     });
                 }
                 DiscoveredEntry::Valid(validated) => {
                     let id = validated.id.clone();
+                    let panel_ids: Vec<String> =
+                        validated.panels.iter().map(|p| p.id.clone()).collect();
+                    register_discovered_plugin_panels(&id, &panel_ids, cx);
                     surviving_valid.insert(id.clone());
                     let saved = self.state_file.plugins.get(&id).cloned();
                     let prev_record = self.records.iter().find(|r| r.id == id);
@@ -328,6 +356,8 @@ impl PluginHost {
                             shortcut_warnings: prev.shortcut_warnings.clone(),
                             registered_commands: prev.registered_commands.clone(),
                             registered_formats: prev.registered_formats.clone(),
+                            registered_formatters: prev.registered_formatters.clone(),
+                            registered_panels: prev.registered_panels.clone(),
                         });
                         continue;
                     }
@@ -363,6 +393,8 @@ impl PluginHost {
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
+                        registered_formatters: Vec::new(),
+                        registered_panels: Vec::new(),
                     });
                 }
             }
@@ -379,6 +411,7 @@ impl PluginHost {
         }
 
         self.records = next_records;
+        notify_all_plugin_panels(cx);
 
         if let Some(win) = window
             && self.main_windows.contains(&win.window_handle())
@@ -443,6 +476,9 @@ impl PluginHost {
                 self.records[idx].shortcut_warnings.clear();
                 self.records[idx].registered_commands.clear();
                 self.records[idx].registered_formats.clear();
+                self.records[idx].registered_formatters.clear();
+                self.records[idx].registered_panels.clear();
+                notify_all_plugin_panels(cx);
                 self.set_saved_error(plugin_id, Some(err));
                 let _ = self.state_file.save_to(&self.config_dir);
                 return;
@@ -454,6 +490,12 @@ impl PluginHost {
         let (registered_formats, format_warnings) =
             self.register_plugin_formats(&validated, bridge, cx);
         warnings.extend(format_warnings);
+        let (registered_formatters, fmt_warnings) = self.register_plugin_formatters(&validated, cx);
+        warnings.extend(fmt_warnings);
+        let (registered_panels, panel_warnings) = self.register_plugin_panels(&validated, cx);
+        warnings.extend(panel_warnings);
+
+        hydrate_panels_for_plugin(plugin_id, &instance, window, cx);
         self.instances.insert(plugin_id.to_owned(), instance);
 
         self.records[idx].status = PluginStatus::Active;
@@ -461,6 +503,8 @@ impl PluginHost {
         self.records[idx].shortcut_warnings = warnings;
         self.records[idx].registered_commands = registered;
         self.records[idx].registered_formats = registered_formats;
+        self.records[idx].registered_formatters = registered_formatters;
+        self.records[idx].registered_panels = registered_panels;
         self.set_saved_error(plugin_id, None);
         let _ = self.state_file.save_to(&self.config_dir);
     }
@@ -583,7 +627,103 @@ impl PluginHost {
         (registered_ids, warnings)
     }
 
+    fn register_plugin_formatters(
+        &self,
+        plugin: &ValidatedPlugin,
+        cx: &mut App,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut registered_ids = Vec::new();
+        let mut warnings = Vec::new();
+        if !cx.has_global::<CellFormatterRegistry>() {
+            return (registered_ids, warnings);
+        }
+
+        let source = Source::Plugin(SharedString::from(plugin.id.clone()));
+        let registry = cx.global_mut::<CellFormatterRegistry>();
+        for decl in &plugin.cell_formatters {
+            let full_id = format!("{}/{}", plugin.id, decl.id);
+            match CompiledCellFormatter::compile(&plugin.id, decl) {
+                Ok(compiled) => match registry.register(source.clone(), compiled) {
+                    Ok(()) => registered_ids.push(full_id),
+                    Err(err) => {
+                        let msg = t!(
+                            "plugin.warning.formatter_skipped",
+                            formatter = full_id.as_str(),
+                            reason = err.to_string()
+                        )
+                        .into_owned();
+                        tracing::warn!("{msg}");
+                        warnings.push(msg);
+                    }
+                },
+                Err(err) => {
+                    let msg = t!(
+                        "plugin.warning.formatter_skipped",
+                        formatter = full_id.as_str(),
+                        reason = err.to_string()
+                    )
+                    .into_owned();
+                    tracing::warn!("{msg}");
+                    warnings.push(msg);
+                }
+            }
+        }
+
+        (registered_ids, warnings)
+    }
+
+    fn register_plugin_panels(
+        &self,
+        plugin: &ValidatedPlugin,
+        cx: &mut App,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut registered_keys = Vec::new();
+        let mut warnings = Vec::new();
+        if plugin.panels.is_empty() {
+            return (registered_keys, warnings);
+        }
+
+        let source = Source::Plugin(SharedString::from(plugin.id.clone()));
+        for decl in &plugin.panels {
+            let meta = PluginPanelMeta::from_decl(&plugin.id, decl);
+            let panel_key = meta.key.clone();
+            register_panel_builder(&panel_key, cx);
+
+            if cx.has_global::<PanelRegistry>() {
+                match cx
+                    .global_mut::<PanelRegistry>()
+                    .register(source.clone(), meta.clone())
+                {
+                    Ok(()) => registered_keys.push(panel_key.to_string()),
+                    Err(err) => {
+                        let msg = t!(
+                            "plugin.warning.panel_conflict",
+                            panel = panel_key.as_ref(),
+                            reason = err.to_string()
+                        )
+                        .into_owned();
+                        tracing::warn!("{msg}");
+                        warnings.push(msg);
+                        continue;
+                    }
+                }
+            }
+
+            if cx.has_global::<CommandRegistry>() {
+                let cmd_id = SharedString::from(format!("{}/panel.{}", plugin.id, decl.id));
+                let cmd_info = build_panel_command_info(plugin, &meta);
+                let _ =
+                    cx.global_mut::<CommandRegistry>()
+                        .register(cmd_id, source.clone(), cmd_info);
+            }
+        }
+
+        (registered_keys, warnings)
+    }
+
     fn unload_runtime_and_commands(&mut self, plugin_id: &str, cx: &mut App) {
+        // Drop live `ScriptView` instances BEFORE shutting down `PluginInstance` / `ShellRuntime`.
+        dehydrate_panels_for_plugin(plugin_id, cx);
         if let Some(instance) = self.instances.remove(plugin_id) {
             instance.shutdown();
         }
@@ -595,12 +735,22 @@ impl PluginHost {
         if cx.has_global::<FormatRegistry>() {
             cx.global_mut::<FormatRegistry>().unregister_source(&source);
         }
+        if cx.has_global::<CellFormatterRegistry>() {
+            cx.global_mut::<CellFormatterRegistry>()
+                .unregister_source(&source);
+        }
+        if cx.has_global::<PanelRegistry>() {
+            cx.global_mut::<PanelRegistry>().unregister_source(&source);
+        }
         remove_plugin_key_bindings(plugin_id, cx);
         if let Some(record) = self.records.iter_mut().find(|r| r.id == plugin_id) {
             record.registered_commands.clear();
             record.registered_formats.clear();
+            record.registered_formatters.clear();
+            record.registered_panels.clear();
             record.shortcut_warnings.clear();
         }
+        notify_all_plugin_panels(cx);
     }
 
     /// Attempts to enable `plugin_id`. Returns `Ok(true)` if activated or queued immediately,
@@ -891,6 +1041,52 @@ impl PluginHost {
             .or_default();
         entry.last_error = error;
     }
+}
+
+fn build_panel_command_info(plugin: &ValidatedPlugin, meta: &PluginPanelMeta) -> CommandInfo {
+    let mut localized = BTreeMap::new();
+    for (k, v) in &meta.titles {
+        if !v.trim().is_empty() {
+            localized.insert(
+                k.clone(),
+                SharedString::from(
+                    t!("plugin.panel.command_title", title = v.as_str()).into_owned(),
+                ),
+            );
+        }
+    }
+    if let Some(zh) = meta.title_zh.as_deref().filter(|s| !s.trim().is_empty()) {
+        localized.entry("zh-CN".to_owned()).or_insert_with(|| {
+            SharedString::from(
+                t!("plugin.panel.command_title", locale = "zh-CN", title = zh).into_owned(),
+            )
+        });
+    }
+    let fallback = t!("plugin.panel.command_title", title = meta.title.as_ref()).into_owned();
+    let title = CommandTitle::LocalizedMap {
+        fallback: SharedString::from(fallback),
+        localized,
+    };
+
+    let panel_key = meta.key.clone();
+    let mut info = CommandInfo::new(CommandGroup::View, title, move || {
+        Box::new(OpenPluginPanel {
+            panel_key: panel_key.clone(),
+        })
+    });
+    info.icon = Some(SharedString::from("icons/plug.svg"));
+    info.show_in_palette = true;
+    info = info.dynamic_keywords(vec![
+        SharedString::from(plugin.name.clone()),
+        meta.title.clone(),
+        meta.key.clone(),
+    ]);
+    let active_pid = plugin.id.clone();
+    info.enabled(move |cx| {
+        PluginHost::try_global(cx)
+            .and_then(|h| h.read(cx).record(&active_pid).map(PluginRecord::is_active))
+            .unwrap_or(false)
+    })
 }
 
 fn build_command_info(

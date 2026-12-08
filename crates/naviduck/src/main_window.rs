@@ -24,11 +24,12 @@ use naviduck_app_state::actions::{
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
-use naviduck_app_state::registry::CommandRegistry;
+use naviduck_app_state::registry::{CommandRegistry, PanelRegistry};
 use naviduck_app_state::settings::Settings;
 use naviduck_app_state::store::ConnectionStore;
 use naviduck_app_state::workspace::{Selection, Workspace};
 use naviduck_model::object::{ObjectKind, ObjectRef};
+use naviduck_model::plugins::PluginPanelPlacement;
 use naviduck_navigator::{InfoPanel, NavigatorPanel, ObjectsPanel};
 use naviduck_session::sessions::{Sessions, SessionsEvent};
 use naviduck_ui::assets::lucide;
@@ -149,7 +150,10 @@ impl MainWindow {
             .clone()
             .and_then(|v| serde_json::from_value::<DockAreaState>(v).ok())
             .filter(|s| s.version == Some(DOCK_VERSION))
-            .is_some_and(|s| dock.update(cx, |a, cx| a.load(s, window, cx)).is_ok());
+            .is_some_and(|s| {
+                naviduck_plugin::register_saved_panel_placeholders(&s, cx);
+                dock.update(cx, |a, cx| a.load(s, window, cx)).is_ok()
+            });
         if !restored {
             Self::default_layout(&dock, window, cx);
         }
@@ -163,7 +167,7 @@ impl MainWindow {
         naviduck_navigator::set_view_options(state.view, cx);
 
         let menu_bar = (!cfg!(target_os = "macos")).then(|| AppMenuBar::new(cx));
-        let subs = vec![
+        let mut subs = vec![
             cx.observe_global::<crate::menus::MenusChanged>(|this, cx| {
                 if let Some(menu_bar) = &this.menu_bar {
                     menu_bar.update(cx, |bar, cx| bar.reload(cx));
@@ -219,6 +223,9 @@ impl MainWindow {
                 }
             }),
         ];
+        if let Some(host) = naviduck_plugin::PluginHost::try_global(cx) {
+            subs.push(cx.observe(&host, |_, _, cx| cx.notify()));
+        }
         let window_handle = window.window_handle();
         naviduck_plugin::attach_window(window, cx);
         window.on_window_should_close(cx, {
@@ -704,7 +711,7 @@ impl MainWindow {
     }
 
     /// Puts a popped-out editor back into the object pane (its window is closing).
-    pub(crate) fn restore_tab(
+    pub fn restore_tab(
         &mut self,
         view: Arc<dyn BasePanelView>,
         window: &mut Window,
@@ -717,6 +724,53 @@ impl MainWindow {
         self.popped.remove(&id);
         self.dock.update(cx, |a, cx| {
             a.add_panel_view(view, DockPlacement::Center, None, window, cx)
+        });
+    }
+
+    /// Opens or focuses a plugin-contributed dock panel in its declared placement.
+    pub fn open_plugin_panel(
+        &mut self,
+        panel_key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((entity, host_win)) = naviduck_plugin::find_open_plugin_panel(panel_key, cx) {
+            let panel_id = PanelId::from(entity.entity_id());
+            if self.dock.read(cx).panel(panel_id).is_some() {
+                self.dock
+                    .update(cx, |a, cx| a.select_panel(panel_id, window, cx));
+                return;
+            }
+            if let Some((popped_win, _, _)) = self.popped.get(&panel_id) {
+                let _ = popped_win.update(cx, |_, w, _| w.activate_window());
+                return;
+            }
+            if let Some(other_win) = host_win {
+                let _ = other_win.update(cx, |_, w, _| w.activate_window());
+                return;
+            }
+        }
+
+        let Some(handle) = naviduck_plugin::build_plugin_panel_handle(panel_key, window, cx) else {
+            return;
+        };
+        let meta = cx
+            .try_global::<PanelRegistry>()
+            .and_then(|reg| reg.get(panel_key).cloned());
+        let placement = match meta.as_ref().map(|m| m.placement) {
+            Some(PluginPanelPlacement::Left) => DockPlacement::Left,
+            Some(PluginPanelPlacement::Right) | None => DockPlacement::Right,
+            Some(PluginPanelPlacement::Bottom) => DockPlacement::Bottom,
+            Some(PluginPanelPlacement::Center) => DockPlacement::Center,
+        };
+        let rem = window.rem_size();
+        let size_px = meta
+            .as_ref()
+            .and_then(|m| m.size)
+            .map(|pt| tokens::Pt(pt).to_pixels(rem));
+
+        self.dock.update(cx, |a, cx| {
+            a.add_panel_view(handle, placement, size_px, window, cx);
         });
     }
 
@@ -1245,6 +1299,12 @@ impl Render for MainWindow {
                             cx,
                         );
                     }
+                },
+            ))
+            .on_action(cx.listener(
+                |this, a: &naviduck_app_state::actions::OpenPluginPanel, window, cx| {
+                    cx.stop_propagation();
+                    this.open_plugin_panel(&a.panel_key, window, cx);
                 },
             ));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));

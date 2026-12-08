@@ -615,6 +615,33 @@ pub fn connection_color(name: &str, cx: &App) -> Option<Hsla> {
 pub const CONNECTION_COLORS: &[&str] =
     &["red", "orange", "yellow", "green", "blue", "purple", "gray"];
 
+/// Resolves a validated [`naviduck_model::plugins::SemanticColorToken`] to the active theme palette.
+pub fn semantic_color(token: naviduck_model::plugins::SemanticColorToken, cx: &App) -> Hsla {
+    use naviduck_model::plugins::SemanticColorToken as Tok;
+    let p = palette(cx);
+    match token {
+        Tok::Label => p.label,
+        Tok::LabelSecondary => p.label_secondary,
+        Tok::LabelTertiary => p.label_tertiary,
+        Tok::DisabledText => p.disabled_text,
+        Tok::Accent | Tok::Primary => p.accent,
+        Tok::Danger => p.danger,
+        Tok::Success => p.success,
+        Tok::Warning => p.icon_orange,
+        Tok::Info => p.icon_blue,
+        Tok::IconBlue => p.icon_blue,
+        Tok::IconGreen => p.icon_green,
+        Tok::IconOrange => p.icon_orange,
+        Tok::IconPurple => p.icon_purple,
+        Tok::IconYellow => p.icon_yellow,
+        Tok::IconTeal => p.icon_teal,
+        Tok::GridEdited => p.grid_edited,
+        Tok::GridDeleted => p.grid_deleted,
+        Tok::GridInserted => p.grid_inserted,
+        Tok::FindHighlight => p.find_highlight,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

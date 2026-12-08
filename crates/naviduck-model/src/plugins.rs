@@ -266,8 +266,207 @@ pub struct PluginFormatDecl {
     pub options_schema: Vec<FormatOptionSchema>,
 }
 
-/// Raw `naviduck.json` manifest schema.
+/// Theme-semantic color token names permitted for declarative `cell_formatters` (`03-plugin-api.md` §7).
+///
+/// Raw hex/rgb values are rejected at validation/compile time so formatted cells always adapt to
+/// light/dark appearance and active themes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum SemanticColorToken {
+    Label,
+    LabelSecondary,
+    LabelTertiary,
+    DisabledText,
+    Accent,
+    Primary,
+    Danger,
+    Success,
+    Warning,
+    Info,
+    IconBlue,
+    IconGreen,
+    IconOrange,
+    IconPurple,
+    IconYellow,
+    IconTeal,
+    GridEdited,
+    GridDeleted,
+    GridInserted,
+    FindHighlight,
+}
+
+impl SemanticColorToken {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim() {
+            "label" => Ok(Self::Label),
+            "label_secondary" | "muted" => Ok(Self::LabelSecondary),
+            "label_tertiary" => Ok(Self::LabelTertiary),
+            "disabled_text" => Ok(Self::DisabledText),
+            "accent" => Ok(Self::Accent),
+            "primary" => Ok(Self::Primary),
+            "danger" | "error" => Ok(Self::Danger),
+            "success" => Ok(Self::Success),
+            "warning" => Ok(Self::Warning),
+            "info" => Ok(Self::Info),
+            "icon_blue" => Ok(Self::IconBlue),
+            "icon_green" => Ok(Self::IconGreen),
+            "icon_orange" => Ok(Self::IconOrange),
+            "icon_purple" => Ok(Self::IconPurple),
+            "icon_yellow" => Ok(Self::IconYellow),
+            "icon_teal" => Ok(Self::IconTeal),
+            "grid_edited" => Ok(Self::GridEdited),
+            "grid_deleted" => Ok(Self::GridDeleted),
+            "grid_inserted" => Ok(Self::GridInserted),
+            "find_highlight" => Ok(Self::FindHighlight),
+            other => Err(format!("unknown semantic color token `{other}`")),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Label => "label",
+            Self::LabelSecondary => "label_secondary",
+            Self::LabelTertiary => "label_tertiary",
+            Self::DisabledText => "disabled_text",
+            Self::Accent => "accent",
+            Self::Primary => "primary",
+            Self::Danger => "danger",
+            Self::Success => "success",
+            Self::Warning => "warning",
+            Self::Info => "info",
+            Self::IconBlue => "icon_blue",
+            Self::IconGreen => "icon_green",
+            Self::IconOrange => "icon_orange",
+            Self::IconPurple => "icon_purple",
+            Self::IconYellow => "icon_yellow",
+            Self::IconTeal => "icon_teal",
+            Self::GridEdited => "grid_edited",
+            Self::GridDeleted => "grid_deleted",
+            Self::GridInserted => "grid_inserted",
+            Self::FindHighlight => "find_highlight",
+        }
+    }
+}
+
+/// Unit for `unix_timestamp` cell formatter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UnixTimestampUnit {
+    #[default]
+    S,
+    Ms,
+}
+
+/// Timezone for `unix_timestamp` cell formatter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimestampTimezone {
+    #[default]
+    Utc,
+    Local,
+}
+
+fn default_timestamp_format() -> String {
+    "%Y-%m-%d %H:%M:%S".to_owned()
+}
+
+/// Match predicates inside a declarative `cell_formatters` rule (`AND` semantics).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CellFormatterMatchDecl {
+    #[serde(default)]
+    pub types: Vec<String>,
+    #[serde(default)]
+    pub column: Option<String>,
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+/// Display action for a declarative `cell_formatters` rule (`03-plugin-api.md` §7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CellFormatterDisplayDecl {
+    UnixTimestamp {
+        #[serde(default)]
+        unit: UnixTimestampUnit,
+        #[serde(default = "default_timestamp_format")]
+        format: String,
+        #[serde(default)]
+        timezone: TimestampTimezone,
+    },
+    JsonPretty {
+        #[serde(default)]
+        max_len: Option<usize>,
+    },
+    EnumMap {
+        #[serde(default, alias = "values")]
+        map: BTreeMap<String, String>,
+        #[serde(default)]
+        fallback: Option<String>,
+    },
+    Number {
+        #[serde(default)]
+        decimals: Option<u8>,
+        #[serde(default)]
+        thousands: bool,
+        #[serde(default)]
+        prefix: Option<String>,
+        #[serde(default)]
+        suffix: Option<String>,
+    },
+    Template {
+        template: String,
+    },
+    Color {
+        #[serde(default)]
+        token: Option<String>,
+        #[serde(default)]
+        background: Option<String>,
+    },
+}
+
+/// Declarative cell formatter rule declared inside `naviduck.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginCellFormatterDecl {
+    pub id: String,
+    #[serde(rename = "match", default)]
+    pub match_rule: CellFormatterMatchDecl,
+    pub display: CellFormatterDisplayDecl,
+}
+
+/// Initial dock placement for a plugin panel (`03-plugin-api.md` §3.2, §8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginPanelPlacement {
+    Left,
+    #[default]
+    Right,
+    Bottom,
+    Center,
+}
+
+/// Dock panel declaration inside `naviduck.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginPanelDecl {
+    pub id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub title_zh: Option<String>,
+    #[serde(default)]
+    pub titles: BTreeMap<String, String>,
+    pub entry: String,
+    #[serde(default)]
+    pub placement: PluginPanelPlacement,
+    #[serde(default)]
+    pub size: Option<f32>,
+    #[serde(default = "default_true")]
+    pub closable: bool,
+}
+
+/// Raw `naviduck.json` manifest schema.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NaviduckManifest {
     pub api: u32,
@@ -278,11 +477,11 @@ pub struct NaviduckManifest {
     #[serde(default)]
     pub formats: Vec<PluginFormatDecl>,
     #[serde(default)]
-    pub cell_formatters: Vec<serde_json::Value>,
+    pub cell_formatters: Vec<PluginCellFormatterDecl>,
     #[serde(default)]
     pub drivers: Vec<serde_json::Value>,
     #[serde(default)]
-    pub panels: Vec<serde_json::Value>,
+    pub panels: Vec<PluginPanelDecl>,
 }
 
 #[cfg(test)]
@@ -352,5 +551,49 @@ mod tests {
             future
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn manifest_parses_cell_formatters_and_panels_and_validates_color_tokens() {
+        let json = serde_json::json!({
+            "api": 1,
+            "cell_formatters": [
+                {
+                    "id": "unix-ts",
+                    "match": { "types": ["int", "bigint"], "column": "(?i)_at$" },
+                    "display": { "kind": "unix_timestamp", "unit": "s", "format": "%Y-%m-%d %H:%M:%S" }
+                },
+                {
+                    "id": "status-color",
+                    "match": { "column": "^status$", "value": "^failed$" },
+                    "display": { "kind": "color", "token": "danger" }
+                }
+            ],
+            "panels": [
+                {
+                    "id": "explorer",
+                    "title": "Explorer",
+                    "titles": { "en": "Explorer", "zh-CN": "浏览器" },
+                    "entry": "panels/explorer.js",
+                    "placement": "right",
+                    "size": 280.0,
+                    "closable": true
+                }
+            ]
+        });
+        let manifest: NaviduckManifest = serde_json::from_value(json).unwrap();
+        assert_eq!(manifest.cell_formatters.len(), 2);
+        assert_eq!(manifest.panels.len(), 1);
+        assert_eq!(manifest.panels[0].placement, PluginPanelPlacement::Right);
+        assert_eq!(manifest.panels[0].size, Some(280.0));
+
+        assert_eq!(
+            SemanticColorToken::parse("danger"),
+            Ok(SemanticColorToken::Danger)
+        );
+        assert!(SemanticColorToken::parse("#ff0000").is_err());
+        // raw-px: unit test verifies raw rgb() color strings are rejected
+        assert!(SemanticColorToken::parse("rgb(1,2,3)").is_err());
+        assert!(SemanticColorToken::parse("custom_neon").is_err());
     }
 }
