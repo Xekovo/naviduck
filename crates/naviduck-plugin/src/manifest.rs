@@ -1,0 +1,951 @@
+//! Plugin directory discovery, strict manifest parsing, and capability intersection.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+
+use gpui_shell::plugin::{MANIFEST_FILE as SHELL_MANIFEST_FILE, ManifestProblem, PluginManifest};
+use gpui_shell::{Capabilities, ExecuteGrant, HttpRequestGrant};
+use naviduck_model::plugins::{
+    GrantedCapabilities, GrantedExecute, GrantedHttpRequest, NaviduckManifest, PluginCommandDecl,
+    PluginPermission, SUPPORTED_PLUGIN_API,
+};
+use rust_i18n::t;
+use serde::Deserialize;
+use sha2::{Digest as _, Sha256};
+
+pub const NAVIDUCK_MANIFEST_FILE: &str = "naviduck.json";
+
+const PLUGIN_DIR_PLACEHOLDER: &str = "${pluginDir}";
+const DATA_DIR_PLACEHOLDER: &str = "${dataDir}";
+const HOME_DIR_PLACEHOLDER: &str = "${homeDir}";
+
+/// `capabilities` block extracted from a `gpui-shell.json` already validated by [`PluginManifest`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequestedCapabilities {
+    pub storage: bool,
+    pub clipboard_read: bool,
+    pub clipboard_write: bool,
+    pub read_roots: Vec<String>,
+    pub write_roots: Vec<String>,
+    pub network_hosts: Vec<String>,
+    pub http_requests: Vec<GrantedHttpRequest>,
+    pub execute: GrantedExecute,
+    pub exit: bool,
+    pub env_variables: Vec<String>,
+}
+
+impl Default for RequestedCapabilities {
+    fn default() -> Self {
+        Self {
+            // Mirrors `gpui-shell`: `storage` defaults to `true` when omitted.
+            storage: true,
+            clipboard_read: false,
+            clipboard_write: false,
+            read_roots: Vec::new(),
+            write_roots: Vec::new(),
+            network_hosts: Vec::new(),
+            http_requests: Vec::new(),
+            execute: GrantedExecute::Denied,
+            exit: false,
+            env_variables: Vec::new(),
+        }
+    }
+}
+
+impl RequestedCapabilities {
+    /// Converts every requested capability into an approved grant (default selection in the
+    /// authorization dialog before the user unchecks items).
+    pub fn to_granted_all(&self) -> GrantedCapabilities {
+        GrantedCapabilities {
+            storage: self.storage,
+            clipboard_read: self.clipboard_read,
+            clipboard_write: self.clipboard_write,
+            read_roots: self.read_roots.clone(),
+            write_roots: self.write_roots.clone(),
+            network_hosts: self.network_hosts.clone(),
+            http_requests: self.http_requests.clone(),
+            execute: self.execute.clone(),
+            exit: self.exit,
+            env_variables: self.env_variables.clone(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.storage
+            && !self.clipboard_read
+            && !self.clipboard_write
+            && self.read_roots.is_empty()
+            && self.write_roots.is_empty()
+            && self.network_hosts.is_empty()
+            && self.http_requests.is_empty()
+            && self.execute == GrantedExecute::Denied
+            && !self.exit
+            && self.env_variables.is_empty()
+    }
+
+    /// Builds frozen `gpui-shell::Capabilities` from the intersection of manifest requests
+    /// and user-approved `granted` capabilities.
+    pub fn build_shell_capabilities(
+        &self,
+        granted: &GrantedCapabilities,
+        plugin_dir: &Path,
+        data_dir: &Path,
+    ) -> Capabilities {
+        let home_dir = home_dir();
+        let read_roots: Vec<PathBuf> = self
+            .read_roots
+            .iter()
+            .filter(|root| granted.read_roots.contains(root))
+            .filter_map(|raw| expand_path(raw, plugin_dir, data_dir, home_dir.as_deref()))
+            .collect();
+        let write_roots: Vec<PathBuf> = self
+            .write_roots
+            .iter()
+            .filter(|root| granted.write_roots.contains(root))
+            .filter_map(|raw| expand_path(raw, plugin_dir, data_dir, home_dir.as_deref()))
+            .collect();
+
+        let execute = match (&self.execute, &granted.execute) {
+            (GrantedExecute::Unrestricted, GrantedExecute::Unrestricted) => {
+                ExecuteGrant::Unrestricted
+            }
+            (GrantedExecute::Unrestricted, GrantedExecute::Allowed(cmds)) => {
+                if cmds.is_empty() {
+                    ExecuteGrant::Denied
+                } else {
+                    ExecuteGrant::Allowed(cmds.clone())
+                }
+            }
+            (GrantedExecute::Allowed(req), GrantedExecute::Allowed(allow)) => {
+                let intersected: Vec<String> = req
+                    .iter()
+                    .filter(|cmd| allow.contains(cmd))
+                    .cloned()
+                    .collect();
+                if intersected.is_empty() {
+                    ExecuteGrant::Denied
+                } else {
+                    ExecuteGrant::Allowed(intersected)
+                }
+            }
+            (GrantedExecute::Allowed(req), GrantedExecute::Unrestricted) => {
+                ExecuteGrant::Allowed(req.clone())
+            }
+            _ => ExecuteGrant::Denied,
+        };
+
+        let network_hosts: Vec<String> = self
+            .network_hosts
+            .iter()
+            .filter(|host| {
+                granted
+                    .network_hosts
+                    .iter()
+                    .any(|g| g.eq_ignore_ascii_case(host))
+            })
+            .map(|host| host.to_ascii_lowercase())
+            .collect();
+
+        let http_requests: Vec<HttpRequestGrant> = self
+            .http_requests
+            .iter()
+            .filter(|req| granted.http_requests.contains(req))
+            .map(|req| {
+                let mut grant = HttpRequestGrant::new(
+                    req.host.clone(),
+                    req.methods.clone(),
+                    req.paths.clone(),
+                    req.path_prefixes.clone(),
+                )
+                .scheme(req.scheme.clone());
+                if let Some(port) = req.port {
+                    grant = grant.port(port);
+                }
+                grant
+            })
+            .collect();
+
+        let env_variables: Vec<String> = self
+            .env_variables
+            .iter()
+            .filter(|var| {
+                granted
+                    .env_variables
+                    .iter()
+                    .any(|g| g.eq_ignore_ascii_case(var))
+            })
+            .cloned()
+            .collect();
+
+        Capabilities::new()
+            .read_roots(read_roots)
+            .write_roots(write_roots)
+            .execute(execute)
+            .network_hosts(network_hosts)
+            .http_requests(http_requests)
+            .storage(self.storage && granted.storage)
+            .clipboard_read(self.clipboard_read && granted.clipboard_read)
+            .clipboard_write(self.clipboard_write && granted.clipboard_write)
+            .exit(self.exit && granted.exit)
+            .env_variables(env_variables)
+    }
+}
+
+/// Validated metadata for a runnable plugin directory.
+#[derive(Clone, Debug)]
+pub struct ValidatedPlugin {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub dir: PathBuf,
+    pub entry: String,
+    pub shell_version: String,
+    pub api_version: u32,
+    pub manifest_hash: String,
+    pub requested_capabilities: RequestedCapabilities,
+    pub requested_permissions: Vec<PluginPermission>,
+    pub commands: Vec<PluginCommandDecl>,
+}
+
+/// Result of inspecting one subdirectory inside `<config_dir>/plugins/`.
+#[derive(Clone, Debug)]
+pub enum DiscoveredEntry {
+    Valid(Box<ValidatedPlugin>),
+    Incompatible {
+        fallback_id: String,
+        name: String,
+        version: String,
+        dir: PathBuf,
+        reason: String,
+    },
+    Invalid {
+        fallback_id: String,
+        name: String,
+        version: String,
+        dir: PathBuf,
+        reason: String,
+    },
+}
+
+impl DiscoveredEntry {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Valid(v) => &v.id,
+            Self::Incompatible { fallback_id, .. } | Self::Invalid { fallback_id, .. } => {
+                fallback_id
+            }
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Valid(v) => &v.name,
+            Self::Incompatible { name, .. } | Self::Invalid { name, .. } => name,
+        }
+    }
+
+    pub fn dir(&self) -> &Path {
+        match self {
+            Self::Valid(v) => &v.dir,
+            Self::Incompatible { dir, .. } | Self::Invalid { dir, .. } => dir,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawShellWrapper {
+    #[serde(default)]
+    capabilities: Option<RawCapabilitiesFile>,
+    #[serde(rename = "id")]
+    _id: Option<serde_json::Value>,
+    #[serde(rename = "name")]
+    _name: Option<serde_json::Value>,
+    #[serde(rename = "version")]
+    _version: Option<serde_json::Value>,
+    #[serde(rename = "shell-version")]
+    _shell_version: Option<serde_json::Value>,
+    #[serde(rename = "entry")]
+    _entry: Option<serde_json::Value>,
+    #[serde(rename = "dependencies")]
+    _dependencies: Option<serde_json::Value>,
+    #[serde(rename = "window")]
+    _window: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCapabilitiesFile {
+    #[serde(default)]
+    fs: Option<RawFsGrant>,
+    #[serde(default)]
+    network: Option<RawNetworkGrant>,
+    #[serde(default = "default_true")]
+    storage: bool,
+    #[serde(default)]
+    clipboard: Option<RawClipboardGrant>,
+    #[serde(default)]
+    process: Option<RawProcessGrant>,
+}
+
+const fn default_true() -> bool {
+    true
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFsGrant {
+    #[serde(default)]
+    read: Vec<String>,
+    #[serde(default)]
+    write: Vec<String>,
+    #[serde(default)]
+    execute: Option<RawExecuteGrant>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawExecuteGrant {
+    Allowed(Vec<String>),
+    Unrestricted(#[allow(dead_code)] String),
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNetworkGrant {
+    #[serde(default)]
+    hosts: Vec<String>,
+    #[serde(default)]
+    http: Vec<GrantedHttpRequest>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawClipboardGrant {
+    #[serde(default)]
+    read: bool,
+    #[serde(default)]
+    write: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProcessGrant {
+    #[serde(default)]
+    exit: bool,
+    #[serde(default)]
+    env: Vec<String>,
+}
+
+/// Discovers and validates all plugins inside `plugins_dir`.
+///
+/// Validation failures are isolated per directory and never abort discovery.
+pub fn discover_plugins(plugins_dir: &Path) -> Vec<DiscoveredEntry> {
+    let Ok(read_dir) = std::fs::read_dir(plugins_dir) else {
+        return Vec::new();
+    };
+
+    let canonical_root = std::fs::canonicalize(plugins_dir).ok();
+    let mut subdirs: Vec<PathBuf> = read_dir
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name();
+            let lossy = name.to_string_lossy();
+            !lossy.starts_with('.')
+        })
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    subdirs.sort();
+
+    let mut seen_ids: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut entries = Vec::new();
+
+    for dir in subdirs {
+        let has_shell = dir.join(SHELL_MANIFEST_FILE).exists();
+        let has_navi = dir.join(NAVIDUCK_MANIFEST_FILE).exists();
+        if !has_shell && !has_navi {
+            continue;
+        }
+        let discovered = validate_plugin_dir(&dir, canonical_root.as_deref(), &mut seen_ids);
+        entries.push(discovered);
+    }
+
+    entries
+}
+
+fn validate_plugin_dir(
+    dir: &Path,
+    canonical_root: Option<&Path>,
+    seen_ids: &mut BTreeMap<String, PathBuf>,
+) -> DiscoveredEntry {
+    let dir_name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "unknown".to_owned());
+
+    let make_invalid = |fallback_id: String, name: String, version: String, reason: String| {
+        DiscoveredEntry::Invalid {
+            fallback_id,
+            name,
+            version,
+            dir: dir.to_path_buf(),
+            reason,
+        }
+    };
+
+    // Guard against symlinked directories pointing outside `<config_dir>/plugins`.
+    let canonical_dir = match std::fs::canonicalize(dir) {
+        Ok(p) => p,
+        Err(err) => {
+            return make_invalid(
+                dir_name.clone(),
+                dir_name,
+                "-".to_owned(),
+                t!("plugin.error.io", error = err.to_string()).into_owned(),
+            );
+        }
+    };
+    if let Some(root) = canonical_root
+        && !canonical_dir.starts_with(root)
+    {
+        return make_invalid(
+            dir_name.clone(),
+            dir_name,
+            "-".to_owned(),
+            t!("plugin.error.path_escape").into_owned(),
+        );
+    }
+
+    let shell_path = dir.join(SHELL_MANIFEST_FILE);
+    let navi_path = dir.join(NAVIDUCK_MANIFEST_FILE);
+
+    if !shell_path.exists() {
+        return make_invalid(
+            dir_name.clone(),
+            dir_name,
+            "-".to_owned(),
+            t!("plugin.error.missing_file", file = SHELL_MANIFEST_FILE).into_owned(),
+        );
+    }
+    if !navi_path.exists() {
+        return make_invalid(
+            dir_name.clone(),
+            dir_name,
+            "-".to_owned(),
+            t!("plugin.error.missing_file", file = NAVIDUCK_MANIFEST_FILE).into_owned(),
+        );
+    }
+
+    let shell_raw = match std::fs::read(&shell_path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            return make_invalid(
+                dir_name.clone(),
+                dir_name,
+                "-".to_owned(),
+                t!("plugin.error.io", error = err.to_string()).into_owned(),
+            );
+        }
+    };
+    let navi_raw = match std::fs::read(&navi_path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            return make_invalid(
+                dir_name.clone(),
+                dir_name,
+                "-".to_owned(),
+                t!("plugin.error.io", error = err.to_string()).into_owned(),
+            );
+        }
+    };
+
+    // Best-effort metadata for display when full validation fails.
+    let (hint_id, hint_name, hint_version) = extract_shell_hints(&shell_raw, &dir_name);
+
+    let shell_manifest = match PluginManifest::read(dir) {
+        Ok(m) => m,
+        Err(err) => {
+            return match err.problem() {
+                ManifestProblem::IncompatibleShellVersion { required, runtime } => {
+                    DiscoveredEntry::Incompatible {
+                        fallback_id: hint_id,
+                        name: hint_name,
+                        version: hint_version,
+                        dir: dir.to_path_buf(),
+                        reason: t!(
+                            "plugin.error.shell_version",
+                            required = required,
+                            runtime = runtime
+                        )
+                        .into_owned(),
+                    }
+                }
+                _ => make_invalid(
+                    hint_id,
+                    hint_name,
+                    hint_version,
+                    t!("plugin.error.shell_manifest", reason = err.to_string()).into_owned(),
+                ),
+            };
+        }
+    };
+
+    let id = shell_manifest.id().to_owned();
+    let name = shell_manifest.name().to_owned();
+    let version = shell_manifest.version().to_owned();
+
+    if let Some(first_dir) = seen_ids.get(&id) {
+        return make_invalid(
+            format!("{id} ({dir_name})"),
+            name,
+            version,
+            t!(
+                "plugin.error.duplicate_id",
+                id = id,
+                first = first_dir.display().to_string()
+            )
+            .into_owned(),
+        );
+    }
+
+    // Verify the entry file exists and cannot escape the plugin root via symlink or `..`.
+    let entry_path = dir.join(shell_manifest.entry());
+    let Ok(canonical_entry) = std::fs::canonicalize(&entry_path) else {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.missing_entry", entry = shell_manifest.entry()).into_owned(),
+        );
+    };
+    if !canonical_entry.starts_with(&canonical_dir) || !canonical_entry.is_file() {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.path_escape").into_owned(),
+        );
+    }
+
+    let requested_capabilities = match parse_requested_capabilities(&shell_raw) {
+        Ok(caps) => caps,
+        Err(err) => {
+            return make_invalid(
+                id,
+                name,
+                version,
+                t!("plugin.error.shell_manifest", reason = err).into_owned(),
+            );
+        }
+    };
+
+    // Inspect `api` major version before strict schema deserialization so future v2 manifests
+    // report a clean incompatibility error instead of choking on newly added fields.
+    let navi_value: serde_json::Value = match serde_json::from_slice(&navi_raw) {
+        Ok(val) => val,
+        Err(err) => {
+            return make_invalid(
+                id,
+                name,
+                version,
+                t!("plugin.error.naviduck_manifest", reason = err.to_string()).into_owned(),
+            );
+        }
+    };
+    let Some(navi_obj) = navi_value.as_object() else {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!(
+                "plugin.error.naviduck_manifest",
+                reason = "manifest root must be a JSON object"
+            )
+            .into_owned(),
+        );
+    };
+    let Some(api_version) = navi_obj
+        .get("api")
+        .and_then(|v| v.as_u64())
+        .and_then(|v| u32::try_from(v).ok())
+    else {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!(
+                "plugin.error.naviduck_manifest",
+                reason = "missing or invalid integer `api` field"
+            )
+            .into_owned(),
+        );
+    };
+
+    if api_version != SUPPORTED_PLUGIN_API {
+        return DiscoveredEntry::Incompatible {
+            fallback_id: id,
+            name,
+            version,
+            dir: dir.to_path_buf(),
+            reason: t!(
+                "plugin.error.api_version",
+                required = api_version,
+                supported = SUPPORTED_PLUGIN_API
+            )
+            .into_owned(),
+        };
+    }
+
+    let navi_manifest: NaviduckManifest = match serde_json::from_value(navi_value) {
+        Ok(m) => m,
+        Err(err) => {
+            return make_invalid(
+                id,
+                name,
+                version,
+                t!("plugin.error.naviduck_manifest", reason = err.to_string()).into_owned(),
+            );
+        }
+    };
+
+    let mut requested_permissions = Vec::new();
+    let mut seen_perms = BTreeSet::new();
+    for raw_perm in &navi_manifest.permissions {
+        match PluginPermission::parse(raw_perm) {
+            Ok(perm) => {
+                if seen_perms.insert(perm) {
+                    requested_permissions.push(perm);
+                }
+            }
+            Err(err) => {
+                return make_invalid(
+                    id,
+                    name,
+                    version,
+                    t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+                );
+            }
+        }
+    }
+
+    if let Err(err) = validate_commands(&navi_manifest.commands) {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+        );
+    }
+
+    let manifest_hash = compute_manifest_hash(&shell_raw, &navi_raw);
+    seen_ids.insert(id.clone(), dir.to_path_buf());
+
+    DiscoveredEntry::Valid(Box::new(ValidatedPlugin {
+        id,
+        name,
+        version,
+        dir: dir.to_path_buf(),
+        entry: shell_manifest.entry().to_owned(),
+        shell_version: shell_manifest.shell_version().to_owned(),
+        api_version,
+        manifest_hash,
+        requested_capabilities,
+        requested_permissions,
+        commands: navi_manifest.commands,
+    }))
+}
+
+fn validate_commands(commands: &[PluginCommandDecl]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for cmd in commands {
+        let id = cmd.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(format!("invalid command id `{id}`"));
+        }
+        if !seen.insert(id) {
+            return Err(format!("duplicate command id `{id}`"));
+        }
+        let has_title = cmd.title.as_deref().is_some_and(|s| !s.trim().is_empty())
+            || cmd
+                .title_zh
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+            || cmd.titles.values().any(|s| !s.trim().is_empty());
+        if !has_title {
+            return Err(format!("command `{id}` must specify a non-empty title"));
+        }
+    }
+    Ok(())
+}
+
+fn extract_shell_hints(raw: &[u8], dir_name: &str) -> (String, String, String) {
+    let Ok(val) = serde_json::from_slice::<serde_json::Value>(raw) else {
+        return (dir_name.to_owned(), dir_name.to_owned(), "-".to_owned());
+    };
+    let id = val
+        .get("id")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(dir_name)
+        .to_owned();
+    let name = val
+        .get("name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&id)
+        .to_owned();
+    let version = val
+        .get("version")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("-")
+        .to_owned();
+    (id, name, version)
+}
+
+fn parse_requested_capabilities(shell_raw: &[u8]) -> Result<RequestedCapabilities, String> {
+    let wrapper: RawShellWrapper =
+        serde_json::from_slice(shell_raw).map_err(|err| err.to_string())?;
+    let Some(caps) = wrapper.capabilities else {
+        return Ok(RequestedCapabilities::default());
+    };
+    let fs = caps.fs.unwrap_or_default();
+    let net = caps.network.unwrap_or_default();
+    let clipboard = caps.clipboard.unwrap_or_default();
+    let process = caps.process.unwrap_or_default();
+
+    let execute = match fs.execute {
+        None => GrantedExecute::Denied,
+        Some(RawExecuteGrant::Allowed(cmds)) => GrantedExecute::Allowed(cmds),
+        Some(RawExecuteGrant::Unrestricted(_)) => GrantedExecute::Unrestricted,
+    };
+
+    Ok(RequestedCapabilities {
+        storage: caps.storage,
+        clipboard_read: clipboard.read,
+        clipboard_write: clipboard.write,
+        read_roots: fs.read,
+        write_roots: fs.write,
+        network_hosts: net.hosts,
+        http_requests: net.http,
+        execute,
+        exit: process.exit,
+        env_variables: process.env,
+    })
+}
+
+pub fn compute_manifest_hash(shell_raw: &[u8], navi_raw: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(shell_raw);
+    hasher.update([0u8]);
+    hasher.update(navi_raw);
+    format!("sha256:{}", hex::encode(hasher.finalize()))
+}
+
+fn home_dir() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .find(|p| p.is_absolute())
+}
+
+fn expand_path(
+    raw: &str,
+    plugin_dir: &Path,
+    data_dir: &Path,
+    home_dir: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut expanded = raw
+        .replace(
+            PLUGIN_DIR_PLACEHOLDER,
+            plugin_dir.to_string_lossy().as_ref(),
+        )
+        .replace(DATA_DIR_PLACEHOLDER, data_dir.to_string_lossy().as_ref());
+    if expanded.contains(HOME_DIR_PLACEHOLDER) {
+        expanded = expanded.replace(HOME_DIR_PLACEHOLDER, home_dir?.to_string_lossy().as_ref());
+    }
+    let path = PathBuf::from(expanded);
+    Some(if path.is_absolute() {
+        path
+    } else {
+        plugin_dir.join(path)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_plugins_root(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "naviduck-plugin-manifest-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_sample_plugin(dir: &Path, shell_json: &str, navi_json: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("gpui-shell.json"), shell_json).unwrap();
+        std::fs::write(dir.join("naviduck.json"), navi_json).unwrap();
+        std::fs::write(
+            dir.join("main.js"),
+            "import { View } from 'gpui-kit'; export default class P extends View { render() { return null; } }",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn discovers_valid_plugin_and_rejects_missing_partner_file() {
+        let root = temp_plugins_root("partner");
+        write_sample_plugin(
+            &root.join("alpha"),
+            r#"{"id":"alpha","name":"Alpha","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"commands":[{"id":"hi","title":"Hi"}]}"#,
+        );
+        std::fs::create_dir_all(root.join("only-shell")).unwrap();
+        std::fs::write(
+            root.join("only-shell/gpui-shell.json"),
+            r#"{"id":"only-shell","name":"OnlyShell","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(root.join("empty-folder")).unwrap();
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 2);
+        match &entries[0] {
+            DiscoveredEntry::Valid(v) => {
+                assert_eq!(v.id, "alpha");
+                // storage defaults to true when omitted in gpui-shell.json
+                assert!(v.requested_capabilities.storage);
+            }
+            other => panic!("expected Valid entry, got {other:?}"),
+        }
+        assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rejects_unknown_fields_in_manifests() {
+        let root = temp_plugins_root("unknown-fields");
+        write_sample_plugin(
+            &root.join("bad-shell"),
+            r#"{"id":"bad-shell","name":"Bad","version":"0.1.0","shell-version":"0.8.1","entry":"main.js","capabilites":{}}"#,
+            r#"{"api":1}"#,
+        );
+        write_sample_plugin(
+            &root.join("bad-navi"),
+            r#"{"id":"bad-navi","name":"BadN","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"unexpected_key":123}"#,
+        );
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 2);
+        assert!(matches!(entries[0], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reports_api_and_shell_version_mismatch_as_incompatible() {
+        let root = temp_plugins_root("incompat");
+        write_sample_plugin(
+            &root.join("a-future-api"),
+            r#"{"id":"future-api","name":"FutureAPI","version":"1.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":2,"future_field":true}"#,
+        );
+        write_sample_plugin(
+            &root.join("b-future-shell"),
+            r#"{"id":"future-shell","name":"FutureShell","version":"1.0.0","shell-version":"99.0.0","entry":"main.js"}"#,
+            r#"{"api":1}"#,
+        );
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 2);
+        match &entries[0] {
+            DiscoveredEntry::Incompatible { reason, .. } => {
+                assert!(
+                    reason.contains('2'),
+                    "expected API v2 incompatibility reason, got `{reason}`"
+                );
+            }
+            other => panic!("expected Incompatible for api v2, got {other:?}"),
+        }
+        match &entries[1] {
+            DiscoveredEntry::Incompatible { reason, .. } => {
+                assert!(
+                    reason.contains("99.0.0"),
+                    "expected shell version incompatibility reason, got `{reason}`"
+                );
+            }
+            other => panic!("expected Incompatible for shell-version, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_duplicate_ids() {
+        let root = temp_plugins_root("escape-dup");
+        write_sample_plugin(
+            &root.join("a-first"),
+            r#"{"id":"dup","name":"First","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1}"#,
+        );
+        write_sample_plugin(
+            &root.join("b-second"),
+            r#"{"id":"dup","name":"Second","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1}"#,
+        );
+        write_sample_plugin(
+            &root.join("c-escape"),
+            r#"{"id":"esc","name":"Escape","version":"0.1.0","shell-version":"0.8.1","entry":"../outside.js"}"#,
+            r#"{"api":1}"#,
+        );
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 3);
+        assert!(matches!(entries[0], DiscoveredEntry::Valid(_)));
+        assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[2], DiscoveredEntry::Invalid { .. }));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capability_intersection_enforces_user_denials() {
+        let req = RequestedCapabilities {
+            storage: true,
+            clipboard_read: true,
+            read_roots: vec!["${dataDir}/cache".to_owned()],
+            network_hosts: vec!["api.example.com".to_owned()],
+            ..Default::default()
+        };
+        let mut granted = req.to_granted_all();
+        granted.storage = false;
+        granted.clipboard_read = false;
+        granted.network_hosts.clear();
+
+        let plugin_dir = Path::new("/tmp/plug");
+        let data_dir = Path::new("/tmp/data");
+        let caps = req.build_shell_capabilities(&granted, plugin_dir, data_dir);
+        let debug = format!("{caps:?}");
+        assert!(debug.contains("storage: false"), "unexpected: {debug}");
+        assert!(
+            debug.contains("clipboard_read: false"),
+            "unexpected: {debug}"
+        );
+        assert!(debug.contains("/tmp/data/cache"), "unexpected: {debug}");
+        assert!(!debug.contains("api.example.com"), "unexpected: {debug}");
+    }
+}

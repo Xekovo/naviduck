@@ -470,6 +470,9 @@ prefs:
   auto_recovery:
     en: Auto Recovery
     zh-CN: 自动恢复
+  plugins:
+    en: Plugins
+    zh-CN: 插件
   highlight_limit:
     en: "Disable syntax highlighting and code completion if SQL is larger than:"
     zh-CN: 如果 SQL 大于此值时，禁用语法高亮显示和代码补全：

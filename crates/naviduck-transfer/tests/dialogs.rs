@@ -458,8 +458,8 @@ fn export_connections_dialog_handles_master_unlock_and_plaintext_confirmation(
         window.render_frame(cx);
         assert!(window.try_find("export-conn-unlock").is_some());
         let pw_inputs = window.find_all_by_role(gpui_kit::Role::PasswordInput);
-        let master_id = pw_inputs[0].path().last().unwrap().clone();
-        window.click(master_id, cx);
+        let master_scope = pw_inputs[0].path().iter().rev().nth(2).unwrap().clone();
+        window.within(master_scope).click("input-state", cx);
         window.input("master-123", cx);
         window.click("export-conn-unlock", cx);
     })
@@ -470,8 +470,16 @@ fn export_connections_dialog_handles_master_unlock_and_plaintext_confirmation(
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
-        let path_id = inputs.last().unwrap().path().last().unwrap().clone();
-        window.click(path_id, cx);
+        let path_scope = inputs
+            .last()
+            .unwrap()
+            .path()
+            .iter()
+            .rev()
+            .nth(2)
+            .unwrap()
+            .clone();
+        window.within(path_scope).click("input-state", cx);
         window.press("secondary-a", cx);
         window.input(&out_str, cx);
         window.click("export-conn-start", cx);
@@ -806,8 +814,8 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
-        let dir_id = inputs[0].path().last().unwrap().clone();
-        window.click(dir_id, cx);
+        let dir_scope = inputs[0].path().iter().rev().nth(2).unwrap().clone();
+        window.within(dir_scope).click("input-state", cx);
         window.press("secondary-a", cx);
         window.input(&out_dir_str, cx);
     })
@@ -830,8 +838,16 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
         );
         // Save profile on Step 4
         let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
-        let prof_id = inputs.last().unwrap().path().last().unwrap().clone();
-        window.click(prof_id, cx);
+        let prof_scope = inputs
+            .last()
+            .unwrap()
+            .path()
+            .iter()
+            .rev()
+            .nth(2)
+            .unwrap()
+            .clone();
+        window.within(prof_scope).click("input-state", cx);
         window.press("secondary-a", cx);
         window.input("vip_csv", cx);
         window.click("ew-save-profile", cx);
@@ -1065,8 +1081,16 @@ fn import_wizard_runs_all_eight_steps_nested_xml_warning_advanced_and_sqlite_ins
         window.render_frame(cx);
         window.click("iw-smart-match", cx);
         let inputs = window.find_all_by_role(gpui_kit::Role::TextInput);
-        let prof_id = inputs.last().unwrap().path().last().unwrap().clone();
-        window.click(prof_id, cx);
+        let prof_scope = inputs
+            .last()
+            .unwrap()
+            .path()
+            .iter()
+            .rev()
+            .nth(2)
+            .unwrap()
+            .clone();
+        window.within(prof_scope).click("input-state", cx);
         window.press("secondary-a", cx);
         window.input("people_csv", cx);
         window.click("iw-save-profile", cx);

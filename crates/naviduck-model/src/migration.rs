@@ -24,6 +24,7 @@ pub enum ConfigKind {
     Connections,
     Favorites,
     Snippets,
+    Plugins,
     VirtualGroups,
     ColumnWidths,
 }
@@ -131,6 +132,15 @@ const OBJECT_PIPELINES: &[(&str, Pipeline)] = &[
             kind: ConfigKind::Snippets,
             target_version: CURRENT_VERSION,
             legacy_to_v1: legacy_snippets_to_v1,
+            steps: &[],
+        },
+    ),
+    (
+        "plugins.json",
+        Pipeline {
+            kind: ConfigKind::Plugins,
+            target_version: CURRENT_VERSION,
+            legacy_to_v1: legacy_object_to_v1,
             steps: &[],
         },
     ),
@@ -920,6 +930,45 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(root.join("fail.json")).unwrap(),
             r#"{"version":1,"fail_step3":true}"#
+        );
+    }
+
+    #[test]
+    fn plugins_json_migrates_legacy_and_isolates_future_versions() {
+        let temp = TempDir::new("plugins-v1");
+        let root = &temp.path;
+        std::fs::write(
+            root.join("plugins.json"),
+            r#"{"plugins":{"com.example.hello":{"enabled":true}}}"#,
+        )
+        .unwrap();
+
+        let report = migrate_config_dir(root);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 1);
+        assert_eq!(report.migrated[0].kind, ConfigKind::Plugins);
+        assert_eq!(report.migrated[0].from_version, None);
+        assert_eq!(report.migrated[0].to_version, 1);
+
+        let migrated: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("plugins.json")).unwrap())
+                .unwrap();
+        assert_eq!(migrated["version"], 1);
+        assert_eq!(migrated["plugins"]["com.example.hello"]["enabled"], true);
+
+        // Idempotent rerun
+        let second = migrate_config_dir(root);
+        assert!(!second.has_failures());
+        assert!(second.migrated.is_empty());
+
+        // Future version must not be overwritten
+        let future = r#"{"version":99,"plugins":{}}"#;
+        std::fs::write(root.join("plugins.json"), future).unwrap();
+        let third = migrate_config_dir(root);
+        assert!(third.has_failure_for(Path::new("plugins.json")));
+        assert_eq!(
+            std::fs::read_to_string(root.join("plugins.json")).unwrap(),
+            future
         );
     }
 }

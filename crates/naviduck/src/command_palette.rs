@@ -17,11 +17,13 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, Keystroke, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    Keystroke, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div,
 };
-use naviduck_app_state::registry::{CommandGroup, CommandRegistry, CommandTarget};
+use naviduck_app_state::registry::{
+    CommandAction, CommandEnabled, CommandGroup, CommandKeywords, CommandRegistry, CommandTarget,
+};
 use naviduck_app_state::settings::Settings;
 use naviduck_app_state::store::ConnectionStore;
 use naviduck_app_state::workspace::Workspace;
@@ -64,11 +66,11 @@ pub(crate) struct PaletteCommand {
     pub title: SharedString,
     pub icon: Option<SharedString>,
     pub shortcut: Option<SharedString>,
-    pub keywords: &'static [&'static str],
+    pub keywords: CommandKeywords,
     pub target: CommandTarget,
     pub enabled: bool,
-    pub action: fn() -> Box<dyn Action>,
-    pub enabled_fn: Option<fn(&App) -> bool>,
+    pub action: CommandAction,
+    pub enabled_fn: Option<CommandEnabled>,
     pub order: usize,
 }
 
@@ -288,11 +290,11 @@ fn collect_commands(cx: &App) -> Vec<PaletteCommand> {
             title: info.label(),
             icon: info.icon.clone(),
             shortcut: info.shortcut.clone(),
-            keywords: info.keywords,
+            keywords: info.keywords.clone(),
             target: info.target,
             enabled: info.is_enabled(cx),
-            action: info.action,
-            enabled_fn: info.enabled,
+            action: info.action.clone(),
+            enabled_fn: info.enabled.clone(),
             order,
         })
         .collect()
@@ -410,7 +412,7 @@ impl CommandPalette {
         else {
             return;
         };
-        if !entry.enabled || !entry.enabled_fn.is_none_or(|f| f(cx)) {
+        if !entry.enabled || !entry.enabled_fn.as_ref().is_none_or(|f| f(cx)) {
             return;
         }
         let action = (entry.action)();
@@ -460,7 +462,7 @@ impl CommandPalette {
                 });
                 let kbd_el = shortcut
                     .as_deref()
-                    .and_then(|s| Keystroke::parse(s).ok())
+                    .and_then(|s| Keystroke::parse_with_os(s, cx.platform_info().os).ok())
                     .map(|ks| {
                         Kbd::new(ks).when(!enabled, |k| {
                             k.text_color(p.disabled_text).bg(p.fill_tertiary)
@@ -733,10 +735,10 @@ mod tests {
             title: title.into(),
             icon: None,
             shortcut: None,
-            keywords,
+            keywords: CommandKeywords::Static(keywords),
             target,
             enabled,
-            action: || Box::new(TestCmd),
+            action: std::sync::Arc::new(|| Box::new(TestCmd)),
             enabled_fn: None,
             order,
         }

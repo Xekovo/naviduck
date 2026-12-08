@@ -219,13 +219,24 @@ impl MainWindow {
                 }
             }),
         ];
+        let window_handle = window.window_handle();
+        naviduck_plugin::attach_window(window, cx);
         window.on_window_should_close(cx, {
             let weak = cx.entity().downgrade();
             move |window, cx| {
                 let _ = weak.update(cx, |this, cx| this.save_state(window, cx));
+                cx.defer(move |cx| {
+                    if !cx.windows().contains(&window_handle) {
+                        naviduck_plugin::detach_window(window_handle, cx);
+                    }
+                });
                 true
             }
         });
+        cx.on_release(move |_, cx| {
+            naviduck_plugin::detach_window(window_handle, cx);
+        })
+        .detach();
         Self {
             focus_handle: cx.focus_handle(),
             menu_bar,
@@ -726,7 +737,7 @@ impl MainWindow {
                 let action = command
                     .and_then(|c| registry.get(c))
                     .filter(|info| info.is_enabled(cx))
-                    .map(|info| info.action);
+                    .map(|info| info.action.clone());
                 let item = ToolbarItem::new(*id, lucide(icon), t!(*label).to_string())
                     .disabled(action.is_none());
                 let item = match tokens::icon_color(icon, cx) {
@@ -1222,7 +1233,20 @@ impl Render for MainWindow {
             .on_action(cx.listener(|this, a: &OpenExternalQueryPath, window, cx| {
                 let editor = naviduck_query::QueryEditor::open_external(a.path.clone(), window, cx);
                 this.add_editor(panel_handle(editor), window, cx);
-            }));
+            }))
+            .on_action(cx.listener(
+                |_, a: &naviduck_app_state::actions::RunPluginCommand, window, cx| {
+                    cx.stop_propagation();
+                    if let Err(err) =
+                        naviduck_plugin::dispatch_command(&a.plugin_id, &a.command_id, cx)
+                    {
+                        window.push_notification(
+                            gpui_kit::component::notification::Notification::error(err),
+                            cx,
+                        );
+                    }
+                },
+            ));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;
         root.child(

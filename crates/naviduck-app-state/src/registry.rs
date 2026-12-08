@@ -1,6 +1,10 @@
 //! Extension-point registries (03-plugin-api.md section 2). Built-in features and plugins
 //! share one registry; every entry carries a `Source` and plugins are removed as a group.
 
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
 use gpui_kit::{Action, App, Global, SharedString};
 use rust_i18n::t;
 
@@ -17,6 +21,11 @@ pub enum Source {
 pub enum RegistryError {
     #[error("`{0}` is already registered")]
     Duplicate(CommandId),
+    #[error("plugin entry `{key}` must start with `{plugin_id}/`")]
+    InvalidNamespace {
+        key: CommandId,
+        plugin_id: SharedString,
+    },
 }
 
 /// A registry indexed by key that keeps insertion order.
@@ -40,6 +49,15 @@ impl<V> Registry<V> {
         value: V,
     ) -> Result<(), RegistryError> {
         let key = key.into();
+        if let Source::Plugin(plugin_id) = &source {
+            let expected_prefix = format!("{plugin_id}/");
+            if !key.starts_with(&expected_prefix) || key.len() == expected_prefix.len() {
+                return Err(RegistryError::InvalidNamespace {
+                    key,
+                    plugin_id: plugin_id.clone(),
+                });
+            }
+        }
         if self.get(&key).is_some() {
             return Err(RegistryError::Duplicate(key));
         }
@@ -132,12 +150,16 @@ impl CommandTarget {
 }
 
 /// A display title that stays current after a language switch. Built-ins keep their i18n key and
-/// a translator from the registering crate; plugin commands can provide already-localized text.
+/// a translator from the registering crate; plugin commands can provide localized maps or static text.
 #[derive(Clone, Debug)]
 pub enum CommandTitle {
     Localized {
         key: &'static str,
         translator: fn(&str) -> SharedString,
+    },
+    LocalizedMap {
+        fallback: SharedString,
+        localized: BTreeMap<String, SharedString>,
     },
     Static(SharedString),
 }
@@ -147,6 +169,16 @@ impl CommandTitle {
         Self::Localized { key, translator }
     }
 
+    pub fn localized_map(
+        fallback: impl Into<SharedString>,
+        localized: BTreeMap<String, SharedString>,
+    ) -> Self {
+        Self::LocalizedMap {
+            fallback: fallback.into(),
+            localized,
+        }
+    }
+
     pub fn static_text(title: impl Into<SharedString>) -> Self {
         Self::Static(title.into())
     }
@@ -154,21 +186,69 @@ impl CommandTitle {
     pub fn key(&self) -> Option<&'static str> {
         match self {
             Self::Localized { key, .. } => Some(key),
-            Self::Static(_) => None,
+            Self::LocalizedMap { .. } | Self::Static(_) => None,
         }
     }
 
     pub fn resolve(&self) -> SharedString {
         match self {
             Self::Localized { key, translator } => translator(key),
+            Self::LocalizedMap {
+                fallback,
+                localized,
+            } => {
+                let locale = rust_i18n::locale();
+                let locale = &*locale;
+                if let Some(title) = localized.get(locale) {
+                    return title.clone();
+                }
+                let lang = locale.split(['-', '_']).next().unwrap_or(locale);
+                localized
+                    .iter()
+                    .find(|(k, _)| k.split(['-', '_']).next() == Some(lang))
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_else(|| fallback.clone())
+            }
             Self::Static(title) => title.clone(),
         }
     }
 }
 
+/// Extra search keywords for a command, supporting zero-alloc static slices for built-ins and
+/// owned lists for runtime plugin commands.
+#[derive(Clone, Debug)]
+pub enum CommandKeywords {
+    Static(&'static [&'static str]),
+    Dynamic(Vec<SharedString>),
+}
+
+impl Default for CommandKeywords {
+    fn default() -> Self {
+        Self::Static(&[])
+    }
+}
+
+impl CommandKeywords {
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Static(items) => items.is_empty(),
+            Self::Dynamic(items) => items.is_empty(),
+        }
+    }
+
+    pub fn iter(&self) -> Box<dyn Iterator<Item = &str> + '_> {
+        match self {
+            Self::Static(items) => Box::new(items.iter().copied()),
+            Self::Dynamic(items) => Box::new(items.iter().map(SharedString::as_ref)),
+        }
+    }
+}
+
+pub type CommandAction = Arc<dyn Fn() -> Box<dyn Action> + Send + Sync>;
+pub type CommandEnabled = Arc<dyn Fn(&App) -> bool + Send + Sync>;
+
 /// A command: one Action shared by menus, toolbars, context menus and shortcuts. This is catalog
 /// metadata only; invoking it still dispatches the typed GPUI Action.
-#[derive(Debug)]
 pub struct CommandInfo {
     pub group: CommandGroup,
     pub title: CommandTitle,
@@ -178,26 +258,45 @@ pub struct CommandInfo {
     /// table remains authoritative until the shortcut catalogue is unified.
     pub shortcut: Option<SharedString>,
     /// Extra search terms, in addition to the command id and localized title.
-    pub keywords: &'static [&'static str],
+    pub keywords: CommandKeywords,
     pub target: CommandTarget,
     /// Whether a palette without a target picker should list this command.
     pub show_in_palette: bool,
-    pub action: fn() -> Box<dyn Action>,
+    pub action: CommandAction,
     /// Whether it is currently enabled (for example a database must be selected); `None` means always
-    pub enabled: Option<fn(&App) -> bool>,
+    pub enabled: Option<CommandEnabled>,
+}
+
+impl fmt::Debug for CommandInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CommandInfo")
+            .field("group", &self.group)
+            .field("title", &self.title)
+            .field("icon", &self.icon)
+            .field("shortcut", &self.shortcut)
+            .field("keywords", &self.keywords)
+            .field("target", &self.target)
+            .field("show_in_palette", &self.show_in_palette)
+            .field("has_enabled_predicate", &self.enabled.is_some())
+            .finish()
+    }
 }
 
 impl CommandInfo {
-    pub fn new(group: CommandGroup, title: CommandTitle, action: fn() -> Box<dyn Action>) -> Self {
+    pub fn new(
+        group: CommandGroup,
+        title: CommandTitle,
+        action: impl Fn() -> Box<dyn Action> + Send + Sync + 'static,
+    ) -> Self {
         Self {
             group,
             title,
             icon: None,
             shortcut: None,
-            keywords: &[],
+            keywords: CommandKeywords::default(),
             target: CommandTarget::None,
             show_in_palette: true,
-            action,
+            action: Arc::new(action),
             enabled: None,
         }
     }
@@ -212,8 +311,18 @@ impl CommandInfo {
         self
     }
 
+    pub fn shortcut_opt(mut self, shortcut: Option<SharedString>) -> Self {
+        self.shortcut = shortcut;
+        self
+    }
+
     pub fn keywords(mut self, keywords: &'static [&'static str]) -> Self {
-        self.keywords = keywords;
+        self.keywords = CommandKeywords::Static(keywords);
+        self
+    }
+
+    pub fn dynamic_keywords(mut self, keywords: impl IntoIterator<Item = SharedString>) -> Self {
+        self.keywords = CommandKeywords::Dynamic(keywords.into_iter().collect());
         self
     }
 
@@ -222,8 +331,8 @@ impl CommandInfo {
         self
     }
 
-    pub fn enabled(mut self, enabled: fn(&App) -> bool) -> Self {
-        self.enabled = Some(enabled);
+    pub fn enabled(mut self, enabled: impl Fn(&App) -> bool + Send + Sync + 'static) -> Self {
+        self.enabled = Some(Arc::new(enabled));
         self
     }
 
@@ -237,7 +346,7 @@ impl CommandInfo {
     }
 
     pub fn is_enabled(&self, cx: &App) -> bool {
-        self.enabled.is_none_or(|f| f(cx))
+        self.enabled.as_ref().is_none_or(|f| f(cx))
     }
 }
 
@@ -400,6 +509,44 @@ mod tests {
             r.iter().map(|(k, _, _)| k.to_string()).collect::<Vec<_>>(),
             ["a"]
         );
+    }
+
+    #[test]
+    fn plugin_entries_require_plugin_prefix_and_support_localized_maps() {
+        let mut r: Registry<u8> = Registry::default();
+        assert_eq!(
+            r.register("bad.id", Source::Plugin("com.example.demo".into()), 1),
+            Err(RegistryError::InvalidNamespace {
+                key: "bad.id".into(),
+                plugin_id: "com.example.demo".into(),
+            })
+        );
+        assert_eq!(
+            r.register(
+                "com.example.demo/",
+                Source::Plugin("com.example.demo".into()),
+                1
+            ),
+            Err(RegistryError::InvalidNamespace {
+                key: "com.example.demo/".into(),
+                plugin_id: "com.example.demo".into(),
+            })
+        );
+        r.register(
+            "com.example.demo/hello",
+            Source::Plugin("com.example.demo".into()),
+            1,
+        )
+        .unwrap();
+
+        let mut titles = BTreeMap::new();
+        titles.insert("en".into(), "Say Hello".into());
+        titles.insert("zh-CN".into(), "打招呼".into());
+        let title = CommandTitle::localized_map("Say Hello", titles);
+        rust_i18n::set_locale("zh-CN");
+        assert_eq!(title.resolve(), "打招呼");
+        rust_i18n::set_locale("en");
+        assert_eq!(title.resolve(), "Say Hello");
     }
 
     #[test]

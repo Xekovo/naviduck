@@ -3,6 +3,7 @@
 
 mod query;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -67,7 +68,23 @@ enum Page {
     Editor,
     CodeCompletion,
     AutoRecovery,
+    Plugins,
     Advanced,
+}
+
+impl Page {
+    fn slug(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Tabs => "tabs",
+            Self::Records => "records",
+            Self::Editor => "editor",
+            Self::CodeCompletion => "code-completion",
+            Self::AutoRecovery => "auto-recovery",
+            Self::Plugins => "plugins",
+            Self::Advanced => "advanced",
+        }
+    }
 }
 
 /// One row of the theme menu. The title is translated when drawn, so a language change updates it.
@@ -97,6 +114,7 @@ struct Preferences {
     records_per_page: Entity<InputState>,
     grid_font_pt: Entity<InputState>,
     query: query::QueryPrefs,
+    plugins: Entity<naviduck_plugin::PluginsPage>,
 }
 
 impl Preferences {
@@ -179,12 +197,14 @@ impl Preferences {
         )
         .detach();
         let query = query::QueryPrefs::new(window, cx);
+        let plugins = cx.new(naviduck_plugin::PluginsPage::new);
         Self {
             page: Page::General,
             theme,
             records_per_page,
             grid_font_pt,
             query,
+            plugins,
         }
     }
 
@@ -521,6 +541,7 @@ impl Render for Preferences {
             (Page::Editor, t!("prefs.editor")),
             (Page::CodeCompletion, t!("prefs.code_completion_page")),
             (Page::AutoRecovery, t!("prefs.auto_recovery")),
+            (Page::Plugins, t!("prefs.plugins")),
             (Page::Advanced, t!("prefs.advanced")),
         ];
         let page = self.page;
@@ -531,6 +552,7 @@ impl Render for Preferences {
             Page::Editor => self.render_editor(window, cx).into_any_element(),
             Page::CodeCompletion => self.render_completion(cx).into_any_element(),
             Page::AutoRecovery => self.render_recovery(cx).into_any_element(),
+            Page::Plugins => self.plugins.clone().into_any_element(),
             Page::Advanced => v_flex()
                 .gap(tokens::form::ROW_GAP.rems())
                 .child(self.render_advanced(cx))
@@ -564,7 +586,8 @@ impl Render for Preferences {
                             .border_color(p.separator)
                             .children(pages.into_iter().map(|(pg, label)| {
                                 div()
-                                    .id(SharedString::from(format!("page-{label}")))
+                                    .id(SharedString::from(format!("prefs-page-{}", pg.slug())))
+                                    .test_support()
                                     .mx_2()
                                     .px_3()
                                     .h(tokens::list::ROW_HEIGHT.rems())
@@ -584,6 +607,7 @@ impl Render for Preferences {
                     .child(
                         v_flex()
                             .id("prefs-page")
+                            .test_support()
                             .flex_1()
                             .min_w_0()
                             .min_h_0()

@@ -182,6 +182,7 @@ pub fn run() {
             present_migration_failures(window, cx);
         });
         cx.on_app_quit(|cx| {
+            naviduck_plugin::shutdown_all(cx);
             naviduck_query::flush_on_quit(cx);
             save_foreground_main(cx);
             async {}
@@ -219,6 +220,7 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_designer::init(cx);
     naviduck_transfer::init(cx);
     menu_catalog::init(cx);
+    naviduck_plugin::init(cx);
     let mut state = AppState::load();
     state.migration_blocked = migration.has_failure_for(std::path::Path::new("state.json"));
     cx.set_global(StartupMigration(migration));
@@ -263,7 +265,7 @@ pub fn main_window_options(state: &AppState, cx: &mut App) -> WindowOptions {
 /// replaced the window created at startup.
 struct ForegroundMain {
     window: AnyWindowHandle,
-    view: Entity<MainWindow>,
+    view: gpui_kit::WeakEntity<MainWindow>,
 }
 
 impl Global for ForegroundMain {}
@@ -292,7 +294,7 @@ fn open_main_window(
     .ok()?;
     cx.set_global(ForegroundMain {
         window,
-        view: view.clone(),
+        view: view.downgrade(),
     });
     Some((window, view))
 }
@@ -302,7 +304,9 @@ fn save_foreground_main(cx: &mut App) {
         return;
     };
     let window = main.window;
-    let view = main.view.clone();
+    let Some(view) = main.view.upgrade() else {
+        return;
+    };
     let _ = window.update(cx, |_, window, cx| {
         view.update(cx, |v, cx| v.save_state(window, cx))
     });
