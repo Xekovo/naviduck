@@ -26,6 +26,7 @@ impl SqlFormat {
         Self {
             meta: FormatMeta {
                 id: "sql".to_string(),
+                api_version: 1,
                 name: "SQL Script File (.sql)".to_string(),
                 extensions: vec!["sql".to_string()],
                 capabilities: FormatCapabilities {

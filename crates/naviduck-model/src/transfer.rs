@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Stable format identifier in `FormatRegistry` (for example `"csv"`, `"sql"`, `"plugin/foo"`).
+/// Stable format identifier in `FormatRegistry` (for example `"csv"`, `"sql"`, `"<plugin_id>/<format_id>"`).
 pub type FormatId = String;
 
 /// What a transfer format supports in menus and wizards.
@@ -46,10 +46,43 @@ const fn default_true() -> bool {
     true
 }
 
+const fn default_api_version() -> u32 {
+    1
+}
+
+/// Option field type declared in a format plugin's `options_schema`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FormatOptionKind {
+    Checkbox,
+    Select,
+    Text,
+    Number,
+}
+
+/// Declarative option field exposed by a plugin [`TransferFormat`] in export/import dialogs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FormatOptionSchema {
+    pub key: String,
+    pub kind: FormatOptionKind,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub titles: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub default: Option<serde_json::Value>,
+    #[serde(default)]
+    pub choices: Vec<String>,
+}
+
 /// Metadata describing a registered transfer format.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormatMeta {
     pub id: FormatId,
+    /// Plugin format contract version (`1` for built-ins and current API v1 plugins).
+    #[serde(default = "default_api_version")]
+    pub api_version: u32,
     /// Fallback display name (localized UI titles live in crate locales for built-ins).
     pub name: String,
     /// File extensions without leading dots (first is the default on save).

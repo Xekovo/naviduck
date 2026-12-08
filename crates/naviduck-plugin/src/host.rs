@@ -9,14 +9,18 @@ use gpui_kit::{
 };
 use naviduck_app_state::actions::RunPluginCommand;
 use naviduck_app_state::registry::{
-    CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
+    CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, CommandWhen,
+    FormatEntry, FormatRegistry, Source,
 };
 use naviduck_model::paths;
 use naviduck_model::plugins::{
-    GrantedCapabilities, PluginCommandDecl, PluginPermission, PluginsFile, SavedPluginState,
+    GrantedCapabilities, PluginCommandDecl, PluginPermission, PluginsFile, SUPPORTED_PLUGIN_API,
+    SavedPluginState,
 };
 use rust_i18n::t;
 
+use crate::bridge::PluginBridge;
+use crate::formats::PluginTransferFormat;
 use crate::manifest::{DiscoveredEntry, ValidatedPlugin, discover_plugins};
 use crate::runtime::{HostBridgeLog, PluginInstance, PluginNotification, PluginResponse};
 use crate::shortcuts::{remove_plugin_key_bindings, reserved_shortcuts, try_bind_plugin_shortcut};
@@ -50,6 +54,7 @@ pub struct PluginRecord {
     pub last_error: Option<String>,
     pub shortcut_warnings: Vec<String>,
     pub registered_commands: Vec<String>,
+    pub registered_formats: Vec<String>,
 }
 
 impl PluginRecord {
@@ -246,6 +251,7 @@ impl PluginHost {
                         last_error: Some(reason),
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
+                        registered_formats: Vec::new(),
                     });
                 }
                 DiscoveredEntry::Incompatible {
@@ -277,6 +283,7 @@ impl PluginHost {
                         last_error: Some(reason),
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
+                        registered_formats: Vec::new(),
                     });
                 }
                 DiscoveredEntry::Valid(validated) => {
@@ -320,6 +327,7 @@ impl PluginHost {
                             last_error: saved.as_ref().and_then(|s| s.last_error.clone()),
                             shortcut_warnings: prev.shortcut_warnings.clone(),
                             registered_commands: prev.registered_commands.clone(),
+                            registered_formats: prev.registered_formats.clone(),
                         });
                         continue;
                     }
@@ -354,6 +362,7 @@ impl PluginHost {
                         last_error: saved.as_ref().and_then(|s| s.last_error.clone()),
                         shortcut_warnings: Vec::new(),
                         registered_commands: Vec::new(),
+                        registered_formats: Vec::new(),
                     });
                 }
             }
@@ -413,6 +422,7 @@ impl PluginHost {
             return;
         };
         let granted = self.records[idx].granted_capabilities.clone();
+        let granted_perms = self.records[idx].granted_permissions.clone();
         let data_dir = self.config_dir.join("plugin-data").join(&validated.id);
 
         self.unload_runtime_and_commands(plugin_id, cx);
@@ -420,6 +430,7 @@ impl PluginHost {
         let instance = match PluginInstance::start(
             &validated,
             &granted,
+            &granted_perms,
             &data_dir,
             window,
             cx,
@@ -431,19 +442,25 @@ impl PluginHost {
                 self.records[idx].last_error = Some(err.clone());
                 self.records[idx].shortcut_warnings.clear();
                 self.records[idx].registered_commands.clear();
+                self.records[idx].registered_formats.clear();
                 self.set_saved_error(plugin_id, Some(err));
                 let _ = self.state_file.save_to(&self.config_dir);
                 return;
             }
         };
 
-        let (registered, warnings) = self.register_plugin_commands(&validated, cx);
+        let bridge = instance.bridge();
+        let (registered, mut warnings) = self.register_plugin_commands(&validated, cx);
+        let (registered_formats, format_warnings) =
+            self.register_plugin_formats(&validated, bridge, cx);
+        warnings.extend(format_warnings);
         self.instances.insert(plugin_id.to_owned(), instance);
 
         self.records[idx].status = PluginStatus::Active;
         self.records[idx].last_error = None;
         self.records[idx].shortcut_warnings = warnings;
         self.records[idx].registered_commands = registered;
+        self.records[idx].registered_formats = registered_formats;
         self.set_saved_error(plugin_id, None);
         let _ = self.state_file.save_to(&self.config_dir);
     }
@@ -515,17 +532,73 @@ impl PluginHost {
         (registered_ids, warnings)
     }
 
+    fn register_plugin_formats(
+        &self,
+        plugin: &ValidatedPlugin,
+        bridge: PluginBridge,
+        cx: &mut App,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut registered_ids = Vec::new();
+        let mut warnings = Vec::new();
+        if !cx.has_global::<FormatRegistry>() {
+            return (registered_ids, warnings);
+        }
+
+        let registry = cx.global_mut::<FormatRegistry>();
+        for decl in &plugin.formats {
+            let req_api = decl.api_version.unwrap_or(plugin.api_version);
+            if req_api != SUPPORTED_PLUGIN_API {
+                warnings.push(
+                    t!(
+                        "plugin.error.format_api_version",
+                        format = decl.id,
+                        required = req_api,
+                        supported = SUPPORTED_PLUGIN_API
+                    )
+                    .into_owned(),
+                );
+                continue;
+            }
+            let full_id = format!("{}/{}", plugin.id, decl.id);
+            let adapter = PluginTransferFormat::from_decl(&plugin.id, decl, bridge.clone());
+            match registry.register(
+                SharedString::from(full_id.clone()),
+                Source::Plugin(SharedString::from(plugin.id.clone())),
+                FormatEntry::new(adapter),
+            ) {
+                Ok(()) => registered_ids.push(full_id),
+                Err(err) => {
+                    warnings.push(
+                        t!(
+                            "plugin.warning.format_conflict",
+                            format = full_id,
+                            reason = err.to_string()
+                        )
+                        .into_owned(),
+                    );
+                }
+            }
+        }
+
+        (registered_ids, warnings)
+    }
+
     fn unload_runtime_and_commands(&mut self, plugin_id: &str, cx: &mut App) {
         if let Some(instance) = self.instances.remove(plugin_id) {
             instance.shutdown();
         }
+        let source = Source::Plugin(SharedString::from(plugin_id.to_owned()));
         if cx.has_global::<CommandRegistry>() {
             cx.global_mut::<CommandRegistry>()
-                .unregister_source(&Source::Plugin(SharedString::from(plugin_id.to_owned())));
+                .unregister_source(&source);
+        }
+        if cx.has_global::<FormatRegistry>() {
+            cx.global_mut::<FormatRegistry>().unregister_source(&source);
         }
         remove_plugin_key_bindings(plugin_id, cx);
         if let Some(record) = self.records.iter_mut().find(|r| r.id == plugin_id) {
             record.registered_commands.clear();
+            record.registered_formats.clear();
             record.shortcut_warnings.clear();
         }
     }
@@ -880,6 +953,11 @@ fn build_command_info(
     info.shortcut = shortcut;
     info.show_in_palette = decl.show_in_palette;
     info.target = parse_command_target(decl.target.as_deref());
+    info.menu = decl
+        .menu
+        .as_deref()
+        .map(|m| SharedString::from(m.to_owned()));
+    info.when = decl.when.as_deref().and_then(CommandWhen::parse);
 
     let mut keywords: Vec<SharedString> = decl
         .keywords

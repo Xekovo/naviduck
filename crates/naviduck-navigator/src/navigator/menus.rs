@@ -188,39 +188,47 @@ impl NavigatorPanel {
                 if !open {
                     menu = menu.submenu(t!("nav.move_to_group").to_string(), move_menu);
                 }
-                refresh(menu)
+                refresh(append_plugin_menus(menu, "navigator.connection", cx))
             }
             // Items of later milestones (designers M4, queries M3, SQL files M6) are disabled
-            Some(Node::Database(conn, db)) if super::is_key_value(conn, cx) => refresh(
-                NativeMenu::new()
-                    .menu(t!("nav.open_database").to_string(), Box::new(OpenDatabase))
-                    .menu(
-                        t!("nav.close_database").to_string(),
-                        Box::new(CloseDatabase),
-                    )
-                    .separator()
-                    .menu(t!("nav.new_key").to_string(), Box::new(NewKey)),
-            ),
-            Some(Node::Database(conn, db)) if super::is_document(conn, cx) => refresh(
-                NativeMenu::new()
-                    .menu(t!("nav.open_database").to_string(), Box::new(OpenDatabase))
-                    .menu(
-                        t!("nav.close_database").to_string(),
-                        Box::new(CloseDatabase),
-                    )
-                    .separator()
-                    .menu(
-                        t!("nav.new_collection").to_string(),
-                        Box::new(NewCollection),
-                    )
-                    .menu(
-                        t!("nav.console").to_string(),
-                        Box::new(DocConsole {
-                            connection: conn.clone().into(),
-                            database: Some(db.clone().into()),
-                        }),
-                    ),
-            ),
+            Some(Node::Database(conn, db)) if super::is_key_value(conn, cx) => {
+                refresh(append_plugin_menus(
+                    NativeMenu::new()
+                        .menu(t!("nav.open_database").to_string(), Box::new(OpenDatabase))
+                        .menu(
+                            t!("nav.close_database").to_string(),
+                            Box::new(CloseDatabase),
+                        )
+                        .separator()
+                        .menu(t!("nav.new_key").to_string(), Box::new(NewKey)),
+                    "navigator.database",
+                    cx,
+                ))
+            }
+            Some(Node::Database(conn, db)) if super::is_document(conn, cx) => {
+                refresh(append_plugin_menus(
+                    NativeMenu::new()
+                        .menu(t!("nav.open_database").to_string(), Box::new(OpenDatabase))
+                        .menu(
+                            t!("nav.close_database").to_string(),
+                            Box::new(CloseDatabase),
+                        )
+                        .separator()
+                        .menu(
+                            t!("nav.new_collection").to_string(),
+                            Box::new(NewCollection),
+                        )
+                        .menu(
+                            t!("nav.console").to_string(),
+                            Box::new(DocConsole {
+                                connection: conn.clone().into(),
+                                database: Some(db.clone().into()),
+                            }),
+                        ),
+                    "navigator.database",
+                    cx,
+                ))
+            }
             Some(Node::Database(conn, db)) => {
                 let dialect = Sessions::global(cx).read(cx).dialect(conn);
                 let features = dialect.as_ref().map(|d| d.features());
@@ -305,7 +313,7 @@ impl NavigatorPanel {
                         }),
                     );
                 let menu = with_dump_sql(menu, &scope, Vec::new(), dialect.is_some());
-                refresh(with_transfer_wizards(
+                let menu = with_transfer_wizards(
                     menu,
                     &scope,
                     None,
@@ -314,7 +322,8 @@ impl NavigatorPanel {
                     Vec::new(),
                     dialect.is_some(),
                     dialect.is_some(),
-                ))
+                );
+                refresh(append_plugin_menus(menu, "navigator.database", cx))
             }
             Some(Node::Schema(scope)) => {
                 let dialect = Sessions::global(cx).read(cx).dialect(&scope.connection);
@@ -679,22 +688,40 @@ impl NavigatorPanel {
             groups.menu_with_disabled(t!("obj.add_to_vgroup").to_string(), true, Box::new(Refresh))
         };
         let grouped = vgroups.group_of(o).is_some();
-        menu.menu_with_disabled(
-            t!("obj.rename").to_string(),
-            !renamable,
-            Box::new(RenameObject),
-        )
-        .separator()
-        .submenu(
-            t!("obj.manage_groups").to_string(),
-            groups.menu_with_disabled(
-                t!("obj.remove_from_vgroup").to_string(),
-                !grouped,
-                Box::new(RemoveFromVirtualGroup),
-            ),
-        )
-        .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
+        let menu = menu
+            .menu_with_disabled(
+                t!("obj.rename").to_string(),
+                !renamable,
+                Box::new(RenameObject),
+            )
+            .separator()
+            .submenu(
+                t!("obj.manage_groups").to_string(),
+                groups.menu_with_disabled(
+                    t!("obj.remove_from_vgroup").to_string(),
+                    !grouped,
+                    Box::new(RemoveFromVirtualGroup),
+                ),
+            )
+            .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames));
+        if o.kind == ObjectKind::Table {
+            append_plugin_menus(menu, "navigator.table", cx)
+        } else {
+            menu
+        }
     }
+}
+
+fn append_plugin_menus(menu: NativeMenu, slot: &str, cx: &App) -> NativeMenu {
+    let items = naviduck_app_state::registry::plugin_menu_items(slot, cx);
+    if items.is_empty() {
+        return menu;
+    }
+    let mut menu = menu.separator();
+    for item in items {
+        menu = menu.menu_with_disabled(item.label.to_string(), !item.enabled, item.build_action());
+    }
+    menu
 }
 
 #[allow(clippy::too_many_arguments)]

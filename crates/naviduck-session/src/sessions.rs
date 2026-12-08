@@ -135,8 +135,16 @@ impl Sessions {
         cx.global::<GlobalSessions>().0.clone()
     }
 
+    pub fn try_global(cx: &App) -> Option<Entity<Self>> {
+        cx.try_global::<GlobalSessions>().map(|g| g.0.clone())
+    }
+
     pub fn state(&self, id: &str) -> &ConnState {
         self.states.get(id).unwrap_or(&CLOSED)
+    }
+
+    pub fn any_open(&self) -> bool {
+        self.states.values().any(ConnState::is_open)
     }
 
     /// Changes synchronously when opening or closing, including an explicit reopen. Async UI
@@ -395,6 +403,21 @@ impl Sessions {
         let (driver, params) = self.session_target(id, database)?;
         let operations = &self.live.get(id)?.operations;
         Some(operations.run(driver, params, f))
+    }
+
+    /// Runs a relational operation on an isolated session with an extra external cancellation
+    /// signal (for example plugin timeout or unload), still triggering `session.cancel_handle()`
+    /// and never sharing metadata sessions.
+    pub fn run_cancellable_operation_rel<T: Send + 'static>(
+        &self,
+        id: &str,
+        database: Option<&str>,
+        external_cancel: tokio::sync::watch::Receiver<bool>,
+        f: impl for<'a> FnOnce(&'a mut dyn Relational) -> BoxFuture<'a, DbResult<T>> + Send + 'static,
+    ) -> Option<JoinHandle<DbResult<T>>> {
+        let (driver, params) = self.session_target(id, database)?;
+        let operations = &self.live.get(id)?.operations;
+        Some(operations.run_with_cancel(driver, params, Some(external_cancel), f))
     }
 
     /// Opens a separate session (table viewer, query editor); the caller holds and closes it.

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::json_store::JsonStore;
 use crate::migration::CURRENT_VERSION;
 use crate::paths;
+use crate::transfer::FormatOptionSchema;
 
 /// Plugin API major version supported by this build of naviduck.
 pub const SUPPORTED_PLUGIN_API: u32 = 1;
@@ -227,6 +228,44 @@ const fn default_true() -> bool {
     true
 }
 
+/// Transfer format declaration inside `naviduck.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginFormatDecl {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub api_version: Option<u32>,
+    #[serde(default)]
+    pub title_zh: Option<String>,
+    #[serde(default)]
+    pub titles: BTreeMap<String, String>,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub import: bool,
+    #[serde(default)]
+    pub export: bool,
+    #[serde(default)]
+    pub result_set_export: bool,
+    #[serde(default)]
+    pub requires_dialect: bool,
+    #[serde(default)]
+    pub multi_object_same_file: bool,
+    #[serde(default)]
+    pub supports_append: bool,
+    #[serde(default = "default_true")]
+    pub supports_encoding: bool,
+    #[serde(default)]
+    pub supports_fixed_width: bool,
+    #[serde(default)]
+    pub supports_tagged_records: bool,
+    #[serde(default)]
+    pub supports_sheet_selection: bool,
+    #[serde(default)]
+    pub options_schema: Vec<FormatOptionSchema>,
+}
+
 /// Raw `naviduck.json` manifest schema.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -237,7 +276,7 @@ pub struct NaviduckManifest {
     #[serde(default)]
     pub commands: Vec<PluginCommandDecl>,
     #[serde(default)]
-    pub formats: Vec<serde_json::Value>,
+    pub formats: Vec<PluginFormatDecl>,
     #[serde(default)]
     pub cell_formatters: Vec<serde_json::Value>,
     #[serde(default)]

@@ -163,6 +163,24 @@ pub enum GridEvent {
     PickForeignKey,
 }
 
+/// The result grid last activated or interacted with, for `grid.read` / `grid.active` plugin hooks.
+struct ActiveGrid(Option<gpui_kit::WeakEntity<ResultGrid>>);
+impl gpui_kit::Global for ActiveGrid {}
+
+pub fn set_active_grid(grid: gpui_kit::WeakEntity<ResultGrid>, cx: &mut App) {
+    cx.set_global(ActiveGrid(Some(grid)));
+}
+
+pub fn active_grid(cx: &App) -> Option<Entity<ResultGrid>> {
+    cx.try_global::<ActiveGrid>()?.0.as_ref()?.upgrade()
+}
+
+pub(crate) fn clear_active_grid(id: gpui_kit::EntityId, cx: &mut App) {
+    if active_grid(cx).is_some_and(|g| g.entity_id() == id) {
+        cx.set_global(ActiveGrid(None));
+    }
+}
+
 pub struct ResultGrid {
     table: Entity<TableState<GridDelegate>>,
     target: Option<GridTarget>,
@@ -467,6 +485,53 @@ impl ResultGrid {
         cx.emit(GridEvent::Changed);
     }
 
+    /// Whether the grid currently has at least one visible selected cell or row.
+    pub fn has_selection(&self, cx: &App) -> bool {
+        let m = self.model(cx);
+        m.row_count() > 0
+            && !m.columns.is_empty()
+            && (self.table.read(cx).selected_cell().is_some() || m.selection() != (0..=0, 0..=0))
+    }
+
+    /// Exports only the visible selected cell range (hidden columns already omitted from `GridModel`).
+    pub fn selected_export_snapshot(
+        &self,
+        cx: &App,
+    ) -> Option<naviduck_app_state::registry::GridSelectionSnapshot> {
+        if !self.has_selection(cx) {
+            return None;
+        }
+        let m = self.model(cx);
+        let dataset = m.to_export_dataset();
+        if dataset.columns.is_empty() || dataset.rows.is_empty() {
+            return None;
+        }
+        let (rs, cs) = m.selection();
+        let col_start = (*cs.start()).min(dataset.columns.len().saturating_sub(1));
+        let col_end = (*cs.end()).min(dataset.columns.len().saturating_sub(1));
+        let row_start = (*rs.start()).min(dataset.rows.len().saturating_sub(1));
+        let row_end = (*rs.end()).min(dataset.rows.len().saturating_sub(1));
+        if col_start > col_end || row_start > row_end {
+            return None;
+        }
+
+        let columns = dataset.columns[col_start..=col_end].to_vec();
+        let total_selected_rows = row_end - row_start + 1;
+        let rows = dataset.rows[row_start..=row_end]
+            .iter()
+            .map(|row| row[col_start..=col_end].to_vec())
+            .collect();
+
+        Some(naviduck_app_state::registry::GridSelectionSnapshot {
+            connection_id: self.target.as_ref().map(|t| t.scope.connection.clone()),
+            database: self.target.as_ref().map(|t| t.scope.database.clone()),
+            columns,
+            rows,
+            total_selected_rows,
+            truncated: false,
+        })
+    }
+
     /// Highlights cells that contain `query`. `None` clears the highlight.
     pub fn set_find(&mut self, query: Option<(SharedString, bool)>, cx: &mut Context<Self>) {
         self.table.update(cx, |t, cx| {
@@ -557,6 +622,15 @@ impl ResultGrid {
         if let TableEvent::ColumnWidthsChanged(widths) = e {
             self.store_widths(widths, cx);
             return;
+        }
+        match *e {
+            TableEvent::SelectRow(_)
+            | TableEvent::SelectCell(_, _)
+            | TableEvent::DoubleClickedCell(_, _)
+            | TableEvent::RightClickedCell(_, _) => {
+                set_active_grid(cx.entity().downgrade(), cx);
+            }
+            _ => {}
         }
         match *e {
             TableEvent::SelectRow(r) if r < self.model(cx).row_count() => {

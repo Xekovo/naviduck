@@ -26,6 +26,7 @@ impl MarkdownFormat {
         Self {
             meta: FormatMeta {
                 id: "markdown".to_string(),
+                api_version: 1,
                 name: "Markdown Table (.md)".to_string(),
                 extensions: vec!["md".to_string(), "markdown".to_string()],
                 capabilities: FormatCapabilities {

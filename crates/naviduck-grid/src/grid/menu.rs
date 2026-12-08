@@ -94,11 +94,23 @@ impl ResultGrid {
                 Box::new(ToggleRowId),
             );
         }
-        menu.separator().menu_with_check(
+        let mut menu = menu.separator().menu_with_check(
             t!("grid.raw_data").to_string(),
             self.raw,
             Box::new(ToggleRawData),
-        )
+        );
+        let plugin_items = naviduck_app_state::registry::plugin_menu_items("grid.context", cx);
+        if !plugin_items.is_empty() {
+            menu = menu.separator();
+            for item in plugin_items {
+                menu = menu.menu_with_disabled(
+                    item.label.to_string(),
+                    !item.enabled,
+                    item.build_action(),
+                );
+            }
+        }
+        menu
     }
 
     pub(super) fn copy_text(&self, format: &str, cx: &App) -> String {

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -21,6 +23,7 @@ use gpui_kit::{
     Styled as _, Subscription, Task, Window, div,
 };
 use naviduck_app_state::actions::OpenExportWizard;
+use naviduck_app_state::registry::FormatRegistry;
 use naviduck_app_state::store::ConnectionStore;
 use naviduck_db::{CancelHandle, ColumnInfo};
 use naviduck_model::object::{ObjectKind, Scope};
@@ -48,6 +51,7 @@ use crate::ui::bridge::{
     StreamExporterBridge, WizardFormatItem, binary_encoding_label, clamped_body_height,
     clamped_width, date_order_label, default_export_dir, list_wizard_formats, resolve_wizard_scope,
 };
+use crate::ui::custom_options::{CustomOptionsState, render_custom_options};
 use crate::ui::encoding_display_name;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,12 +181,14 @@ pub(crate) struct ExportWizardDialog {
     date_sep_input: Entity<InputState>,
     time_sep_input: Entity<InputState>,
     decimal_input: Entity<InputState>,
+    custom_options: CustomOptionsState,
 
     // Profile save / load
     profile_name_input: Entity<InputState>,
     saved_profiles: Vec<String>,
     profile_select: Entity<SelectState<Vec<SharedString>>>,
     profile_notice: Option<String>,
+    missing_profile_format: Option<String>,
 
     // Step 5: Execution state
     phase: WizardRunPhase,
@@ -326,6 +332,11 @@ impl ExportWizardDialog {
             Vec::new()
         };
 
+        let mut custom_options = CustomOptionsState::default();
+        if let Some(first) = formats.first() {
+            custom_options.sync(first.format.options_schema(), window, cx);
+        }
+
         let mut this = Self {
             scope: scope.clone(),
             connection_name,
@@ -361,10 +372,12 @@ impl ExportWizardDialog {
             date_sep_input,
             time_sep_input,
             decimal_input,
+            custom_options,
             profile_name_input,
             saved_profiles,
             profile_select,
             profile_notice: None,
+            missing_profile_format: None,
             phase: WizardRunPhase::Idle,
             logs: Vec::new(),
             cancel_flag: Arc::new(AtomicBool::new(false)),
@@ -822,8 +835,28 @@ impl ExportWizardDialog {
                 data_format: df,
                 ..Default::default()
             }),
-            other => FormatOptions::default_for(other),
+            other => {
+                let _ = other;
+                let schema = self
+                    .selected_format()
+                    .map(|f| f.format.options_schema())
+                    .unwrap_or(&[]);
+                FormatOptions::CustomJson(self.custom_options.to_json_string(schema, cx))
+            }
         }
+    }
+
+    fn unavailable_format_id(&self, cx: &App) -> Option<String> {
+        if let Some(missing) = &self.missing_profile_format {
+            return Some(missing.clone());
+        }
+        let Some(fmt) = self.selected_format() else {
+            return Some(String::new());
+        };
+        if cx.global::<FormatRegistry>().get(&fmt.id).is_none() {
+            return Some(fmt.id.to_string());
+        }
+        None
     }
 
     fn effective_output_objects(&self, cx: &App) -> Vec<ExportSourceObject> {
@@ -852,6 +885,13 @@ impl ExportWizardDialog {
 
     fn request_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_busy() {
+            return;
+        }
+        if let Some(unavail) = self.unavailable_format_id(cx) {
+            let msg = t!("transfer.wizard.format_unavailable", id = unavail).to_string();
+            self.profile_notice = Some(msg.clone());
+            self.phase = WizardRunPhase::Failed(msg);
+            cx.notify();
             return;
         }
         let dir = PathBuf::from(self.dir_input.read(cx).value().trim());
@@ -1225,12 +1265,27 @@ impl ExportWizardDialog {
         };
         match load_export_profile(&scope.connection, &name) {
             Ok(data) => {
+                let saved_opts = data.options.clone();
                 if let Some(fidx) = self
                     .formats
                     .iter()
                     .position(|f| f.id.as_ref() == data.format_id)
                 {
                     self.selected_format_idx = fidx;
+                    self.missing_profile_format = None;
+                    let schema = self.formats[fidx].format.options_schema().to_vec();
+                    self.custom_options.sync(&schema, window, cx);
+                    if let FormatOptions::CustomJson(raw) = &saved_opts {
+                        self.custom_options.apply_json(raw, &schema, window, cx);
+                    }
+                    self.profile_notice = Some(t!("transfer.wizard.profile_loaded").to_string());
+                } else {
+                    // Never fall back to CSV or overwrite the saved profile when its plugin format
+                    // is missing, disabled, or version-incompatible.
+                    self.missing_profile_format = Some(data.format_id.clone());
+                    self.profile_notice = Some(
+                        t!("transfer.wizard.format_unavailable", id = data.format_id).to_string(),
+                    );
                 }
                 self.dir_input
                     .update(cx, |s, cx| s.set_value(data.output_dir, window, cx));
@@ -1263,7 +1318,6 @@ impl ExportWizardDialog {
                 self.apply_loaded_format_options(data.options, window, cx);
                 self.profile_name_input
                     .update(cx, |s, cx| s.set_value(name, window, cx));
-                self.profile_notice = Some(t!("transfer.wizard.profile_loaded").to_string());
             }
             Err(err) => {
                 self.profile_notice = Some(err.to_string());
@@ -1385,22 +1439,37 @@ impl ExportWizardDialog {
     fn render_step1_format(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let busy = self.is_busy();
+        let unavailable = self.unavailable_format_id(cx);
         v_flex()
             .w_full()
             .gap_2()
             .child(heading(
                 t!("transfer.export_wizard.choose_format").to_string(),
             ))
+            .when_some(unavailable, |el, missing| {
+                el.child(
+                    div()
+                        .id("ew-format-unavailable")
+                        .test_support()
+                        .w_full()
+                        .child(Alert::error(
+                            "ew-format-unavailable-alert",
+                            t!("transfer.wizard.format_unavailable", id = missing).to_string(),
+                        )),
+                )
+            })
             .child(
                 v_flex()
                     .w_full()
                     .gap_1()
                     .children(self.formats.iter().enumerate().map(|(idx, fmt)| {
-                        let selected = idx == self.selected_format_idx;
+                        let selected = self.missing_profile_format.is_none()
+                            && idx == self.selected_format_idx;
                         let caps = fmt.format.meta().capabilities;
                         let id_str = fmt.id.to_string();
                         h_flex()
                             .id(ElementId::Name(format!("ew-fmt-{id_str}").into()))
+                            .test_support()
                             .w_full()
                             .min_w_0()
                             .justify_between()
@@ -1413,6 +1482,12 @@ impl ExportWizardDialog {
                             .when(!busy, |el| {
                                 el.on_click(cx.listener(move |this, _, window, cx| {
                                     this.selected_format_idx = idx;
+                                    this.missing_profile_format = None;
+                                    this.profile_notice = None;
+                                    if let Some(f) = this.formats.get(idx) {
+                                        let schema = f.format.options_schema().to_vec();
+                                        this.custom_options.sync(&schema, window, cx);
+                                    }
                                     this.sync_extensions_for_format(window, cx);
                                     cx.notify();
                                 }))
@@ -2012,6 +2087,22 @@ impl ExportWizardDialog {
                 t!("transfer.wizard.date_preview", sample = df_preview).to_string(),
                 cx,
             ))
+            .when_some(
+                self.selected_format().and_then(|f| {
+                    render_custom_options(
+                        "ew-opt",
+                        &self.custom_options,
+                        f.format.options_schema(),
+                        self.is_busy(),
+                        |this, key, checked, cx| {
+                            this.custom_options.set_bool(key, checked);
+                            cx.notify();
+                        },
+                        cx,
+                    )
+                }),
+                |el, plugin_opts| el.child(plugin_opts),
+            )
     }
 
     fn render_step5_execute(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -2176,7 +2267,7 @@ impl Render for ExportWizardDialog {
         let p = palette(cx);
         let busy = self.is_busy();
         let can_next = match self.step {
-            ExportStep::Format => self.selected_format().is_some(),
+            ExportStep::Format => self.unavailable_format_id(cx).is_none(),
             ExportStep::SavingPath => self.objects.iter().any(|o| o.selected),
             ExportStep::Columns => self
                 .objects
@@ -2303,11 +2394,13 @@ impl Render for ExportWizardDialog {
                                 )
                             })
                             .when(self.step == ExportStep::Execute && !busy, |el| {
+                                let disabled = self.objects.iter().all(|o| !o.selected)
+                                    || self.unavailable_format_id(cx).is_some();
                                 el.child(
                                     Button::new("ew-start")
                                         .small()
                                         .primary()
-                                        .disabled(self.objects.iter().all(|o| !o.selected))
+                                        .disabled(disabled)
                                         .label(t!("transfer.run_sql.start").to_string())
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             this.request_start(window, cx);

@@ -7028,11 +7028,17 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-channel",
+ "base64 0.22.1",
  "gpui-kit",
  "gpui-shell",
  "hex",
  "naviduck-app-state",
+ "naviduck-db",
  "naviduck-model",
+ "naviduck-session",
+ "naviduck-sql",
+ "naviduck-sql-log",
+ "naviduck-sqlite",
  "naviduck-ui",
  "rust-i18n",
  "serde",
@@ -7040,7 +7046,9 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

@@ -30,6 +30,7 @@ impl JsonFormat {
         Self {
             meta: FormatMeta {
                 id: "json".to_string(),
+                api_version: 1,
                 name: "JSON File (.json)".to_string(),
                 extensions: vec!["json".to_string()],
                 capabilities: FormatCapabilities {

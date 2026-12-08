@@ -34,6 +34,7 @@ use rust_i18n::t;
 use crate::codec::DialectSqlSyntax;
 use crate::encoding::TextEncoding;
 use crate::io::AtomicFileWriter;
+use crate::ui::custom_options::{CustomOptionsState, render_custom_options};
 use crate::ui::encoding_display_name;
 
 #[derive(Clone)]
@@ -127,6 +128,7 @@ pub(crate) struct ExportResultDialog {
     table_input: Entity<InputState>,
     sql_columns: bool,
     sql_transaction: bool,
+    custom_options: CustomOptionsState,
     path_input: Entity<InputState>,
     phase: ExportPhase,
     cancel_flag: Arc<CancelFlag>,
@@ -211,6 +213,11 @@ impl ExportResultDialog {
             ),
         ];
 
+        let mut custom_options = CustomOptionsState::default();
+        if let Some(first) = formats.first() {
+            custom_options.sync(first.format.options_schema(), window, cx);
+        }
+
         Self {
             dataset: action.dataset,
             schema_name,
@@ -228,6 +235,7 @@ impl ExportResultDialog {
             table_input,
             sql_columns: true,
             sql_transaction: true,
+            custom_options,
             path_input,
             phase: ExportPhase::Configuring,
             cancel_flag: Arc::new(CancelFlag::new(false)),
@@ -247,9 +255,13 @@ impl ExportResultDialog {
     }
 
     fn on_format_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ext) = self.selected_format(cx).map(|f| f.extension.clone()) else {
+        let Some((ext, schema)) = self
+            .selected_format(cx)
+            .map(|f| (f.extension.clone(), f.format.options_schema().to_vec()))
+        else {
             return;
         };
+        self.custom_options.sync(&schema, window, cx);
         let current = self.path_input.read(cx).value().to_string();
         if current.trim().is_empty() {
             cx.notify();
@@ -387,7 +399,14 @@ impl ExportResultDialog {
                 },
                 ..Default::default()
             }),
-            other => FormatOptions::default_for(other),
+            other => {
+                let _ = other;
+                let schema = self
+                    .selected_format(cx)
+                    .map(|f| f.format.options_schema())
+                    .unwrap_or(&[]);
+                FormatOptions::CustomJson(self.custom_options.to_json_string(schema, cx))
+            }
         }
     }
 
@@ -412,6 +431,13 @@ impl ExportResultDialog {
         let Some(fmt) = self.selected_format(cx).cloned() else {
             return;
         };
+        if cx.global::<FormatRegistry>().get(&fmt.id).is_none() {
+            self.phase = ExportPhase::Failed(
+                t!("transfer.wizard.format_unavailable", id = fmt.id).to_string(),
+            );
+            cx.notify();
+            return;
+        }
         let encoding = self.selected_encoding(cx).label().to_string();
         let options = self.build_options(&fmt.id, cx);
         let sliced = self.dataset.sliced(self.scope);
@@ -727,6 +753,22 @@ impl Render for ExportResultDialog {
                         ),
                 )
             })
+            .when_some(
+                self.selected_format(cx).and_then(|f| {
+                    render_custom_options(
+                        "export-result-opt",
+                        &self.custom_options,
+                        f.format.options_schema(),
+                        busy,
+                        |this, key, checked, cx| {
+                            this.custom_options.set_bool(key, checked);
+                            cx.notify();
+                        },
+                        cx,
+                    )
+                }),
+                |el, plugin_opts| el.child(plugin_opts),
+            )
             .child(
                 FormRow::new(
                     t!("transfer.export_result.file").to_string(),
@@ -920,11 +962,14 @@ impl Render for ExportResultDialog {
                         )
                     })
                     .when(!busy, |row| {
+                        let fmt_available = self
+                            .selected_format(cx)
+                            .is_some_and(|f| cx.global::<FormatRegistry>().get(&f.id).is_some());
                         row.child(
                             Button::new("export-start")
                                 .primary()
                                 .label(t!("transfer.export_result.export_btn").to_string())
-                                .disabled(!has_path || self.formats.is_empty())
+                                .disabled(!has_path || !fmt_available)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.request_export(window, cx);
                                 })),

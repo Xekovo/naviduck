@@ -30,6 +30,7 @@ impl TxtFormat {
         Self {
             meta: FormatMeta {
                 id: "txt".to_string(),
+                api_version: 1,
                 name: "Text File (.txt)".to_string(),
                 extensions: vec!["txt".to_string()],
                 capabilities: FormatCapabilities {

@@ -24,6 +24,7 @@ pub async fn logged<T>(
         elapsed: started.elapsed(),
         sql: sql.to_string(),
         error: result.as_ref().err().map(|e| e.to_string()),
+        source: tag.source.clone(),
     });
     result
 }

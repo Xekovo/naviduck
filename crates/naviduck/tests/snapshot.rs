@@ -1783,6 +1783,126 @@ mod macos {
             })
             .unwrap();
             cx.run_until_parked();
+
+            // M5 Slice 2: plugin TransferFormat + declarative options_schema + unavailable profile guard.
+            let ndjson_dir = home.join("plugins/ndjson-sample");
+            std::fs::create_dir_all(&ndjson_dir).unwrap();
+            std::fs::write(
+                ndjson_dir.join("gpui-shell.json"),
+                r#"{"id":"ndjson-sample","name":"NDJSON Plugin","version":"1.0.0","shell-version":"0.8.1","entry":"main.js","capabilities":{"storage":false}}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                ndjson_dir.join("naviduck.json"),
+                r#"{
+                    "api": 1,
+                    "permissions": [],
+                    "formats": [{
+                        "id": "ndjson",
+                        "name": "NDJSON Stream (.ndjson)",
+                        "titles": { "en": "NDJSON Stream (.ndjson)", "zh-CN": "NDJSON 流 (.ndjson)" },
+                        "extensions": ["ndjson"],
+                        "export": true,
+                        "result_set_export": true,
+                        "options_schema": [
+                            { "key": "pretty", "kind": "checkbox", "title": "Pretty output", "titles": { "en": "Pretty output", "zh-CN": "格式化输出" }, "default": true }
+                        ]
+                    }]
+                }"#,
+            )
+            .unwrap();
+            std::fs::write(
+                ndjson_dir.join("main.js"),
+                "import { View } from 'gpui-kit'; export default class Nd extends View { render() { return null; } }",
+            )
+            .unwrap();
+            cx.update(|cx| {
+                naviduck_plugin::PluginHost::global(cx).update(cx, |host, cx| {
+                    host.refresh_discovery(None, cx);
+                    let v = host
+                        .record("ndjson-sample")
+                        .unwrap()
+                        .validated
+                        .clone()
+                        .unwrap();
+                    host.authorize_and_enable(
+                        "ndjson-sample",
+                        v.requested_capabilities.to_granted_all(),
+                        Vec::new(),
+                        None,
+                        cx,
+                    )
+                    .unwrap();
+                });
+            });
+            wait(&mut cx, |cx| {
+                naviduck_plugin::PluginHost::global(cx)
+                    .read(cx)
+                    .record("ndjson-sample")
+                    .is_some_and(|r| r.is_active())
+            });
+
+            let missing_prof = naviduck_model::transfer::ExportWizardProfileData {
+                format_id: "com.example.missing/parquet".into(),
+                output_dir: home.to_string_lossy().into_owned(),
+                same_file: false,
+                same_file_name: "out.parquet".into(),
+                encoding: "UTF-8".into(),
+                add_timestamp: false,
+                timestamp_format: "YYYYMMDD_HHMMSS".into(),
+                continue_on_error: false,
+                objects: Vec::new(),
+                options: naviduck_model::transfer::FormatOptions::CustomJson("{}".into()),
+            };
+            naviduck_transfer::profile::save_export_profile(&lite, "missing_parquet", missing_prof)
+                .unwrap();
+
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenExportWizard {
+                    scope: Some(Scope::new(&lite, "main", None)),
+                    tables: vec!["actor".into()],
+                    views: Vec::new(),
+                    queries: Vec::new(),
+                }),
+            );
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("ew-load-profile", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m5-unavailable-format-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m5-unavailable-format-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+            // Switch to plugin format & advance to Step 4 to capture declarative options_schema.
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("ew-fmt-ndjson-sample/ndjson", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            for _ in 0..3 {
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ew-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+            }
+            shot(&mut cx, "m5-plugin-format-options-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m5-plugin-format-options-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("ew-close", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            cx.update(naviduck_plugin::shutdown_all);
         }
 
         let _ = std::fs::remove_dir_all(home);

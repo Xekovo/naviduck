@@ -884,6 +884,14 @@ transfer.wizard.session_lost:
   en: "Connection closed or reopened; task stopped safely."
   zh-CN: "连接已关闭或重新打开，任务已安全中止。"
 
+transfer.wizard.format_unavailable:
+  en: "Format '%{id}' is unavailable (plugin missing, disabled, or incompatible). Choose another format before running."
+  zh-CN: "格式“%{id}”不可用（插件未安装、已停用或版本不兼容），请重新选择可用格式后再运行。"
+
+transfer.wizard.plugin_options:
+  en: "Plugin Format Options"
+  zh-CN: "插件格式选项"
+
 transfer.export_wizard.title:
   en: "Export Wizard"
   zh-CN: "导出向导"

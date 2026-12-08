@@ -641,17 +641,19 @@ M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
   - Headless UI 测试：首次启用授权、逐项取消授权、启用/停用/重载、示例命令出现在命令面板并可执行、停用后消失、损坏插件不阻塞启动、偏好设置重开不重复加载；
   - 浅/深色截图目测（偏好设置插件页、授权弹窗、命令面板中的插件命令）+ `cargo test --workspace` + 全套静态检查。
 
-### 切片 2：菜单、导入导出格式与领域业务 API（`F-PLUG-003` 菜单部分、`F-PLUG-004`、`F-IO-004`）
+### 切片 2：菜单、导入导出格式与领域业务 API（`F-PLUG-003` 菜单部分、`F-PLUG-004`、`F-IO-004`）—— 已完成
+
+验收记录见 [../pr/acceptance-m5-slice-2.md](../pr/acceptance-m5-slice-2.md)。
 
 - **交付内容**：
   - 将插件命令接入主菜单插件锚点与右键菜单（`grid.context`、`query.context`、`navigator.*`），完善 `when` 上下文谓词求值；
   - 实现 `naviduck` 授权业务函数：`connections.read`（严格脱敏）、`query.execute`（独立操作会话、`LogEntry` 标明 `plugin:<plugin_id>`、取消/代际校验、`outcome_unknown` 不重放）、`grid.read`、`editor.write`；
   - 在 `naviduck-model` 为 `FormatMeta` 增加 `api_version` 字段并修正注释；在 `naviduck-plugin` 实现 `PluginTransferFormat` 与 `StreamExporter` 跨线程桥接接入 M6 `FormatRegistry`（结果集导出 + 导出向导 + 导入向导），实现版本不匹配禁用与失效配置提示。
 - **验收标准**：
-  - 插件命令出现在指定右键菜单和主菜单锚点，语言切换后标题实时更新；
-  - `connections.read` 实测返回结果绝对不含密码字段；未授权插件调 `execute`/`grid_selection`/`insert_text` 被 Rust 侧拒绝；
-  - `query.execute` 写入 `QueryExec.log` 并标明插件 ID；模拟网络断连 `outcome_unknown` 时返回结构化错误且驱动只调用一次（不重放）；
-  - 插件格式可在 M6「导出结果」与向导中流式导出/导入并支持中途取消；版本不兼容或停用后从 `FormatRegistry` 移除，旧向导配置文件打开时报错禁用开始而非静默降级。
+  - [x] 插件命令出现在指定右键菜单和主菜单锚点，语言切换后标题实时更新；
+  - [x] `connections.read` 实测返回结果绝对不含密码字段；未授权插件调 `execute`/`grid_selection`/`insert_text` 被 Rust 侧拒绝；
+  - [x] `query.execute` 写入 `QueryExec.log` 并标明插件 ID；模拟网络断连 `outcome_unknown` 时返回结构化错误且驱动只调用一次（不重放）；
+  - [x] 插件格式可在 M6「导出结果」与向导中流式导出/导入并支持中途取消；版本不兼容或停用后从 `FormatRegistry` 移除，旧向导配置文件打开时报错禁用开始而非静默降级。
 - **测试策略**：
   - 集成测试（真实 QuickJS 运行时 + 测试 SQLite 连接）：验证 `connections.read` 脱敏断言、`query.execute` 审计日志与 `outcome_unknown` 不重放、权限越界拒绝；
   - M6 桥接测试：插件格式注册/停用 `unregister_source`、分块导出/导入往返、中途 `CancelFlag` 取消、超时与版本不匹配配置报错；

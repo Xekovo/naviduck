@@ -32,7 +32,8 @@ fn context_menu(menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> Nati
     use gpui_kit::component::input::{Paste, SelectAll};
     let selected = state.read(cx).selected_text().to_string();
     let none = selected.is_empty();
-    menu.menu_with_disabled(t!("query.cut").to_string(), none, Box::new(Cut))
+    let menu = menu
+        .menu_with_disabled(t!("query.cut").to_string(), none, Box::new(Cut))
         .menu_with_disabled(t!("query.copy").to_string(), none, Box::new(Copy))
         .menu(t!("query.paste").to_string(), Box::new(Paste))
         .menu(
@@ -78,5 +79,16 @@ fn context_menu(menu: NativeMenu, state: &Entity<EditorState>, cx: &App) -> Nati
             Box::new(naviduck_app_state::actions::CreateSnippet {
                 code: selected.into(),
             }),
-        )
+        );
+    let plugin_items = naviduck_app_state::registry::plugin_menu_items("query.context", cx);
+    if plugin_items.is_empty() {
+        menu
+    } else {
+        let mut menu = menu.separator();
+        for item in plugin_items {
+            menu =
+                menu.menu_with_disabled(item.label.to_string(), !item.enabled, item.build_action());
+        }
+        menu
+    }
 }

@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 
 use gpui_shell::plugin::{MANIFEST_FILE as SHELL_MANIFEST_FILE, ManifestProblem, PluginManifest};
 use gpui_shell::{Capabilities, ExecuteGrant, HttpRequestGrant};
+use naviduck_app_state::registry::CommandWhen;
 use naviduck_model::plugins::{
     GrantedCapabilities, GrantedExecute, GrantedHttpRequest, NaviduckManifest, PluginCommandDecl,
-    PluginPermission, SUPPORTED_PLUGIN_API,
+    PluginFormatDecl, PluginPermission, SUPPORTED_PLUGIN_API,
 };
+use naviduck_model::transfer::FormatOptionKind;
 use rust_i18n::t;
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
@@ -205,6 +207,7 @@ pub struct ValidatedPlugin {
     pub requested_capabilities: RequestedCapabilities,
     pub requested_permissions: Vec<PluginPermission>,
     pub commands: Vec<PluginCommandDecl>,
+    pub formats: Vec<PluginFormatDecl>,
 }
 
 /// Result of inspecting one subdirectory inside `<config_dir>/plugins/`.
@@ -638,6 +641,34 @@ fn validate_plugin_dir(
         );
     }
 
+    if let Some((fmt_id, required)) = navi_manifest.formats.iter().find_map(|f| {
+        let req = f.api_version.unwrap_or(api_version);
+        (req != SUPPORTED_PLUGIN_API).then_some((f.id.as_str(), req))
+    }) {
+        return DiscoveredEntry::Incompatible {
+            fallback_id: id,
+            name,
+            version,
+            dir: dir.to_path_buf(),
+            reason: t!(
+                "plugin.error.format_api_version",
+                format = fmt_id,
+                required = required,
+                supported = SUPPORTED_PLUGIN_API
+            )
+            .into_owned(),
+        };
+    }
+
+    if let Err(err) = validate_formats(&navi_manifest.formats) {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+        );
+    }
+
     let manifest_hash = compute_manifest_hash(&shell_raw, &navi_raw);
     seen_ids.insert(id.clone(), dir.to_path_buf());
 
@@ -653,8 +684,21 @@ fn validate_plugin_dir(
         requested_capabilities,
         requested_permissions,
         commands: navi_manifest.commands,
+        formats: navi_manifest.formats,
     }))
 }
+
+const VALID_MENU_SLOTS: &[&str] = &[
+    "tools",
+    "file",
+    "edit",
+    "view",
+    "grid.context",
+    "query.context",
+    "navigator.connection",
+    "navigator.database",
+    "navigator.table",
+];
 
 fn validate_commands(commands: &[PluginCommandDecl]) -> Result<(), String> {
     let mut seen = HashSet::new();
@@ -678,6 +722,74 @@ fn validate_commands(commands: &[PluginCommandDecl]) -> Result<(), String> {
             || cmd.titles.values().any(|s| !s.trim().is_empty());
         if !has_title {
             return Err(format!("command `{id}` must specify a non-empty title"));
+        }
+        if let Some(menu) = cmd.menu.as_deref()
+            && !VALID_MENU_SLOTS.contains(&menu)
+        {
+            return Err(format!("command `{id}` has unknown menu slot `{menu}`"));
+        }
+        if let Some(when) = cmd.when.as_deref()
+            && CommandWhen::parse(when).is_none()
+        {
+            return Err(format!(
+                "command `{id}` has unknown when predicate `{when}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_formats(formats: &[PluginFormatDecl]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for fmt in formats {
+        let id = fmt.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(format!("invalid format id `{id}`"));
+        }
+        if !seen.insert(id) {
+            return Err(format!("duplicate format id `{id}`"));
+        }
+        if fmt.name.trim().is_empty() && fmt.titles.values().all(|v| v.trim().is_empty()) {
+            return Err(format!("format `{id}` must specify a non-empty name"));
+        }
+        if fmt
+            .extensions
+            .iter()
+            .any(|ext| ext.trim().trim_start_matches('.').is_empty())
+        {
+            return Err(format!("format `{id}` has an empty file extension"));
+        }
+        if !fmt.import && !fmt.export && !fmt.result_set_export {
+            return Err(format!(
+                "format `{id}` must enable at least one of import, export, or result_set_export"
+            ));
+        }
+        let mut seen_keys = HashSet::new();
+        for opt in &fmt.options_schema {
+            if opt.key.trim().is_empty() || !seen_keys.insert(opt.key.as_str()) {
+                return Err(format!(
+                    "format `{id}` has invalid or duplicate option key `{}`",
+                    opt.key
+                ));
+            }
+            let has_opt_title = opt.title.as_deref().is_some_and(|s| !s.trim().is_empty())
+                || opt.titles.values().any(|s| !s.trim().is_empty());
+            if !has_opt_title {
+                return Err(format!(
+                    "format `{id}` option `{}` must specify a non-empty title",
+                    opt.key
+                ));
+            }
+            if opt.kind == FormatOptionKind::Select && opt.choices.is_empty() {
+                return Err(format!(
+                    "format `{id}` enum option `{}` must specify non-empty choices",
+                    opt.key
+                ));
+            }
         }
     }
     Ok(())
@@ -947,5 +1059,32 @@ mod tests {
         );
         assert!(debug.contains("/tmp/data/cache"), "unexpected: {debug}");
         assert!(!debug.contains("api.example.com"), "unexpected: {debug}");
+    }
+
+    #[test]
+    fn rejects_invalid_command_slots_and_incompatible_format_api_version() {
+        let root = temp_plugins_root("slice2-manifest");
+        write_sample_plugin(
+            &root.join("bad-menu"),
+            r#"{"id":"bad-menu","name":"BadMenu","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"commands":[{"id":"c1","title":"Hi","menu":"unknown.slot"}]}"#,
+        );
+        write_sample_plugin(
+            &root.join("bad-when"),
+            r#"{"id":"bad-when","name":"BadWhen","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"commands":[{"id":"c1","title":"Hi","when":"bogus"}]}"#,
+        );
+        write_sample_plugin(
+            &root.join("old-fmt"),
+            r#"{"id":"old-fmt","name":"OldFmt","version":"0.1.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"formats":[{"id":"fmt","api_version":99,"name":"Fmt","extensions":["fmt"],"export":true}]}"#,
+        );
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 3);
+        assert!(matches!(entries[0], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[2], DiscoveredEntry::Incompatible { .. }));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

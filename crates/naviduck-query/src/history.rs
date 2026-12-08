@@ -375,6 +375,7 @@ mod tests {
             elapsed: Duration::ZERO,
             sql: sql.into(),
             error: error.map(String::from),
+            source: None,
         };
         let entries = [
             entry("SELECT 1", None),
