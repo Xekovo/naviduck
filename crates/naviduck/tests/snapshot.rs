@@ -39,6 +39,7 @@ mod macos {
 
     pub fn run() {
         let home = std::env::temp_dir().join(format!("naviduck-snapshot-{}", std::process::id()));
+        seed_snapshot_plugins(&home);
         // SAFETY: single-threaded startup; no thread reading the environment exists yet
         unsafe {
             std::env::set_var("NAVIDUCK_HOME", &home);
@@ -102,9 +103,11 @@ mod macos {
             shot(&mut cx, name);
         }
         // Command palette (Stage 2): grouped overview and filtered results in light and dark mode.
-        cx.update_window(handle, |_, window, cx| {
+        cx.update_window(handle, |root, window, cx| {
             window.render_frame(cx);
-            window.focus(&view.focus_handle(cx), cx);
+            if let Ok(main_view) = root.downcast::<MainWindow>() {
+                window.focus(&main_view.focus_handle(cx), cx);
+            }
             window.dispatch_action(Box::new(naviduck::actions::OpenCommandPalette), cx);
         })
         .unwrap();
@@ -857,6 +860,70 @@ mod macos {
         })
         .unwrap();
         shot_of(&mut cx, prefs, "master-password.png");
+        cx.update_window(prefs, |_, window, cx| window.close_all_dialogs(cx))
+            .unwrap();
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("prefs-page-plugins", cx);
+            window.render_frame(cx);
+            window.click("plugin-enable-hello-sample", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("ok", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot_of(&mut cx, prefs, "preferences-plugins-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "preferences-plugins-dark.png");
+
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("plugin-enable-permissioned-sample", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot_of(&mut cx, prefs, "plugin-auth-dialog-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "plugin-auth-dialog-dark.png");
+
+        cx.update_window(prefs, |_, window, cx| {
+            window.close_all_dialogs(cx);
+            window.remove_window();
+        })
+        .unwrap();
+        cx.run_until_parked();
+
+        cx.update_window(handle, |root, window, cx| {
+            window.render_frame(cx);
+            if let Ok(main_view) = root.downcast::<MainWindow>() {
+                window.focus(&main_view.focus_handle(cx), cx);
+            }
+            window.dispatch_action(Box::new(naviduck::actions::OpenCommandPalette), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.input("示例插件", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        for (mode, name) in [
+            (ThemeMode::Light, "command-palette-plugin-light.png"),
+            (ThemeMode::Dark, "command-palette-plugin-dark.png"),
+        ] {
+            cx.update(|cx| Theme::change(mode, None, cx));
+            shot(&mut cx, name);
+        }
+        cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+            .unwrap();
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
         // Optional real-server snapshots also exercise the dialect option forms.
         if std::env::var_os("NAVIDUCK_LIVE").is_some() {
             for (driver, port, database, user, key, value) in [
@@ -1867,5 +1934,34 @@ mod macos {
         });
         let first = store.read(cx).connections()[0].id.clone();
         Workspace::global(cx).update(cx, |w, cx| w.select(Selection::Connection(first), cx));
+    }
+
+    fn seed_snapshot_plugins(home: &std::path::Path) {
+        let plugins_dir = home.join("plugins");
+        let write = |id: &str, shell_json: &str, navi_json: &str, js: &str| {
+            let dir = plugins_dir.join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("gpui-shell.json"), shell_json).unwrap();
+            std::fs::write(dir.join("naviduck.json"), navi_json).unwrap();
+            std::fs::write(dir.join("main.js"), js).unwrap();
+        };
+        write(
+            "hello-sample",
+            r#"{"id":"hello-sample","name":"Sample Hello","version":"1.0.0","shell-version":"0.8.1","entry":"main.js","capabilities":{"storage":false}}"#,
+            r#"{"api":1,"permissions":[],"commands":[{"id":"say-hello","title":"Sample Hello Command","title_zh":"示例插件命令","group":"tools","shortcut":"ctrl-alt-7","icon":"blocks"}]}"#,
+            "import { View } from 'gpui-kit'; export default class Hello extends View { render() { return null; } }",
+        );
+        write(
+            "permissioned-sample",
+            r#"{"id":"permissioned-sample","name":"Connection Summary","version":"0.9.0","shell-version":"0.8.1","entry":"main.js","capabilities":{"storage":true,"clipboard":{"read":true}}}"#,
+            r#"{"api":1,"permissions":["connections.read"],"commands":[{"id":"summary","title":"Summarize Connections"}]}"#,
+            "import { View } from 'gpui-kit'; export default class Perm extends View { render() { return null; } }",
+        );
+        write(
+            "future-api",
+            r#"{"id":"future-api","name":"Future API Extension","version":"2.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":2}"#,
+            "import { View } from 'gpui-kit'; export default class Fut extends View { render() { return null; } }",
+        );
     }
 }

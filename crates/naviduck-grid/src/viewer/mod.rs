@@ -124,12 +124,19 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("cmd-.", StopLoad, Some(CONTEXT)),
         KeyBinding::new("ctrl-r", ApplyFilterSort, Some(CONTEXT)),
         KeyBinding::new("shift-cmd-y", QueryTable, Some(CONTEXT)),
-        KeyBinding::new(
-            "secondary-d",
-            naviduck_app_state::actions::DesignTable { object: None },
-            Some(CONTEXT),
-        ),
     ]);
+    if let Ok(design_kb) = KeyBinding::load(
+        "secondary-d",
+        Box::new(naviduck_app_state::actions::DesignTable { object: None }),
+        gpui_kit::KeyBindingContextPredicate::parse(CONTEXT)
+            .ok()
+            .map(std::rc::Rc::new),
+        false,
+        None,
+        cx,
+    ) {
+        cx.bind_keys([design_kb]);
+    }
     register_panel(cx, PANEL, |ctx, window, cx| {
         let object = match ctx.info() {
             PanelInfo::Panel(v) => serde_json::from_value::<ObjectRef>(v.clone()).ok(),

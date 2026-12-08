@@ -271,3 +271,7 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 - `transfer::IMPORT_WIZARD_WIDTH` / `IMPORT_WIZARD_HEIGHT`：`754 × 506` pt，源自 `nib:ImportWizardWindowController/NSWindowRect`。
 - `transfer::IMPORT_MODE_ADV_WIDTH` / `IMPORT_MODE_ADV_HEIGHT`：`441 × 222` pt，源自 `nib:ImportWizardImportModeModule/NSWindowRect`。
 - `transfer::WIZARD_MARGIN`（`48` pt）、`transfer::WIZARD_STEP_NAV_WIDTH`（`180` pt）、`transfer::EXPORT_WIZARD_BODY_HEIGHT`（`430` pt）、`transfer::IMPORT_WIZARD_BODY_HEIGHT`（`340` pt）、`transfer::PREVIEW_HEIGHT`（`150` pt）、`transfer::RULER_HEIGHT`（`54` pt）、`transfer::MAPPING_TABLE_HEIGHT`（`190` pt）：暂定（五步导出与八步导入向导表单/标尺/预览区高度及窄窗口夹紧边距，待并排目测 / AX 实测）。
+
+### M5 插件管理与授权弹窗
+
+- `plugin::AUTH_DIALOG_WIDTH`（`500` pt）、`plugin::AUTH_LIST_MAX_HEIGHT`（`280` pt）：暂定（插件双重能力授权对话框宽度及滚动权限列表最大高度，待并排目测 / AX 实测）。

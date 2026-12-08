@@ -1,0 +1,208 @@
+_version: 2
+plugin:
+  page_title:
+    en: Plugins
+    zh-CN: 插件
+  risk_notice:
+    en: Local plugins run unverified JavaScript inside this app. Review capabilities carefully before enabling any plugin.
+    zh-CN: 本地插件会在应用内运行未经验证的 JavaScript。启用任何插件前请仔细核对授权能力。
+  refresh:
+    en: Refresh
+    zh-CN: 刷新
+  open_folder:
+    en: Open Folder
+    zh-CN: 打开目录
+  empty:
+    en: No plugins found in the plugins folder.
+    zh-CN: 插件目录中未发现插件。
+  folder_hint:
+    en: "Directory: %{path}"
+    zh-CN: "目录：%{path}"
+  status:
+    active:
+      en: Active
+      zh-CN: 已启用
+    disabled:
+      en: Disabled
+      zh-CN: 已停用
+    paused:
+      en: Paused
+      zh-CN: 已暂停
+    needs_auth:
+      en: Re-authorization Required
+      zh-CN: 需重新授权
+    incompatible:
+      en: Incompatible
+      zh-CN: 版本不兼容
+    invalid:
+      en: Invalid
+      zh-CN: 清单无效
+    failed:
+      en: Load Failed
+      zh-CN: 加载失败
+  action:
+    enable:
+      en: Enable
+      zh-CN: 启用
+    disable:
+      en: Disable
+      zh-CN: 停用
+    reload:
+      en: Reload
+      zh-CN: 重新加载
+    permissions:
+      en: Permissions…
+      zh-CN: 权限…
+    revoke:
+      en: Revoke
+      zh-CN: 撤销授权
+  grants:
+    summary_prefix:
+      en: "Granted: %{items}"
+      zh-CN: "已授权：%{items}"
+    none:
+      en: No system capabilities or domain permissions granted
+      zh-CN: 未授予任何系统能力或领域权限
+    short_storage:
+      en: storage
+      zh-CN: 本地存储
+    short_clip_read:
+      en: clipboard.read
+      zh-CN: 读取剪贴板
+    short_clip_write:
+      en: clipboard.write
+      zh-CN: 写入剪贴板
+    short_fs_read:
+      en: fs.read(%{count})
+      zh-CN: 读取文件(%{count})
+    short_fs_write:
+      en: fs.write(%{count})
+      zh-CN: 写入文件(%{count})
+    short_exec:
+      en: fs.execute
+      zh-CN: 执行命令
+    short_net:
+      en: network(%{count})
+      zh-CN: 网络访问(%{count})
+    short_exit:
+      en: process.exit
+      zh-CN: 请求退出
+    short_env:
+      en: process.env(%{count})
+      zh-CN: 环境变量(%{count})
+  auth:
+    title:
+      en: "Authorize Plugin: %{name}"
+      zh-CN: "授权插件：%{name}"
+    subtitle:
+      en: "ID: %{id} · Version %{version} · API v%{api}"
+      zh-CN: "标识：%{id} · 版本 %{version} · API v%{api}"
+    system_caps:
+      en: System Capabilities (gpui-shell)
+      zh-CN: 系统能力（gpui-shell）
+    no_system_caps:
+      en: No system capabilities requested.
+      zh-CN: 未申请系统能力。
+    navi_perms:
+      en: Naviduck Domain Permissions
+      zh-CN: Naviduck 领域权限
+    no_navi_perms:
+      en: No Naviduck domain permissions requested.
+      zh-CN: 未申请 Naviduck 领域权限。
+    freeze_note:
+      en: Capability grants are frozen when the plugin loads. Updating or revoking permissions reloads an active plugin.
+      zh-CN: 授权在插件视图加载时冻结；修改或撤销权限后会重新加载已启用的插件。
+    cancel:
+      en: Cancel
+      zh-CN: 取消
+    approve_enable:
+      en: Authorize & Enable
+      zh-CN: 授权并启用
+    save_reload:
+      en: Save & Reload
+      zh-CN: 保存并重载
+    save:
+      en: Save
+      zh-CN: 保存
+  cap:
+    storage:
+      en: Local plugin storage (localStorage)
+      zh-CN: 插件本地存储（localStorage）
+    clipboard_read:
+      en: Read system clipboard
+      zh-CN: 读取系统剪贴板
+    clipboard_write:
+      en: Write system clipboard
+      zh-CN: 写入系统剪贴板
+    fs_read:
+      en: "Read files in %{path}"
+      zh-CN: "读取目录 %{path}"
+    fs_write:
+      en: "Write files in %{path}"
+      zh-CN: "写入目录 %{path}"
+    execute_unrestricted:
+      en: Run any external command (unrestricted)
+      zh-CN: 执行任意外部命令（无限制）
+    execute_allowed:
+      en: "Run external commands: %{commands}"
+      zh-CN: "执行外部命令：%{commands}"
+    network_host:
+      en: "Network access to %{host}"
+      zh-CN: "网络访问主机 %{host}"
+    http:
+      en: "HTTP %{rule}"
+      zh-CN: "HTTP 请求 %{rule}"
+    exit:
+      en: Request application exit
+      zh-CN: 请求退出应用
+    env:
+      en: "Read environment variable %{name}"
+      zh-CN: "读取环境变量 %{name}"
+  perm:
+    connections_read:
+      en: Read connection names and types (excluding passwords)
+      zh-CN: 读取连接名与类型（不含密码）
+    query_execute:
+      en: Execute SQL queries against active connections
+      zh-CN: 在活动连接上执行 SQL 查询
+    grid_read:
+      en: Read active result grid cells and selection
+      zh-CN: 读取活动结果网格内容与选区
+    editor_write:
+      en: Insert or modify SQL in the active editor
+      zh-CN: 向活动 SQL 编辑器写入内容
+  error:
+    io:
+      en: "Unable to read plugin file: %{error}"
+      zh-CN: "无法读取插件文件：%{error}"
+    path_escape:
+      en: Plugin path escapes its plugin directory.
+      zh-CN: 插件路径越界，超出插件目录范围。
+    missing_file:
+      en: "Missing required manifest file: %{file}"
+      zh-CN: "缺少必需的清单文件：%{file}"
+    missing_entry:
+      en: "Entry script not found: %{entry}"
+      zh-CN: "找不到入口脚本：%{entry}"
+    duplicate_id:
+      en: "Duplicate plugin ID `%{id}` (already loaded from %{first})"
+      zh-CN: "插件标识 `%{id}` 重复（已从 %{first} 加载）"
+    shell_version:
+      en: "Requires gpui-shell %{required}, current runtime is %{runtime}"
+      zh-CN: "需要 gpui-shell %{required}，当前运行时为 %{runtime}"
+    api_version:
+      en: "Unsupported naviduck plugin API v%{required} (supported: v%{supported})"
+      zh-CN: "不支持的插件 API v%{required}（当前支持：v%{supported}）"
+    shell_manifest:
+      en: "Invalid gpui-shell.json: %{reason}"
+      zh-CN: "gpui-shell.json 无效：%{reason}"
+    naviduck_manifest:
+      en: "Invalid naviduck.json: %{reason}"
+      zh-CN: "naviduck.json 无效：%{reason}"
+  warning:
+    shortcut_conflict:
+      en: "Shortcut `%{shortcut}` for command `%{command}` conflicts with an existing binding and was disabled."
+      zh-CN: "命令 `%{command}` 的快捷键 `%{shortcut}` 与现有快捷键冲突，已禁用。"
+    shortcut_invalid:
+      en: "Shortcut for command `%{command}` is invalid: %{reason}"
+      zh-CN: "命令 `%{command}` 的快捷键无效：%{reason}"

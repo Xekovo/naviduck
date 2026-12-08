@@ -29,9 +29,18 @@ pub(crate) struct MenusChanged;
 impl Global for MenusChanged {}
 
 pub fn bind_keys(cx: &mut App) {
+    if let Ok(palette_kb) = KeyBinding::load(
+        COMMAND_PALETTE_SHORTCUT,
+        Box::new(OpenCommandPalette),
+        None,
+        false,
+        None,
+        cx,
+    ) {
+        cx.bind_keys([palette_kb]);
+    }
     cx.bind_keys([
         KeyBinding::new(PREFERENCES_SHORTCUT, Preferences, None),
-        KeyBinding::new(COMMAND_PALETTE_SHORTCUT, OpenCommandPalette, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-q", Quit, None),
@@ -63,10 +72,26 @@ pub fn bind_keys(cx: &mut App) {
         ),
     ]);
     for id in 1..=9u8 {
-        cx.bind_keys([
-            KeyBinding::new(&format!("alt-shift-{id}"), AddFavoriteWithId { id }, None),
-            KeyBinding::new(&format!("ctrl-shift-{id}"), OpenFavoriteId { id }, None),
-        ]);
+        if let (Ok(add_kb), Ok(open_kb)) = (
+            KeyBinding::load(
+                &format!("alt-shift-{id}"),
+                Box::new(AddFavoriteWithId { id }),
+                None,
+                false,
+                None,
+                cx,
+            ),
+            KeyBinding::load(
+                &format!("ctrl-shift-{id}"),
+                Box::new(OpenFavoriteId { id }),
+                None,
+                false,
+                None,
+                cx,
+            ),
+        ) {
+            cx.bind_keys([add_kb, open_kb]);
+        }
     }
 }
 

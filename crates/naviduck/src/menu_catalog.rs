@@ -664,9 +664,10 @@ mod tests {
                 command.id
             );
             if let Some(shortcut) = command.shortcut {
-                gpui_kit::Keystroke::parse(shortcut).unwrap_or_else(|error| {
-                    panic!("{} has an invalid shortcut: {error}", command.id)
-                });
+                gpui_kit::Keystroke::parse_with_os(shortcut, gpui_kit::OperatingSystem::Mac)
+                    .unwrap_or_else(|error| {
+                        panic!("{} has an invalid shortcut: {error}", command.id)
+                    });
             }
             assert!(
                 !(command.action)().name().is_empty(),

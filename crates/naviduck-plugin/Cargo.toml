@@ -1,0 +1,28 @@
+[package]
+name = "naviduck-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Plugin host, manifest validation, permission authorization, and gpui-shell runtime for naviduck."
+
+[dependencies]
+gpui-kit.workspace = true
+gpui-shell.workspace = true
+naviduck-model.workspace = true
+naviduck-app-state.workspace = true
+naviduck-ui.workspace = true
+rust-i18n.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+sha2 = "0.10"
+hex.workspace = true
+async-channel = "2"
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+tempfile = "3"

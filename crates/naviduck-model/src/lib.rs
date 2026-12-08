@@ -8,5 +8,6 @@ pub mod json_store;
 pub mod migration;
 pub mod object;
 pub mod paths;
+pub mod plugins;
 pub mod queries;
 pub mod transfer;

@@ -26,8 +26,10 @@ naviduck-query = { version = "0.0.1", path = "crates/naviduck-query" }
 naviduck-keyval = { version = "0.0.1", path = "crates/naviduck-keyval" }
 naviduck-doc = { version = "0.0.1", path = "crates/naviduck-doc" }
 naviduck-transfer = { version = "0.0.1", path = "crates/naviduck-transfer" }
+naviduck-plugin = { version = "0.0.1", path = "crates/naviduck-plugin" }
 
 gpui-kit = { version = "0.8", features = ["gpui-fast"] }
+gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
 rust-i18n = "4"
 anyhow = "1"
 thiserror = "2"
@@ -67,3 +69,7 @@ opt-level = "s"
 # crates.io release and drop this section when upstream publishes a fix.
 [patch.crates-io]
 dm-pure = { git = "https://github.com/ekovovo/dm-rs", branch = "fix/protocol-lob-explain-error-status" }
+# Temporary in-repo patch of quickjs-jit-stdlib 0.14.1 applying upstream PR #46 (rsa 0.10.0)
+# to resolve the rsa 0.10 conflict with russh 0.66 and fix RUSTSEC-2023-0071.
+# Drop vendor/quickjs-jit-stdlib once upstream publishes a release and gpui-shell updates.
+quickjs-jit-stdlib = { path = "vendor/quickjs-jit-stdlib" }

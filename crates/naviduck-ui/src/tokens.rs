@@ -337,6 +337,13 @@ pub mod command_palette {
     pub const ID_MAX_WIDTH: Pt = Pt(170.);
 }
 
+/// Plugin authorization dialog and manager layout sizing (03-plugin-api.md §4.1, §5.2).
+pub mod plugin {
+    use super::Pt;
+    pub const AUTH_DIALOG_WIDTH: Pt = Pt(500.);
+    pub const AUTH_LIST_MAX_HEIGHT: Pt = Pt(280.);
+}
+
 /// Import, export and SQL script runner dialogs (60-import-export.md §5.3).
 pub mod transfer {
     use super::Pt;

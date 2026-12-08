@@ -63,9 +63,9 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
                 command.id
             );
             if let Some(shortcut) = &command.shortcut {
-                Keystroke::parse(shortcut).unwrap_or_else(|error| {
-                    panic!("{} has an invalid shortcut: {error}", command.id)
-                });
+                Keystroke::parse_with_os(shortcut, gpui_kit::OperatingSystem::Mac).unwrap_or_else(
+                    |error| panic!("{} has an invalid shortcut: {error}", command.id),
+                );
             }
             assert!(
                 command.show_in_palette,
@@ -156,7 +156,8 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         .label;
     assert_eq!(chinese, "新建查询");
 
-    Keystroke::parse("secondary-shift-p").expect("command palette shortcut must parse");
+    Keystroke::parse_with_os("secondary-shift-p", gpui_kit::OperatingSystem::Mac)
+        .expect("command palette shortcut must parse");
 
     cx.update(|_| rust_i18n::set_locale("en"));
     let _ = std::fs::remove_dir_all(&home);

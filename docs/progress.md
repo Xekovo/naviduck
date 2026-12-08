@@ -17,7 +17,7 @@
 | M2 对象树、对象选项卡、表查看器 | 完成 | `m2-specs`、`m2-objects-grid`、`m2-visual-acceptance` | 20-objects、21-table-viewer | 并排目测、AX 实测 token 修正、10 万行滚动 spike 与实库数据走查均已补齐；见 [M2 视觉验收记录](pr/acceptance-m2-visual.md) |
 | M3 查询编辑器 | 完成 | `feat/m3`、`codex/m3-completion`、`m3-visual-acceptance` | 30-query-editor、31-query-results | 语法配色（浅/深色）、解释视图与消息页措辞均已完成 Navicat 并排目测并修正。见 [本机验收记录](pr/acceptance-m3.md) 与 [M3 视觉验收记录](pr/acceptance-m3-visual.md)。查询创建工具（F-QRY-013）移到 M7 |
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
-| M5 插件体系 | 未开始 | `m5-specs-review`（待建代码分支 `m5-slice-1` ~ `m5-slice-4`） | [03-plugin-api](design/03-plugin-api.md) | 规格已完成复核与 4 个垂直切片拆解（最小闭环 → 命令与格式 → 面板与格式化器 → JS 驱动），对齐当前代码实现与 `gpui-shell` 约束并列出 4 项开放问题；代码尚未开始 |
+| M5 插件体系 | 进行中 | `m5-slice-1-plugin-skeleton` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、严格双 manifest 校验、`plugins.json` v1 迁移与持久化、双重能力授权框、偏好设置 > 插件页、最小 JS 命令闭环与窗口/退出生命周期）已完成并经单测、headless UI、浅深色截图与静态检查验收，见 [验收记录](pr/acceptance-m5-slice-1.md)；剩余切片 2（菜单与领域/M6 格式 API）、切片 3（Dock 面板与单元格格式化器）、切片 4（JS 驱动）待推进 |
 | M6 导入导出 | 部分 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；本机未启用 Docker 与未装 `cargo-deny`，三服务端容器 `NAVIDUCK_LIVE=1` 与依赖审计待 CI 复验 |
 | M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
 | M8 数据传输与同步 | 未开始 | | | |
@@ -359,6 +359,19 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-TOOL-001 服务器监控 | 完成 | 同上 | 进程、变量、状态，当前页有选中态，自动刷新走当前页。PostgreSQL 结束进程用 `pg_cancel_backend`，变量页只读。移到新窗口不停止刷新。SQLite 不提供 |
 | F-TOOL-002 在库中查找 | 完成 | 同上 | ⇧⌘F。包含、全字、前缀、正则和区分大小写。非法正则在查找时报告，不发给服务器。SQLite 正则在计划阶段拒绝；MySQL 区分大小写的 LIKE 用 `LIKE BINARY`，正则在模式前加 `(?-i)`。结果仍是文本，不能双击。数据搜索每个对象最多 100 行 |
 
+### M5 插件体系（切片 1）
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-PLUG-001 插件加载 | 完成 | `naviduck-plugin` manifest 单测、`plugins` headless UI | `<config_dir>/plugins/*/` 只读发现（默认停用、零 JS 执行），严格校验 `gpui-shell.json` 未知字段 / `shell-version` 与 `naviduck.json` `api == 1` / 路径逃逸 / 重名 ID；单个插件错误完全隔离 |
+| F-PLUG-002 能力授权 | 完成 | `naviduck-plugin` 权限交集单测、`plugins` headless UI、`plugin-auth-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m5-slice-1.md) | 首次启用或 manifest 哈希变化时弹窗分栏展示 `gpui-shell` 系统能力与 `naviduck` 领域权限（含本地未签名风险提示），支持逐项取消、查看/修改后重载、一键撤销；`plugins.json` v1 持久化与迁移 |
+| F-PLUG-003 命令与菜单（命令面板部分） | 部分 | `naviduck-app-state` 注册表单测、`naviduck-plugin` 快捷键单测、`plugins` headless UI、`command-palette-plugin-*` 浅深色截图 | 命令面板、快捷键冲突拒绝（不覆盖内置）与 `RunPluginCommand` → `next_event()` → `respond()`/`notify()` 最小 JS 闭环已落地；主菜单/右键菜单锚点与 `when` 谓词留切片 2 |
+| F-PLUG-004 导入导出格式 | 未开始 | | 切片 2（接入 M6 `FormatRegistry`） |
+| F-PLUG-005 单元格格式化器 | 未开始 | | 切片 3 |
+| F-PLUG-006 JS 驱动 | 未开始 | | 切片 4 |
+| F-PLUG-007 Dock 面板 | 未开始 | | 切片 3 |
+| F-PLUG-008 插件管理 | 完成 | `plugins` headless UI、`preferences-plugins-*` 浅深色截图 | 偏好设置新增「插件」页：名称、版本、状态徽章、授权摘要、错误/快捷键告警展示，支持启用、停用、重载、查看/修改/撤销授权，重开偏好设置不重复加载；macOS 关掉最后一个主窗口暂停、重开恢复，退出应用统一释放运行时 |
+
 ### M6 导入与导出（批次 A / B / C）
 
 | 功能 | 状态 | 验证 | 说明 |
@@ -398,6 +411,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
+| 根 `Cargo.toml` 暂以 `vendor/quickjs-jit-stdlib` 补丁覆盖 `quickjs-jit-stdlib 0.14.1`（应用上游 PR #46 将 `rsa` 升至 `0.10.0`），配合 `naviduck-db` 升级 `russh 0.66`，解决 `gpui-shell 0.8.1` 与 `russh` 间的 `rsa 0.10.0-rc.*` 冲突 | M5 切片 1 | 待 `quickjs-jit-stdlib` 发布包含 `rsa 0.10.0` 正式版且 `gpui-shell` 更新依赖后，删除 `vendor/quickjs-jit-stdlib` 与根 `Cargo.toml` 中对应 `[patch.crates-io]` 行；本机未装 `cargo-deny`/`cargo-audit`，待 CI 运行依赖审计 |
 | M6 批次 A / B / C 的 `NAVIDUCK_LIVE=1` 容器实库测试、50 MB SQL 性能压测及本地 `cargo deny` 审计未在本机执行（Docker 未运行且本地未装 `cargo-deny`）；本地 `reference/` 无现成 `.ncx` 样本 | M6 批次 A / B / C | 在 CI 或启动 Docker 后补齐三库实库回归（含批次 C 六导入模式与大表一致性）及 `cargo deny` / `audit`；批次 B 已落地 6 驱动无损 `read_export_batch` 与 SQLite 完整转储→回放回归，批次 C 已落地 8 格式往返、10 万行 CSV/XLSX 流式基准与 SQLite 六模式端到端回归；待拿到真实 Navicat `.ncx` 样本后再复核嵌套组变体 |
 | Oracle Thin beta.6 未公开 cancel/break，超时恢复失败可使会话失效；TLS/SSH 尚未实测，时区值转 UTC | M14 基础接入 | 已完成基础接入，停止/设计入口按能力禁用，会话失效与结果未知不重放 SQL；取消/TLS/SSH/设计器/复杂类型/大值写回/原始时区及其他版本平台暂缓，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | Linux/Windows 窗口内菜单高 28pt 为暂定适配值；本轮仅在 Linux 验证，Windows 与 macOS 原生回归、窄窗口及各动态菜单组合待验 | M1 跨平台修复 | 按 [验收记录](pr/acceptance-cross-platform-settings.md) 在对应平台补验；除设置 Ctrl+, 外，其余历史 Cmd 快捷键的跨平台适配另行处理 |

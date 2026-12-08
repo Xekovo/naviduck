@@ -24,6 +24,7 @@ naviduck-designer.workspace = true
 naviduck-keyval.workspace = true
 naviduck-doc.workspace = true
 naviduck-transfer.workspace = true
+naviduck-plugin.workspace = true
 naviduck-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true

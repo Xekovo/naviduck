@@ -621,7 +621,9 @@ stateDiagram-v2
 
 M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
 
-### 切片 1：最小加载、管理、授权与 JS 命令闭环（`F-PLUG-001`、`F-PLUG-002`、`F-PLUG-008`、`F-PLUG-003` 命令面板部分）
+### 切片 1：最小加载、管理、授权与 JS 命令闭环（`F-PLUG-001`、`F-PLUG-002`、`F-PLUG-008`、`F-PLUG-003` 命令面板部分）—— 已完成
+
+验收记录见 [../pr/acceptance-m5-slice-1.md](../pr/acceptance-m5-slice-1.md)。
 
 - **交付内容**：
   - 依赖接入：在 `Cargo.toml` 引入 `gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }`（匹配 `gpui-kit 0.8.x`）；新建 `crates/naviduck-plugin` 并接入 `scripts/check-deps.sh`、`scripts/check-i18n.sh`；
@@ -630,10 +632,10 @@ M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
   - 授权对话框与插件管理 UI：首次启用（或授权变更/升级）弹窗分别展示 `gpui-shell` 系统能力与 `naviduck` 领域权限并允许逐项取消勾选（附本地未签名插件风险提示）；「偏好设置 > 插件」页展示名称、版本、启用状态、授权摘要、快捷键/加载错误，支持启用、停用、重载、查看/撤销授权；
   - 最小 JS 命令闭环与生命周期隔离：扩展 `CommandRegistry`（`CommandInfo`）与 `RunPluginCommand`，实现内置保留快捷键索引与插件快捷键冲突拒绝；实现基础 `HostModule "naviduck"`（`api_version`、`locale`、`next_event`、`respond`、`notify`）；提供测试用示例插件将命令注册至 `CommandRegistry`（`source = Source::Plugin(id)`、`id = <plugin_id>/<cmd_id>`），在命令面板可执行并经 `RunPluginCommand` 投递事件；停用/重载安全排空并立即移除命令、释放 `ScriptView`/运行时，应用退出取消任务，重复打开偏好设置不重复加载。
 - **验收标准**：
-  - 未启用、损坏或不兼容插件绝不执行任何 JS 代码；
-  - 首次启用弹出双层授权框，拒绝或取消不启用；撤销或修改任意权限保存后自动重载并按新冻结授权生效；
-  - 示例插件命令出现在命令面板并可执行，快捷键冲突不覆盖内置命令，停用后命令立即消失、重新启用恢复；
-  - 损坏 manifest、未捕获 JS 异常、版本不兼容插件被严格隔离，偏好设置页清晰展示英文/中文原因。
+  - [x] 未启用、损坏或不兼容插件绝不执行任何 JS 代码；
+  - [x] 首次启用弹出双层授权框，拒绝或取消不启用；撤销或修改任意权限保存后自动重载并按新冻结授权生效；
+  - [x] 示例插件命令出现在命令面板并可执行，快捷键冲突不覆盖内置命令，停用后命令立即消失、重新启用恢复；
+  - [x] 损坏 manifest、未捕获 JS 异常、版本不兼容插件被严格隔离，偏好设置页清晰展示英文/中文原因。
 - **测试策略**：
   - 单元测试：目录发现、manifest 严格校验（未知字段、路径 `..` 逃逸、符号链接越界、`api != 1`、`shell-version` 不兼容）、`plugins.json` v1 读写与版本迁移、授权持久化与权限 diff、停用清理、快捷键冲突拒绝；
   - Headless UI 测试：首次启用授权、逐项取消授权、启用/停用/重载、示例命令出现在命令面板并可执行、停用后消失、损坏插件不阻塞启动、偏好设置重开不重复加载；

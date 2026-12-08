@@ -374,3 +374,11 @@ pub struct OpenImportWizard {
 pub struct OpenExternalQueryPath {
     pub path: std::path::PathBuf,
 }
+
+/// Dispatches a command registered by an active plugin (`03-plugin-api.md` §2.3).
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct RunPluginCommand {
+    pub plugin_id: SharedString,
+    pub command_id: SharedString,
+}
