@@ -47,4 +47,4 @@
 | 10 万行网格 release 性能回归 | `env -u CARGO_TARGET_DIR cargo run --release -p naviduck-grid --example spike` | 通过（逐行 4.37ms / 0 帧超 8.3ms，跳跃 5.87ms） |
 | 全量工作区测试 | `env -u CARGO_TARGET_DIR cargo test --workspace` | 通过（0 failures） |
 | 格式与静态检查 | `cargo fmt --all --check`、`env -u CARGO_TARGET_DIR cargo clippy --workspace --all-targets -- -D warnings`、`env -u CARGO_TARGET_DIR bash scripts/check-raw-px.sh`、`bash scripts/check-i18n.sh`、`bash scripts/check-dialect-branches.sh`、`bash scripts/check-deps.sh` | 全部通过（0 warnings / 0 errors） |
-| 实库容器测试与依赖审计 | Docker `NAVIDUCK_LIVE=1`、`cargo deny` / `cargo audit` | 本切片未修改驱动与依赖清单元，留待对应环境/CI workflow 执行 |
+| 实库容器测试与依赖审计 | Docker `NAVIDUCK_LIVE=1`、`cargo update -p serde_json`、`deny.toml` | `Cargo.lock` 已升级 `serde_json` 至 `1.0.157`（修复 `RUSTSEC-2026-0649`/`0650`），`deny.toml` 已放行 `Apache-2.0 WITH LLVM-exception`（`cranelift-*`）；本地未安装 `cargo-deny`/`cargo-audit`，待 CI workflow 复核 |
