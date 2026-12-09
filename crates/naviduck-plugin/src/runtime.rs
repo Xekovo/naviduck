@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -29,7 +29,7 @@ use tokio::sync::watch;
 
 use crate::bridge::{PluginBridge, obj_get, parse_stream_chunks};
 use crate::formats::export_value_to_host_value;
-use crate::manifest::ValidatedPlugin;
+use crate::manifest::{RequestedCapabilities, ValidatedPlugin};
 
 type HostFuture =
     Pin<Box<dyn Future<Output = std::result::Result<HostValue, HostError>> + Send + 'static>>;
@@ -88,9 +88,14 @@ pub struct PluginInstance {
     pub plugin_id: String,
     pub window_handle: AnyWindowHandle,
     bridge: PluginBridge,
+    plugin_dir: PathBuf,
+    data_dir: PathBuf,
+    requested_capabilities: RequestedCapabilities,
+    granted: GrantedCapabilities,
+    frozen_perms: BTreeSet<PluginPermission>,
+    bridge_log: Arc<Mutex<HostBridgeLog>>,
     // Drop view before runtime so JS objects tear down while the QuickJS VM is still alive.
     view: Option<Entity<ScriptView>>,
-    #[allow(dead_code)]
     runtime: Rc<ShellRuntime>,
 }
 
@@ -131,10 +136,10 @@ impl PluginInstance {
         let naviduck_module = build_naviduck_module(
             &plugin.id,
             window_handle,
-            event_rx,
+            Some(event_rx),
             bridge.clone(),
-            frozen_perms,
-            bridge_log,
+            frozen_perms.clone(),
+            bridge_log.clone(),
         );
 
         let policy = Policy::new()
@@ -145,7 +150,7 @@ impl PluginInstance {
             .with_host_module(naviduck_module)
             .map_err(|err| format!("failed to register host module: {err}"))?;
 
-        let runtime = ShellRuntime::new_isolated()
+        let runtime = gpui_shell::components::new_isolated_runtime()
             .map_err(|err| format!("failed to create QuickJS runtime: {err}"))?;
 
         policy::set_default(policy);
@@ -169,9 +174,68 @@ impl PluginInstance {
             plugin_id: plugin.id.clone(),
             window_handle,
             bridge,
+            plugin_dir: plugin.dir.clone(),
+            data_dir: data_dir.to_path_buf(),
+            requested_capabilities: plugin.requested_capabilities.clone(),
+            granted: granted.clone(),
+            frozen_perms,
+            bridge_log,
             view: Some(view),
             runtime,
         })
+    }
+
+    /// Mounts a dock panel entry script into `self.runtime` with the plugin's frozen policy.
+    ///
+    /// Each panel receives its own `ApplicationGeneration` inside `self.runtime`, so closing the
+    /// panel drops only that panel's `ScriptView` without disturbing the background `main.js` loop.
+    pub fn mount_panel(
+        &self,
+        entry: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Entity<ScriptView>, String> {
+        let caps = self.requested_capabilities.build_shell_capabilities(
+            &self.granted,
+            &self.plugin_dir,
+            &self.data_dir,
+        );
+        let naviduck_module = build_naviduck_module(
+            &self.plugin_id,
+            window.window_handle(),
+            None,
+            self.bridge.clone(),
+            self.frozen_perms.clone(),
+            self.bridge_log.clone(),
+        );
+        let policy = Policy::new()
+            .with_application(&self.plugin_id)
+            .with_capabilities(caps)
+            .with_data_dir(&self.data_dir)
+            .with_storage_path(self.data_dir.join("storage.json"))
+            .with_host_module(naviduck_module)
+            .map_err(|err| format!("failed to register host module for panel: {err}"))?;
+
+        policy::set_default(policy);
+        let _guard = PolicyGuard;
+
+        let loaded = self
+            .runtime
+            .load_application(&self.plugin_dir, entry)
+            .map_err(|err| format!("panel script load failed: {err}"))?;
+
+        let view = self
+            .runtime
+            .mount_application(&loaded, window, cx)
+            .map_err(|err| format!("panel script init failed: {err}"))?;
+
+        if let Some(build_err) = view.read(cx).build_error() {
+            let msg = build_err.to_owned();
+            drop(view);
+            return Err(format!("panel script build failed: {msg}"));
+        }
+
+        Ok(view)
     }
 
     pub fn bridge(&self) -> PluginBridge {
@@ -216,7 +280,7 @@ impl Drop for PluginInstance {
 fn build_naviduck_module(
     plugin_id: &str,
     window_handle: AnyWindowHandle,
-    event_rx: async_channel::Receiver<HostValue>,
+    event_rx: Option<async_channel::Receiver<HostValue>>,
     bridge: PluginBridge,
     frozen_perms: BTreeSet<PluginPermission>,
     bridge_log: Arc<Mutex<HostBridgeLog>>,
@@ -324,7 +388,13 @@ fn build_naviduck_module(
             }
         })
         .async_function("next_event", move |_| {
-            let rx = event_rx.clone();
+            let Some(rx) = event_rx.clone() else {
+                return boxed_host(async {
+                    Err(HostError::new(
+                        "next_event() is only available in the plugin's main entry script",
+                    ))
+                });
+            };
             boxed_host(async move {
                 match rx.recv().await {
                     Ok(event) => Ok(event),

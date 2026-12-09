@@ -212,3 +212,40 @@ plugin:
     format_conflict:
       en: "Format `%{format}` could not be registered: %{reason}"
       zh-CN: "格式 `%{format}` 注册失败：%{reason}"
+    formatter_skipped:
+      en: "Cell formatter `%{formatter}` skipped: %{reason}"
+      zh-CN: "单元格格式化规则 `%{formatter}` 已跳过：%{reason}"
+    panel_conflict:
+      en: "Panel `%{panel}` could not be registered: %{reason}"
+      zh-CN: "面板 `%{panel}` 注册失败：%{reason}"
+  panel:
+    open_plugins:
+      en: Open Preferences > Plugins
+      zh-CN: 打开偏好设置 > 插件
+    close_tab:
+      en: Close Tab
+      zh-CN: 关闭选项卡
+    command_title:
+      en: "Show Panel: %{title}"
+      zh-CN: "显示面板：%{title}"
+    placeholder_disabled:
+      en: This plugin is disabled. Enable it in Preferences > Plugins to restore this panel.
+      zh-CN: 此插件已停用。请在“偏好设置 > 插件”中启用后恢复该面板。
+    placeholder_needs_auth:
+      en: This plugin requires authorization before this panel can load.
+      zh-CN: 此插件需要授权后才能加载该面板。
+    placeholder_paused:
+      en: This plugin is currently paused and waiting to activate.
+      zh-CN: 此插件当前已暂停，等待激活。
+    placeholder_uninstalled:
+      en: "Plugin `%{id}` is not installed or no longer declares panel `%{panel}`."
+      zh-CN: "未安装插件 `%{id}`，或其已不再声明面板 `%{panel}`。"
+    placeholder_invalid:
+      en: "Plugin manifest is invalid: %{reason}"
+      zh-CN: "插件清单无效：%{reason}"
+    placeholder_incompatible:
+      en: "Plugin version is incompatible: %{reason}"
+      zh-CN: "插件版本不兼容：%{reason}"
+    placeholder_failed:
+      en: "Plugin panel failed to load: %{reason}"
+      zh-CN: "插件面板加载失败：%{reason}"

@@ -89,8 +89,8 @@ impl<V> Registry<V> {
 | `CommandRegistry` | `naviduck-app-state` | **已实现（阶段 1–2）**；M5 切片 2 扩展动态字段与闭包工厂 | `CommandId`（内置 `connection.new`；插件 `<plugin_id>/<cmd_id>`） | 标题（i18n 或插件多语言文本）、图标、默认快捷键、搜索词、目标、可用条件、菜单挂载点、Action 构造器 |
 | `FormatRegistry` | `naviduck-app-state` | **已实现（M6）**；M5 切片 2 补 `api_version` 校验与异步桥接适配器 | `FormatId`（内置 `csv`/`sql`…；插件 `<plugin_id>/<fmt_id>`） | `FormatEntry(Arc<dyn TransferFormat>)` |
 | `DriverRegistry` | `naviduck-session` | **已实现（M1/M14）**；M5 切片 4 扩展插件图标与默认值支持 | `DriverId`（内置 `mysql`…；插件 `<plugin_id>/<drv_id>`） | `Arc<dyn Driver>`（`DriverInfo` + `connect`） |
-| `CellFormatterRegistry` | `naviduck-app-state` | **M5 切片 3 新建** | `FormatterId`（`<plugin_id>/<fmt_id>`） | 预编译声明式匹配与展示规则 |
-| `PanelRegistry` | `naviduck-app-state` | **M5 切片 3 新建** | `PanelId`（`plugin:<plugin_id>/<panel_id>`） | 面板元数据（标题、默认停靠位置、尺寸、入口脚本、插件 ID） |
+| `CellFormatterRegistry` | `naviduck-app-state` | **已实现（M5 切片 3）** | `FormatterId`（`<plugin_id>/<fmt_id>`） | 预编译声明式匹配与展示规则 |
+| `PanelRegistry` | `naviduck-app-state` | **已实现（M5 切片 3）** | `PanelId`（`plugin:<plugin_id>/<panel_id>`） | 面板元数据（标题、默认停靠位置、尺寸、入口脚本、插件 ID） |
 
 注：修改注册表后按受影响范围调用 `cx.refresh_windows()`，菜单栏通过 `menus::set_menus(cx)` 重建（macOS 刷新 `cx.set_menus`，Linux/Windows 更新 `GlobalState` 并触发 `MenusChanged`）。
 
@@ -659,21 +659,21 @@ M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
   - M6 桥接测试：插件格式注册/停用 `unregister_source`、分块导出/导入往返、中途 `CancelFlag` 取消、超时与版本不匹配配置报错；
   - Headless UI 测试：网格右键弹出插件命令、导出向导失效插件格式提示。
 
-### 切片 3：Dock 面板与声明式单元格格式化器（`F-PLUG-005`、`F-PLUG-007`）
+### 切片 3：Dock 面板与声明式单元格格式化器（`F-PLUG-005`、`F-PLUG-007`）—— 已完成（[验收记录](../pr/acceptance-m5-slice-3.md)）
 
 - **交付内容**：
-  - 前置技术验证：`ShellRoot` 与宿主 `gpui_component::Root` 共存及 `ScriptView` 在 `DockArea` 停靠/popout 行为；
-  - 在 `naviduck-app-state` 建立 `PanelRegistry` 与 `CellFormatterRegistry`；
-  - 实现 `PluginPanel`（包装 `ScriptView`、实现 `Panel` 与 `naviduck_ui::tabs` 生命周期、支持布局持久化与未加载占位面板、响应主题/语言/工作区变更通知刷新）；
-  - 在 `naviduck-grid`（`GridDelegate::render_td`）接入声明式 `cell_formatters`（预编译正则/类型匹配、`unix_timestamp` / `json_pretty` / `enum_map` / `number` / `template` / `color` token、遵循 `Raw Data` 原始模式旁路规则）。
+  - [x] 前置技术验证：`ShellRoot` 与宿主 `gpui_component::Root` 共存及 `ScriptView` 在 `DockArea` 停靠/popout 行为（`coexistence_verify`）；
+  - [x] 在 `naviduck-app-state` 建立 `PanelRegistry` 与 `CellFormatterRegistry`；
+  - [x] 实现 `PluginPanel`（包装 `ScriptView`、实现 `Panel` 与 `naviduck_ui::tabs` 生命周期、支持布局持久化与未加载占位面板、响应主题/语言/工作区变更通知刷新）；
+  - [x] 在 `naviduck-grid`（`GridDelegate::render_td`）接入声明式 `cell_formatters`（预编译正则/类型匹配、`unix_timestamp` / `json_pretty` / `enum_map` / `number` / `template` / `color` token、遵循 `Raw Data` 原始模式旁路规则）。
 - **验收标准**：
-  - 插件面板可正常停靠左/右/下/中区，支持弹出为独立窗口与重启后恢复；插件停用或缺失时显示占位面板不破坏 Dock 布局；
-  - 单元格格式化器只消费 Rust 预编译规则、零 JS 调用，在 `Raw Data` 开启时自动旁路，非法正则或非法颜色 token 在加载期被安全跳过；
-  - 10 万行网格滚动性能与既有 `naviduck-grid` spike 基准无明显退化。
+  - [x] 插件面板可正常停靠左/右/下/中区，支持弹出为独立窗口与重启后恢复；插件停用或缺失时显示占位面板不破坏 Dock 布局；
+  - [x] 单元格格式化器只消费 Rust 预编译规则、零 JS 调用，在 `Raw Data` 开启时自动旁路，非法正则或非法颜色 token 在加载期被安全跳过；
+  - [x] 10 万行网格滚动性能与既有 `naviduck-grid` spike 基准无明显退化。
 - **测试策略**：
-  - Headless UI 测试：`PluginPanel` 停靠/切换/popout/关闭、插件停用后占位恢复、焦点与弹窗不穿透/不卡死；
-  - 单元测试：`cell_formatters` 规则匹配矩阵、无效正则/token 拒收、`Raw Data` 旁路断言；
-  - `naviduck-grid` 性能 spike 回归与浅/深色面板/网格截图目测。
+  - [x] Headless UI 测试：`PluginPanel` 停靠/切换/popout/关闭、插件停用后占位恢复、焦点与弹窗不穿透/不卡死（`naviduck-plugin` `slice3_panels` 与 `naviduck` `plugins_slice3`）；
+  - [x] 单元测试：`cell_formatters` 规则匹配矩阵、无效正则/token 拒收、`Raw Data` 旁路断言（`naviduck-app-state`、`naviduck-grid` `grid`）；
+  - [x] `naviduck-grid` 性能 spike 回归与浅/深色面板/网格截图目测（`m5-cell-formatters-*`、`m5-plugin-panel-*`、`m5-plugin-panel-placeholder-*`）。
 
 ### 切片 4：JS 数据库驱动（`F-PLUG-006`）
 

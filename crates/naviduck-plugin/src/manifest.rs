@@ -7,8 +7,9 @@ use gpui_shell::plugin::{MANIFEST_FILE as SHELL_MANIFEST_FILE, ManifestProblem, 
 use gpui_shell::{Capabilities, ExecuteGrant, HttpRequestGrant};
 use naviduck_app_state::registry::CommandWhen;
 use naviduck_model::plugins::{
-    GrantedCapabilities, GrantedExecute, GrantedHttpRequest, NaviduckManifest, PluginCommandDecl,
-    PluginFormatDecl, PluginPermission, SUPPORTED_PLUGIN_API,
+    GrantedCapabilities, GrantedExecute, GrantedHttpRequest, NaviduckManifest,
+    PluginCellFormatterDecl, PluginCommandDecl, PluginFormatDecl, PluginPanelDecl,
+    PluginPermission, SUPPORTED_PLUGIN_API,
 };
 use naviduck_model::transfer::FormatOptionKind;
 use rust_i18n::t;
@@ -208,6 +209,8 @@ pub struct ValidatedPlugin {
     pub requested_permissions: Vec<PluginPermission>,
     pub commands: Vec<PluginCommandDecl>,
     pub formats: Vec<PluginFormatDecl>,
+    pub cell_formatters: Vec<PluginCellFormatterDecl>,
+    pub panels: Vec<PluginPanelDecl>,
 }
 
 /// Result of inspecting one subdirectory inside `<config_dir>/plugins/`.
@@ -669,6 +672,24 @@ fn validate_plugin_dir(
         );
     }
 
+    if let Err(err) = validate_cell_formatter_ids(&navi_manifest.cell_formatters) {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+        );
+    }
+
+    if let Err(err) = validate_panels(&navi_manifest.panels, dir, &canonical_dir) {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+        );
+    }
+
     let manifest_hash = compute_manifest_hash(&shell_raw, &navi_raw);
     seen_ids.insert(id.clone(), dir.to_path_buf());
 
@@ -685,6 +706,8 @@ fn validate_plugin_dir(
         requested_permissions,
         commands: navi_manifest.commands,
         formats: navi_manifest.formats,
+        cell_formatters: navi_manifest.cell_formatters,
+        panels: navi_manifest.panels,
     }))
 }
 
@@ -790,6 +813,72 @@ fn validate_formats(formats: &[PluginFormatDecl]) -> Result<(), String> {
                     opt.key
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_cell_formatter_ids(formatters: &[PluginCellFormatterDecl]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for fmt in formatters {
+        let id = fmt.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(format!("invalid cell formatter id `{id}`"));
+        }
+        if !seen.insert(id) {
+            return Err(format!("duplicate cell formatter id `{id}`"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_panels(
+    panels: &[PluginPanelDecl],
+    dir: &Path,
+    canonical_dir: &Path,
+) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for panel in panels {
+        let id = panel.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(format!("invalid panel id `{id}`"));
+        }
+        if !seen.insert(id) {
+            return Err(format!("duplicate panel id `{id}`"));
+        }
+        if let Some(size) = panel.size
+            && (!size.is_finite() || size <= 0.0)
+        {
+            return Err(format!("panel `{id}` size must be a positive number"));
+        }
+        let entry = panel.entry.trim();
+        let rel = Path::new(entry);
+        if entry.is_empty()
+            || rel.is_absolute()
+            || rel
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(format!(
+                "panel `{id}` entry script must be a safe relative path within plugin dir: `{entry}`"
+            ));
+        }
+        let entry_path = dir.join(rel);
+        let Ok(canonical_entry) = std::fs::canonicalize(&entry_path) else {
+            return Err(format!("panel `{id}` entry script not found: `{entry}`"));
+        };
+        if !canonical_entry.starts_with(canonical_dir) || !canonical_entry.is_file() {
+            return Err(format!(
+                "panel `{id}` entry script escapes plugin directory: `{entry}`"
+            ));
         }
     }
     Ok(())

@@ -3,6 +3,10 @@
 
 use super::*;
 
+use naviduck_app_state::registry::{
+    CellFormatterRegistry, CompiledCellFormatter, FormattedCell, evaluate_column_formatters,
+};
+
 use gpui_kit::StatefulInteractiveElement as _;
 use gpui_kit::component::ActiveTheme as _;
 
@@ -38,6 +42,10 @@ pub struct GridDelegate {
     /// A data-cell click should open the editor when "click to edit" is on.
     pub(super) arm_click_edit: bool,
     pub(super) commit_requested: bool,
+    /// Revision of `CellFormatterRegistry` currently bound in `column_formatters`.
+    pub(super) formatter_revision: Option<u64>,
+    /// Pre-filtered column formatters indexed by display column index.
+    pub(super) column_formatters: Vec<Vec<Arc<CompiledCellFormatter>>>,
 }
 
 impl GridDelegate {
@@ -99,6 +107,46 @@ impl GridDelegate {
         {
             pos.1 = i;
         }
+        self.invalidate_formatters();
+    }
+
+    pub(super) fn invalidate_formatters(&mut self) {
+        self.formatter_revision = None;
+    }
+
+    pub(super) fn sync_formatters(&mut self, cx: &App) {
+        let Some(registry) = cx.try_global::<CellFormatterRegistry>() else {
+            self.column_formatters.clear();
+            self.formatter_revision = None;
+            return;
+        };
+        let rev = registry.revision();
+        if self.formatter_revision == Some(rev)
+            && self.column_formatters.len() == self.model.columns.len()
+        {
+            return;
+        }
+        self.column_formatters = self
+            .model
+            .columns
+            .iter()
+            .map(|col| {
+                let ty = (!col.type_name.is_empty()).then_some(col.type_name.as_ref());
+                registry.match_column(&col.name, ty)
+            })
+            .collect();
+        self.formatter_revision = Some(rev);
+    }
+
+    pub(super) fn evaluate_cell_formatter(&self, r: usize, c: usize) -> Option<FormattedCell> {
+        if self.raw {
+            return None;
+        }
+        let Some(Some(raw_val)) = self.model.value(r, c) else {
+            return None;
+        };
+        let fmts = self.column_formatters.get(c)?;
+        evaluate_column_formatters(fmts, raw_val.as_ref())
     }
 
     /// Width of the pinned columns. DataTable draws a hairline at this edge on every real row.
@@ -514,15 +562,35 @@ impl TableDelegate for GridDelegate {
             .model
             .display_text(r, c, self.raw, self.dialect.as_deref());
         // Unfilled cells of a new row show Navicat's literal "(Default)" and are not written.
-        let (text, tone): (SharedString, Option<gpui_kit::Hsla>) = match self.model.value(r, c) {
-            // A cell shows one line, like Navicat; the cell editor shows the full value
-            Some(Some(_)) if shown.contains('\n') => {
-                (shown.replace(['\r', '\n'], " ").into(), None)
+        let (text, tone, formatted_bg): (
+            SharedString,
+            Option<gpui_kit::Hsla>,
+            Option<gpui_kit::Hsla>,
+        ) = match self.model.value(r, c) {
+            Some(Some(_)) => {
+                if let Some(fmt) = self.evaluate_cell_formatter(r, c) {
+                    let display = fmt.text.map_or(shown, |s| {
+                        if s.contains(['\r', '\n']) {
+                            s.replace(['\r', '\n'], " ").into()
+                        } else {
+                            s.into()
+                        }
+                    });
+                    let fg = fmt.foreground.map(|tok| tokens::semantic_color(tok, cx));
+                    let bg = fmt.background.map(|tok| tokens::semantic_color(tok, cx));
+                    (display, fg, bg)
+                } else if shown.contains('\n') {
+                    // A cell shows one line, like Navicat; the cell editor shows the full value
+                    (shown.replace(['\r', '\n'], " ").into(), None, None)
+                } else {
+                    (shown, None, None)
+                }
             }
-            Some(Some(_)) => (shown, None),
-            Some(None) => ("(NULL)".into(), Some(p.label_tertiary)),
-            None if state == RowState::Inserted => ("(Default)".into(), Some(p.label_secondary)),
-            None => ("".into(), None),
+            Some(None) => ("(NULL)".into(), Some(p.label_tertiary), None),
+            None if state == RowState::Inserted => {
+                ("(Default)".into(), Some(p.label_secondary), None)
+            }
+            None => ("".into(), None, None),
         };
         let cell = div()
             .size_full()
@@ -531,6 +599,7 @@ impl TableDelegate for GridDelegate {
             .items_center()
             .overflow_hidden()
             .when(numeric, |d| d.justify_end())
+            .when_some(formatted_bg, |d, color| d.bg(color))
             .when(state == RowState::Inserted, |d| d.bg(p.grid_inserted))
             .when(state == RowState::Deleted, |d| d.bg(p.grid_deleted))
             .when(

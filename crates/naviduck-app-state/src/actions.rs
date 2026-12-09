@@ -382,3 +382,15 @@ pub struct RunPluginCommand {
     pub plugin_id: SharedString,
     pub command_id: SharedString,
 }
+
+/// Opens or focuses a panel registered by an active plugin (`03-plugin-api.md` §7).
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenPluginPanel {
+    pub panel_key: SharedString,
+}
+
+/// Opens the Preferences window directly on the Plugins page.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenPluginsPreferences;

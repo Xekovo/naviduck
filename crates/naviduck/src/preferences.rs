@@ -25,14 +25,29 @@ use naviduck_ui::skin::{FormRow, confirm_with, form_note, heading, truncated};
 use naviduck_ui::{palette, tokens};
 use rust_i18n::t;
 
-struct PreferencesWindow(AnyWindowHandle);
+struct PreferencesWindow(AnyWindowHandle, Entity<Preferences>);
 impl Global for PreferencesWindow {}
 
-/// Opens the preferences (a single window).
+/// Opens the preferences (a single window) on the General page.
 pub fn open(cx: &mut App) {
-    if let Some(handle) = cx.try_global::<PreferencesWindow>().map(|w| w.0)
+    open_page(Page::General, cx);
+}
+
+/// Opens the preferences window directly on the Plugins page.
+pub fn open_plugins(cx: &mut App) {
+    open_page(Page::Plugins, cx);
+}
+
+fn open_page(page: Page, cx: &mut App) {
+    if let Some((handle, entity)) = cx
+        .try_global::<PreferencesWindow>()
+        .map(|w| (w.0, w.1.clone()))
         && cx.windows().contains(&handle)
     {
+        entity.update(cx, |prefs, cx| {
+            prefs.page = page;
+            cx.notify();
+        });
         if handle
             .update(cx, |_, window, _| window.activate_window())
             .is_err()
@@ -53,10 +68,10 @@ pub fn open(cx: &mut App) {
         window_bounds: Some(bounds),
         ..TitleBar::window_options()
     };
-    if let Ok((handle, _)) = gpui_kit::open_window(options, cx, |window, cx| {
-        cx.new(|cx| Preferences::new(window, cx))
+    if let Ok((handle, entity)) = gpui_kit::open_window(options, cx, |window, cx| {
+        cx.new(|cx| Preferences::new(page, window, cx))
     }) {
-        cx.set_global(PreferencesWindow(handle));
+        cx.set_global(PreferencesWindow(handle, entity));
     }
 }
 
@@ -118,7 +133,7 @@ struct Preferences {
 }
 
 impl Preferences {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&ConnectionStore::global(cx), |_, _, cx| cx.notify())
             .detach();
         let families = [ThemeFamily::Naviduck, ThemeFamily::Default];
@@ -199,7 +214,7 @@ impl Preferences {
         let query = query::QueryPrefs::new(window, cx);
         let plugins = cx.new(naviduck_plugin::PluginsPage::new);
         Self {
-            page: Page::General,
+            page,
             theme,
             records_per_page,
             grid_font_pt,
