@@ -4,9 +4,8 @@
 set -uo pipefail
 
 log="$(mktemp)"
-cargo test --workspace --no-fail-fast --color never >"$log" 2>&1
-status=$?
-cat "$log"
+cargo test --workspace --no-fail-fast --color never 2>&1 | tee "$log"
+status="${PIPESTATUS[0]}"
 
 python3 - "$log" <<'PY'
 import re

@@ -913,12 +913,14 @@ fn cell_formatters_display_bypass_raw_mode_preserve_copy_and_edit_and_unregister
         });
         window.focus(&grid.read(cx).focus_handle(cx), cx);
         window.render_frame(cx);
-        window.press("secondary-c", cx);
-        assert_eq!(
-            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
-            Some("1700000000")
-        );
+        window.dispatch_action(Box::new(naviduck_grid::grid::Copy), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert_eq!(copied.as_deref(), Some("1700000000"));
 
+    cx.update_window(handle, |_, window, cx| {
         // Raw Data mode bypasses all plugin formatters.
         grid.update(cx, |g, cx| g.set_raw_mode(true, cx));
         window.render_frame(cx);
