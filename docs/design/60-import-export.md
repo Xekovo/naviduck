@@ -509,7 +509,7 @@ flowchart TD
 - [x] `F-CONN-018`：`.ncx` 导入支持 Ver 1.1（Blowfish）/ Ver 1.2（AES-128-CBC，经 OpenSSL 交叉校验）与可选解密口令、嵌套组/属性/多配置/SSH/SSL 映射、未知驱动拒绝与不可读密文显式弹窗选择（清空导入/跳过，绝不静默丢密码），已归档全脱敏 `.ncx`/`.ndconn.json` fixture。（注：本地 `reference/` 无现成 `.ncx` 样本，部分 Navicat 版本分组 XML 变体仍标注 `待实测`；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `headless UI` + `目测`）
 
 **批次 C 验收**
-- [x] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/批边界暂停与停止及 `.transfer/export/<name>.json` 配置文件保存加载。[三库 10 万行 CSV 往返与停止保护](../pr/acceptance-m6-live.md) 已通过。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `100k 流式基准` + `目测`）
+- [x] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/批边界暂停与停止及 `.transfer/export/<name>.json` 配置文件保存加载。[三库 10 万行 CSV 往返与停止保护](../pr/acceptance-m6-live.md) 已通过；已记录 [SQLite 10 万行 CSV/XLSX 导出向导帧耗时与峰值内存](../pr/acceptance-m6-live.md#导出向导基准)。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `100k 流式基准` + `目测`）
 - [x] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、交互式固定宽度标尺/分隔符、XML 嵌套告警、格式选项实时日期样例、映射表与新建表（`is_new`）、1000 行类型推导与智能匹配、20 行预览、六种导入模式（无主键自动禁用键匹配模式）与 `441×222` 高级选项弹窗、执行统计、`WorkspaceEvent::DatabaseChanged` 联动刷新及 `.transfer/import/<name>.json` 配置文件保存加载。[三库六种导入模式、取消与回滚](../pr/acceptance-m6-live.md) 已通过。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `目测`）
 - [x] `fmt`、`clippy`、四项工程脚本、工作区回归、10 万行 CSV/XLSX 基准与浅深色截图见[批次 C 验收](../pr/acceptance-m6-batch-c.md)；三库 `NAVIDUCK_LIVE=1`、`cargo deny` 和 `cargo audit` 已在本地补验，见[实库收尾](../pr/acceptance-m6-live.md)。
 
