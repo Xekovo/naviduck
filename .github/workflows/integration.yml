@@ -38,7 +38,7 @@ jobs:
       - name: start databases
         run: docker compose up -d --wait mysql mariadb postgres ssh
       - name: live tests
-        run: NAVIDUCK_LIVE=1 cargo test -p naviduck-db -p naviduck-schema -p naviduck-query --lib --test live --locked
+        run: NAVIDUCK_LIVE=1 cargo test -p naviduck-db -p naviduck-schema -p naviduck-query -p naviduck-transfer --lib --test live --locked
       - name: stop databases
         if: always()
         run: docker compose down

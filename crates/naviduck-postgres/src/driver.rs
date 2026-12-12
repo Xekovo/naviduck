@@ -512,6 +512,14 @@ impl Relational for PgSession {
         .boxed()
     }
 
+    fn dump_table_ddl<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+    ) -> BoxFuture<'a, DbResult<naviduck_db::TableDumpDdl>> {
+        metadata::table_ddl(self, scope, table, true).boxed()
+    }
+
     fn read_export_batch<'a>(
         &'a mut self,
         scope: &'a Scope,

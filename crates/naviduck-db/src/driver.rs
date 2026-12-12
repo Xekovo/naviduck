@@ -371,6 +371,13 @@ macro_rules! recovering_execute {
     };
 }
 
+/// A table definition plus constraints that require all tables and their data to exist.
+#[derive(Default)]
+pub struct TableDumpDdl {
+    pub create: String,
+    pub after_data: Vec<String>,
+}
+
 pub trait Relational: Send {
     fn dialect(&self) -> Arc<dyn Dialect>;
     /// Execute once on the current physical session. Transport failures never replay the SQL.
@@ -434,6 +441,21 @@ pub trait Relational: Send {
         scope: &'a Scope,
         system: bool,
     ) -> BoxFuture<'a, DbResult<crate::outline::Outline>>;
+
+    /// Defaults to the ordinary catalog DDL for engines with inline foreign keys.
+    fn dump_table_ddl<'a>(
+        &'a mut self,
+        scope: &'a Scope,
+        table: &'a str,
+    ) -> BoxFuture<'a, DbResult<TableDumpDdl>> {
+        async move {
+            Ok(TableDumpDdl {
+                create: self.object_ddl(scope, ObjectKind::Table, table).await?,
+                after_data: Vec::new(),
+            })
+        }
+        .boxed()
+    }
 
     /// Reads one page of table rows with lossless typed values for SQL dump and data export.
     ///

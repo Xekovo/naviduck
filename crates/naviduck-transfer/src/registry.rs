@@ -1,5 +1,8 @@
 //! Format registry and command palette registration (`F-IO-004`).
 
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use gpui_kit::{App, BorrowAppContext as _};
 use naviduck_app_state::actions::{
     DumpSqlFile, ExportConnections, ImportConnections, OpenExportWizard, OpenImportWizard,
@@ -7,7 +10,10 @@ use naviduck_app_state::actions::{
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTitle, FormatEntry, FormatRegistry, Source,
-    TransferFormat,
+    StreamExporter, TransferFormat,
+};
+use naviduck_model::transfer::{
+    CancelFlag, ExportColumn, ExportValue, FormatOptions, TransferError, TransferStats,
 };
 use rust_i18n::t;
 
@@ -19,6 +25,56 @@ use crate::codec::sql::SqlFormat;
 use crate::codec::txt::TxtFormat;
 use crate::codec::xlsx::XlsxFormat;
 use crate::codec::xml::XmlFormat;
+use crate::pipeline::{PipelineExporter, PipelineImportSource};
+
+pub struct StreamExporterBridge {
+    pub inner: Box<dyn StreamExporter>,
+}
+
+impl PipelineExporter for StreamExporterBridge {
+    fn begin_object(&mut self, name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
+        self.inner.begin_object(name, columns)
+    }
+
+    fn write_rows(&mut self, rows: &[Vec<ExportValue>]) -> Result<u64, TransferError> {
+        self.inner.write_rows(rows)
+    }
+
+    fn end_object(&mut self) -> Result<(), TransferError> {
+        self.inner.end_object()
+    }
+
+    fn finish(self: Box<Self>) -> Result<TransferStats, TransferError> {
+        self.inner.finish()
+    }
+}
+
+pub struct FormatImportBridge {
+    pub format: Arc<dyn TransferFormat>,
+    pub path: PathBuf,
+    pub source_id: String,
+    pub options: FormatOptions,
+    pub encoding_label: String,
+}
+
+impl PipelineImportSource for FormatImportBridge {
+    fn stream_rows(
+        &mut self,
+        chunk_size: usize,
+        cancel: &CancelFlag,
+        on_chunk: &mut dyn FnMut(&[Vec<Option<String>>]) -> Result<(), TransferError>,
+    ) -> Result<u64, TransferError> {
+        self.format.stream_import_source(
+            &self.path,
+            &self.source_id,
+            &self.options,
+            &self.encoding_label,
+            chunk_size,
+            cancel,
+            on_chunk,
+        )
+    }
+}
 
 /// Registers all 8 built-in transfer formats (`txt`, `csv`, `xlsx`, `html`, `xml`, `json`,
 /// `sql`, `markdown`) and global transfer commands.

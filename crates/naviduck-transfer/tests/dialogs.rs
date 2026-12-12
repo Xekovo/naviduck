@@ -199,6 +199,17 @@ fn export_result_dialog_handles_selection_overwrite_and_blob_notice(cx: &mut Tes
 
 #[gpui_kit::test]
 fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppContext) {
+    run_sql_dialog(cx, false);
+}
+
+#[gpui_kit::test]
+fn large_script_frame_baseline(cx: &mut TestAppContext) {
+    if std::env::var("NAVIDUCK_M6_SPIKE").as_deref() == Ok("1") {
+        run_sql_dialog(cx, true);
+    }
+}
+
+fn run_sql_dialog(cx: &mut TestAppContext, large: bool) {
     let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-run-sql-{}", std::process::id()));
@@ -220,11 +231,18 @@ fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppConte
         .unwrap();
         s.close().await.unwrap();
     });
-    std::fs::write(
-        &sql_path,
-        "CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);\nINSERT INTO logs VALUES (1, 'ok');\n",
-    )
-    .unwrap();
+    {
+        use std::io::Write;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(&sql_path).unwrap());
+        if large {
+            let payload = "a;b".repeat(17 * 1024);
+            for _ in 0..1024 {
+                writeln!(file, "SELECT length('{payload}');").unwrap();
+            }
+        }
+        writeln!(file, "CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);\nINSERT INTO logs VALUES (1, 'ok');").unwrap();
+        file.flush().unwrap();
+    }
 
     init_app(cx, &tmp);
     let conn_id = cx.update(|cx| {
@@ -279,9 +297,35 @@ fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppConte
     })
     .unwrap();
 
-    wait(cx, "run sql finishes and notifies workspace", |_| {
-        db_changed.get()
-    });
+    if large {
+        use std::time::Instant;
+        let start = Instant::now();
+        let mut times = Vec::new();
+        let tick = Duration::from_millis(16);
+        while !db_changed.get() {
+            assert!(start.elapsed() < Duration::from_secs(120));
+            let frame = Instant::now();
+            cx.executor().advance_clock(tick);
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| window.render_frame(cx))
+                .unwrap();
+            times.push(frame.elapsed());
+            std::thread::sleep(tick);
+        }
+        times.sort_unstable();
+        eprintln!(
+            "SQL dialog: {} bytes, {:?} elapsed, {} frames, p95 {:?}, max {:?}",
+            sql_path.metadata().unwrap().len(),
+            start.elapsed(),
+            times.len(),
+            times[times.len() * 95 / 100],
+            times.last().unwrap()
+        );
+    } else {
+        wait(cx, "run sql finishes and notifies workspace", |_| {
+            db_changed.get()
+        });
+    }
 
     // Verify table created in SQLite
     let rows = runtime::runtime().block_on(async {
