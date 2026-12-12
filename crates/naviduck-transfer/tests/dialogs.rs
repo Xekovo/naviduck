@@ -199,6 +199,57 @@ fn export_result_dialog_handles_selection_overwrite_and_blob_notice(cx: &mut Tes
 
 #[gpui_kit::test]
 fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppContext) {
+    run_sql_dialog(cx, false);
+}
+
+#[gpui_kit::test]
+fn large_script_frame_baseline(cx: &mut TestAppContext) {
+    if std::env::var("NAVIDUCK_M6_SPIKE").as_deref() == Ok("1") {
+        run_sql_dialog(cx, true);
+    }
+}
+
+fn sample_frames(
+    cx: &mut TestAppContext,
+    handle: gpui_kit::AnyWindowHandle,
+    label: &str,
+    done: impl Fn(&mut Window) -> bool,
+) {
+    use std::time::Instant;
+    let start = Instant::now();
+    let mut times = Vec::new();
+    let tick = Duration::from_millis(16);
+    loop {
+        assert!(
+            start.elapsed() < Duration::from_secs(120),
+            "{label} timed out"
+        );
+        let frame = Instant::now();
+        cx.executor().advance_clock(tick);
+        cx.run_until_parked();
+        let finished = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                done(window)
+            })
+            .unwrap();
+        times.push(frame.elapsed());
+        if finished {
+            break;
+        }
+        std::thread::sleep(tick);
+    }
+    times.sort_unstable();
+    eprintln!(
+        "{label}, {:?} elapsed, {} frames, p95 {:?}, max {:?}",
+        start.elapsed(),
+        times.len(),
+        times[(times.len() * 95).div_ceil(100) - 1],
+        times.last().unwrap()
+    );
+}
+
+fn run_sql_dialog(cx: &mut TestAppContext, large: bool) {
     let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-run-sql-{}", std::process::id()));
@@ -220,11 +271,18 @@ fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppConte
         .unwrap();
         s.close().await.unwrap();
     });
-    std::fs::write(
-        &sql_path,
-        "CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);\nINSERT INTO logs VALUES (1, 'ok');\n",
-    )
-    .unwrap();
+    {
+        use std::io::Write;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(&sql_path).unwrap());
+        if large {
+            let payload = "a;b".repeat(17 * 1024);
+            for _ in 0..1024 {
+                writeln!(file, "SELECT length('{payload}');").unwrap();
+            }
+        }
+        writeln!(file, "CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);\nINSERT INTO logs VALUES (1, 'ok');").unwrap();
+        file.flush().unwrap();
+    }
 
     init_app(cx, &tmp);
     let conn_id = cx.update(|cx| {
@@ -279,9 +337,14 @@ fn run_sql_dialog_executes_file_and_emits_database_changed(cx: &mut TestAppConte
     })
     .unwrap();
 
-    wait(cx, "run sql finishes and notifies workspace", |_| {
-        db_changed.get()
-    });
+    if large {
+        let label = format!("SQL dialog: {} bytes", sql_path.metadata().unwrap().len());
+        sample_frames(cx, handle, &label, |_| db_changed.get());
+    } else {
+        wait(cx, "run sql finishes and notifies workspace", |_| {
+            db_changed.get()
+        });
+    }
 
     // Verify table created in SQLite
     let rows = runtime::runtime().block_on(async {
@@ -700,6 +763,51 @@ fn export_result_dialog_registers_eight_formats_and_exports_json_xlsx(cx: &mut T
 
 #[gpui_kit::test]
 fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut TestAppContext) {
+    run_export_dialog(cx, None);
+}
+
+#[gpui_kit::test]
+fn large_export_frame_baseline(cx: &mut TestAppContext) {
+    if let Ok(format) = std::env::var("NAVIDUCK_M6_EXPORT_SPIKE") {
+        assert!(matches!(format.as_str(), "csv" | "xlsx"));
+        run_export_dialog(cx, Some(&format));
+    }
+}
+
+fn verify_large_export(path: &std::path::Path, format: &str) {
+    use calamine::DataType as _;
+    use std::io::BufRead as _;
+    if format == "csv" {
+        let file = std::fs::File::open(path).unwrap();
+        let mut lines = std::io::BufReader::new(file).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), "id,email");
+        for id in 1..=100_000 {
+            assert_eq!(
+                lines.next().unwrap().unwrap(),
+                format!("{id},user{id}@test.io")
+            );
+        }
+        assert!(lines.next().is_none());
+    } else {
+        let mut book: calamine::Xlsx<_> = calamine::open_workbook(path).unwrap();
+        let mut cells = book.worksheet_cells_reader("users").unwrap();
+        for id in 0..=100_000 {
+            let values = if id == 0 {
+                ["id".into(), "email".into()]
+            } else {
+                [id.to_string(), format!("user{id}@test.io")]
+            };
+            for (col, expected) in values.into_iter().enumerate() {
+                let cell = cells.next_cell().unwrap().unwrap();
+                assert_eq!(cell.get_position(), (id, col as u32));
+                assert_eq!(cell.get_value().as_string().unwrap(), expected);
+            }
+        }
+        assert!(cells.next_cell().unwrap().is_none());
+    }
+}
+
+fn run_export_dialog(cx: &mut TestAppContext, spike: Option<&str>) {
     let _home_guard = NAVIDUCK_HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.executor().allow_parking();
     let tmp = std::env::temp_dir().join(format!("naviduck-ui-exp-wiz-{}", std::process::id()));
@@ -724,9 +832,14 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
         rel.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
             .await
             .unwrap();
-        rel.execute("INSERT INTO users VALUES (1, 'alice@test.io')")
-            .await
-            .unwrap();
+        rel.execute(if spike.is_some() {
+            "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE i<100000)
+             INSERT INTO users SELECT i, 'user' || i || '@test.io' FROM ids"
+        } else {
+            "INSERT INTO users VALUES (1, 'alice@test.io')"
+        })
+        .await
+        .unwrap();
         s.close().await.unwrap();
     });
 
@@ -759,31 +872,36 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
         cx.update(|cx| Sessions::global(cx).read(cx).state(&conn_id).is_open())
     });
 
-    // Narrow 800x500 viewport to verify responsive dialog sizing/scrolling.
-    let handle = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // raw-px: minimum app viewport width/height regression test.
-                    size(px(800.), px(500.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| cx.new(|_| Host),
-        )
-        .unwrap()
-        .0
-    });
+    let (handle, tables, queries) = if spike.is_some() {
+        (open_host_window(cx), vec!["users".into()], Vec::new())
+    } else {
+        // Narrow viewport regression for the saved-query workflow.
+        let narrow = cx.update(|cx| {
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Default::default(),
+                        // raw-px: minimum app viewport width/height regression test.
+                        size(px(800.), px(500.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| cx.new(|_| Host),
+            )
+            .unwrap()
+            .0
+        });
+        (narrow, Vec::new(), vec!["vip_users".into()])
+    };
 
     cx.update_window(handle, |_, window, cx| {
         naviduck_transfer::open_export_wizard(
             naviduck_app_state::actions::OpenExportWizard {
                 scope: Some(scope.clone()),
-                tables: Vec::new(),
+                tables,
                 views: Vec::new(),
-                queries: vec!["vip_users".into()],
+                queries,
             },
             window,
             cx,
@@ -793,7 +911,15 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
     cx.run_until_parked();
 
     let out_dir_str = out_dir.to_string_lossy().into_owned();
-    // Step 1 (csv default) -> Step 2
+    if spike == Some("xlsx") {
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("ew-fmt-xlsx", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    // Step 1 -> Step 2
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         window.click("ew-next", cx);
@@ -821,6 +947,26 @@ fn export_wizard_runs_query_skip_narrow_viewport_and_profile_save_load(cx: &mut 
     })
     .unwrap();
     cx.run_until_parked();
+
+    if let Some(format) = spike {
+        for button in ["ew-next", "ew-next", "ew-next", "ew-start"] {
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click(button, cx);
+            })
+            .unwrap();
+        }
+        sample_frames(
+            cx,
+            handle,
+            &format!("Export wizard: 100k {format}"),
+            |window| window.try_find("ew-reveal").is_some(),
+        );
+        verify_large_export(&out_dir.join(format!("users.{format}")), format);
+        let _ = std::fs::remove_dir_all(&tmp);
+        return;
+    }
 
     // Advance Step 2 -> Step 3 auto-skipped -> Step 4 Options!
     cx.update_window(handle, |_, window, cx| {

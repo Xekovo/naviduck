@@ -686,6 +686,7 @@ async fn run_dump_pipeline(
     }
 
     // 5. Phase 2: Tables (DDL + optional data)
+    let mut after_data = Vec::new();
     for table in &ordered_tables {
         check_cancel(cancel)?;
         let dumped_ddl = dump_single_ddl(
@@ -700,7 +701,8 @@ async fn run_dump_pipeline(
             on_event,
         )
         .await?;
-        if dumped_ddl {
+        if let Some(deferred) = dumped_ddl {
+            after_data.extend(deferred);
             report.tables_dumped += 1;
             if config.mode == DumpMode::StructureAndData {
                 dump_table_data(
@@ -744,6 +746,12 @@ async fn run_dump_pipeline(
             enc.bytes_written(),
             idx_name,
         );
+    }
+
+    for statement in after_data {
+        check_cancel(cancel)?;
+        enc.write_str(&statement)?;
+        enc.write_str("\n")?;
     }
 
     // 7. Phase 4: Views and materialized views
@@ -862,9 +870,18 @@ async fn dump_single_ddl(
     enc: &mut DumpSink<'_>,
     report: &mut DumpSqlReport,
     on_event: &mut (dyn FnMut(DumpSqlEvent) + Send),
-) -> Result<bool, TransferError> {
-    let ddl = match rel.object_ddl(scope, kind, name).await {
-        Ok(sql) => sql,
+) -> Result<Option<Vec<String>>, TransferError> {
+    let definition = if kind == ObjectKind::Table {
+        rel.dump_table_ddl(scope, name)
+            .await
+            .map(|ddl| (ddl.create, ddl.after_data))
+    } else {
+        rel.object_ddl(scope, kind, name)
+            .await
+            .map(|ddl| (ddl, Vec::new()))
+    };
+    let (ddl, deferred) = match definition {
+        Ok(ddl) => ddl,
         Err(err) => {
             record_skip(
                 report,
@@ -873,7 +890,7 @@ async fn dump_single_ddl(
                 name,
                 format!("DDL unavailable: {err}"),
             );
-            return Ok(false);
+            return Ok(None);
         }
     };
     let trimmed = ddl.trim();
@@ -885,7 +902,7 @@ async fn dump_single_ddl(
             name,
             "empty DDL returned by server".into(),
         );
-        return Ok(false);
+        return Ok(None);
     }
 
     enc.write_str(&format!("-- {}: {name}\n", kind.key()))?;
@@ -899,7 +916,7 @@ async fn dump_single_ddl(
     enc.write_str(&formatted)?;
     enc.write_str("\n")?;
     report.objects_dumped += 1;
-    Ok(true)
+    Ok(Some(deferred))
 }
 
 #[allow(clippy::too_many_arguments)]

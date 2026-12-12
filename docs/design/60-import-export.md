@@ -198,7 +198,7 @@ flowchart TD
 
 1. **大文件流式处理**：
    - 导出/转储采用「游标/分页拉取 → 格式化 → `BufWriter`（64 KiB 缓冲）直接落盘」流水线，内存仅保留单批数据（默认 1,000 行/批，可根据大 LOB 行自动缩批），不将整表或整份输出拼成单个 `String`。
-   - 导入/运行 SQL 文件采用「`BufReader` 分块读取 + 编码解码器 + 增量语句/记录切分」，不调用 `std::fs::read_to_string` 整文件读入。
+   - 导入/运行 SQL 文件采用「`BufReader` 分块读取 + 编码解码器 + 增量语句/记录切分」，不调用 `std::fs::read_to_string` 整文件读入。导入管线按 500 行请求一批，后台读取与写库间的有界队列最多缓存两批，批结束时报告进度、检查停止状态。
 2. **编码与 BOM 处理**：
    - 通过 `encoding_rs`（已在 `Cargo.lock` 中）统一支持：UTF-8（可选 BOM）、UTF-16LE、UTF-16BE、GB18030、GBK、Big5、Shift_JIS、EUC-KR、ISO-8859-1、Windows-1252。
    - **读取检测优先级**：① 显式 BOM 字节序（`EF BB BF` UTF-8、`FF FE` UTF-16LE、`FE FF` UTF-16BE）→ ② 用户显式指定的编码（默认 Auto / UTF-8）→ ③ 严格 UTF-8 校验失败时**明确报错提示选择编码**，禁止静默用 `U+FFFD` 替换损坏字符并写入数据库（运行 SQL 文件/导入时出现解码错误必须立即暴露）。
@@ -258,7 +258,7 @@ flowchart TD
   2. **前置会话设置**（通过 `Dialect::dump_prologue_sql(disable_fk)`）：例如 MySQL 的 `SET NAMES utf8mb4; SET FOREIGN_KEY_CHECKS = 0;`，SQLite 的 `PRAGMA foreign_keys = OFF;`，PG 按需设置安全搜索路径等。
   3. **结构 DDL 顺序**（受 `Relational::object_kinds()` 与能力约束）：
      - 先序列 / 自定义类型 / 域（PG / DM / Oracle 等，避免建表默认值引用不存在的序列或类型）；
-     - 再表（按外键拓扑排序——无环按被引用表在前、有环时靠前置关闭外键或将 `ALTER TABLE ... ADD CONSTRAINT FOREIGN KEY` 拆到表数据之后，视方言能力而定）：每张表按选项先写 `Dialect::drop_if_exists_sql`，再写 `Relational::object_ddl` 获取的 `CREATE TABLE`（SQLite 跳过 `sqlite_sequence` 的 `CREATE TABLE` 避免语法报错）；
+     - 再表（按外键拓扑排序——无环按被引用表在前、有环时靠前置关闭外键或将 `ALTER TABLE ... ADD CONSTRAINT FOREIGN KEY` 拆到表数据之后，视方言能力而定）：每张表按选项先写 `Dialect::drop_if_exists_sql`，再写 `Relational::dump_table_ddl` 获取的 `CREATE TABLE`（默认沿用 `object_ddl`，PG 另返回延后执行的外键）（SQLite 跳过 `sqlite_sequence` 的 `CREATE TABLE` 避免语法报错）；
      - 独立索引（当 `DialectFeatures::standalone_indexes` 且 `object_ddl` 未内联时）；
      - 表数据（仅「结构 + 数据」模式）；
      - 视图、实体化视图（按依赖或安全顺序）；
@@ -269,7 +269,7 @@ flowchart TD
   - 转义规则全部委托给 `Dialect`：
     - `NULL` → `NULL`；
     - 字符串 → `Dialect::string_literal`（正确处理单引号翻倍、反斜杠、控制字符/换行；当文本含 NUL `\0` 且 `DialectFeatures::text_rejects_nul` 如 PostgreSQL 时，显式报错拒绝或跳过，不静默截断）；
-    - 二进制 / BLOB / `bytea` / `RAW` → `Dialect::binary_literal(&bytes)`（如 MySQL `0x...`、PG `'\\x...'::bytea`、SQLite `X'...'`、Oracle `HEXTORAW('...')`、MSSQL/DM `0x...`）；
+    - 二进制 / BLOB / `bytea` / `RAW` → `Dialect::blob_literal(&bytes)`（如 MySQL 非空 `0x...`、空值 `X''`、PG `'\\x...'::bytea`、SQLite `X'...'`、Oracle `HEXTORAW('...')`、MSSQL/DM `0x...`）；
     - 日期时间 / 数值 → 原样保留精度与小数秒/时区，不经 IEEE-754 浮点精度损毁高精度 `DECIMAL`/`NUMERIC`（保持十进制字符串直出或按类型引用）；
     - 事务与批量 `INSERT`：每张表数据按扩展插入大小上限（默认 256 KB，可配置，单行超限时退化为单条 `INSERT`）分批；方言支持时可选 `BEGIN ... COMMIT` 包裹每表或每批数据以加速回放。
 - **事务一致性**：
@@ -433,7 +433,7 @@ flowchart TD
     - 遇到错误时继续
 - **步骤 8 — 保存并开始**（`ImportWizardStartImportModule`）：
   - 建表：若步骤 5 标记为「新表」，先通过 `Dialect` 能力（与 `naviduck-schema` 共用标识符引号和类型拼写）生成并执行 `CREATE TABLE`（建表失败时立即停止该表导入并记入错误日志，**不向不存在的表发成千上万条失败 INSERT**）。
-  - 执行流：在独占操作会话上执行（遵循 `05-architecture-foundations.md` 不重放规则）；当未勾选「遇到错误时继续」且方言事务可控时，尽量包在批事务/整表事务内以便失败回滚（明确提醒不支持事务 DDL 的库新建表本身不可回滚）。
+  - 执行流：在独占操作会话上执行（遵循 `05-architecture-foundations.md` 不重放规则）；对支持事务的表，将每表写入（含 Copy 的 `DELETE`）放在同一事务内。「遇到错误时继续」只跳过可恢复的行错误；遇到源读取失败或停止时，即使勾选继续也回滚当前表，不撤销前面已提交的表。回滚成功后保留已处理数与错误数，撤销本表的增删改计数。非事务 DDL 创建的表本身不可回滚。
   - 统计面板：`Table: i/n`、`Added`、`Updated`、`Deleted`、`Processed`、`Error`、`Time`、滚动错误日志与进度条。
   - 完成后：发送 `Workspace::database_changed` 刷新对象树与打开的查看器；支持「保存 / 另存为」配置文件至 `profiles/<conn_id>/.transfer/import/<名称>.json`。
 
@@ -499,27 +499,27 @@ flowchart TD
 ### 6.2 验收清单（分批勾选）
 
 **批次 A 验收**
-- [x] `F-QRY-015`：支持 UTF-8 / UTF-8 BOM / UTF-16LE / UTF-16BE / GB18030 / GBK / Big5 / Shift_JIS / EUC-KR / ISO-8859-1 / Windows-1252 严格编解码（拒绝损坏字节与不可映射字符）；流式切分执行 `ScriptSplitter` 与 `spans` 全方言等价；取消、遇错继续、`AUTOCOMMIT=0`（含 PG `errors_abort_transaction` 保存点隔离）、连接关闭/重开终止与 `outcome_unknown` 不重放均通过单测、SQLite 实库及 headless UI 校验。（注：本机未启用 Docker 守护进程，MySQL/MariaDB/PG 容器实库与 50 MB 压测暂记录为未测项；见 `../pr/acceptance-m6-batch-a.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
+- [x] `F-QRY-015`：支持 UTF-8 / UTF-8 BOM / UTF-16LE / UTF-16BE / GB18030 / GBK / Big5 / Shift_JIS / EUC-KR / ISO-8859-1 / Windows-1252 严格编解码（拒绝损坏字节与不可映射字符）；流式切分执行 `ScriptSplitter` 与 `spans` 全方言等价；取消、遇错继续、`AUTOCOMMIT=0`（含 PG `errors_abort_transaction` 保存点隔离）、连接关闭/重开终止与 `outcome_unknown` 不重放均通过单测、SQLite 实库及 headless UI 校验。[三库事务、断连与 51 MiB 脚本基准](../pr/acceptance-m6-live.md) 已通过。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `目测`）
 - [x] `F-IO-003`：表查看器与查询结果网格支持当前结果/选区导出为 CSV 与 SQL `INSERT`；覆盖确认与同目录临时文件原子写保护生效；NoSQL 结果拒绝 SQL 格式；SQLite `(BLOB) N bytes` 占位单元格显示显式警告。（验证：`单测` + `headless UI` + `目测`）
 - [x] `FormatRegistry` 在 `naviduck-app-state` 就绪，M6 仅以 `Source::Builtin` 注册且无 feature 间循环依赖；纯逻辑子模块不含 `gpui_kit` / `naviduck-app-state` 引用。（验证：`单测` + `scripts/check-deps.sh`）
 
 **批次 B 验收**
-- [x] `F-QRY-016`：`Relational::read_export_batch` 已在全部 6 个关系驱动实现无损读取；SQLite 实库「转储 → 新建空库 `F-QRY-015` 运行回放」（含外键拓扑序、视图、触发器、无损 BLOB `X'...'`、中文与 NULL）及 DM8/MSSQL/Oracle 能力驱动转储与不支持对象显式跳过日志均通过单测、集成测试、headless UI 与浅深色截图目测。（注：本机未启用 Docker 守护进程，MySQL/MariaDB/PG 容器实库往返暂留待 CI/Docker 环境复验；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
+- [x] `F-QRY-016`：`Relational::read_export_batch` 已在全部 6 个关系驱动实现无损读取；SQLite 实库「转储 → 新建空库 `F-QRY-015` 运行回放」（含外键拓扑序、视图、触发器、无损 BLOB `X'...'`、中文与 NULL）及 DM8/MSSQL/Oracle 能力驱动转储与不支持对象显式跳过日志均通过单测、集成测试、headless UI 与浅深色截图目测。[三库空库回放，覆盖空 BLOB 与外键环](../pr/acceptance-m6-live.md) 已通过。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `目测`）
 - [x] `F-CONN-017`：连接导出/导入保留 `profiles + active` 与祖先组层级；勾选「导出密码」支持 Argon2id + XChaCha20-Poly1305 口令加密及空口令明文二次确认，导入覆盖版本/格式/组环校验、跨 profile 全量重加密、主密码解锁、ID 重映射、冲突处理（跳过/替换/保留两者/取消/全部应用）及替换已开连接重连提示，全部通过单测、fixture 回归、headless UI 与浅深色截图目测。（验证：`单测` + `headless UI` + `目测`）
 - [x] `F-CONN-018`：`.ncx` 导入支持 Ver 1.1（Blowfish）/ Ver 1.2（AES-128-CBC，经 OpenSSL 交叉校验）与可选解密口令、嵌套组/属性/多配置/SSH/SSL 映射、未知驱动拒绝与不可读密文显式弹窗选择（清空导入/跳过，绝不静默丢密码），已归档全脱敏 `.ncx`/`.ndconn.json` fixture。（注：本地 `reference/` 无现成 `.ncx` 样本，部分 Navicat 版本分组 XML 变体仍标注 `待实测`；见 `../pr/acceptance-m6-batch-b.md`。）（验证：`单测` + `headless UI` + `目测`）
 
 **批次 C 验收**
-- [x] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/批边界暂停与停止及 `.transfer/export/<name>.json` 配置文件保存加载。（注：本机未启动 Docker 守护进程，MySQL/MariaDB/PG 容器实库复验留待 CI；见 `../pr/acceptance-m6-batch-c.md`。）（验证：`单测` + `SQLite` + `headless UI` + `100k 流式基准` + `目测`）
-- [x] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、交互式固定宽度标尺/分隔符、XML 嵌套告警、格式选项实时日期样例、映射表与新建表（`is_new`）、1000 行类型推导与智能匹配、20 行预览、六种导入模式（无主键自动禁用键匹配模式）与 `441×222` 高级选项弹窗、执行统计、`WorkspaceEvent::DatabaseChanged` 联动刷新及 `.transfer/import/<name>.json` 配置文件保存加载。（注：同上，MySQL/MariaDB/PG 6 模式容器实库待 CI 复验；见 `../pr/acceptance-m6-batch-c.md`。）（验证：`单测` + `SQLite` + `headless UI` + `目测`）
-- [x] 全量本地静态与功能检查（`fmt`、`clippy`、`check-deps.sh`、`check-dialect-branches.sh`、`check-i18n.sh`、`check-raw-px.sh`、`cargo test`、10 万行 CSV/XLSX 基准、浅深色截图目测通过并附验收记录 `../pr/acceptance-m6-batch-c.md`；`cargo deny` / `audit` 与 Docker 容器 `NAVIDUCK_LIVE=1` 由 CI 执行，新增 crate 均已按 `Cargo.toml` / `Cargo.lock` 核对为 MIT / Apache-2.0 / CC0-1.0 无 GPL）。（验证：`本地全检` + `目测`；`CI 待跑`）
+- [x] `F-IO-002`：五步导出向导覆盖 8 种内置格式、保存路径与时间戳、字段选择（已保存查询自动跳过，无标题查询不列入）、附加选项、进度/批边界暂停与停止及 `.transfer/export/<name>.json` 配置文件保存加载。[三库 10 万行 CSV 往返与停止保护](../pr/acceptance-m6-live.md) 已通过；已记录 [SQLite 10 万行 CSV/XLSX 导出向导帧耗时与峰值内存](../pr/acceptance-m6-live.md#导出向导基准)。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `100k 流式基准` + `目测`）
+- [x] `F-IO-001`：八步导入向导覆盖 TXT/CSV/Excel/XML/JSON、交互式固定宽度标尺/分隔符、XML 嵌套告警、格式选项实时日期样例、映射表与新建表（`is_new`）、1000 行类型推导与智能匹配、20 行预览、六种导入模式（无主键自动禁用键匹配模式）与 `441×222` 高级选项弹窗、执行统计、`WorkspaceEvent::DatabaseChanged` 联动刷新及 `.transfer/import/<name>.json` 配置文件保存加载。[三库六种导入模式、取消与回滚](../pr/acceptance-m6-live.md) 已通过。（验证：`三库实测` + `单测` + `SQLite` + `headless UI` + `目测`）
+- [x] `fmt`、`clippy`、四项工程脚本、工作区回归、10 万行 CSV/XLSX 基准与浅深色截图见[批次 C 验收](../pr/acceptance-m6-batch-c.md)；三库 `NAVIDUCK_LIVE=1`、`cargo deny` 和 `cargo audit` 已在本地补验，见[实库收尾](../pr/acceptance-m6-live.md)。
 
-### 6.3 `docs/progress.md` 待更新功能行（随各代码批次转正）
+### 6.3 功能批次与验收对照（实际进度见 [progress.md](../progress.md)）
 
 | 功能编号 | 名称 | 归属批次 | 代码落地前状态 | 完成后目标状态与验证要求 |
 | --- | --- | --- | --- | --- |
 | `F-QRY-015` | 运行 SQL 文件 | A | 未开始 | 完成；单测 + 三库/SQLite 实库 + headless UI + 浅深色截图 |
 | `F-IO-003` | 导出结果集 | A | 未开始 | 完成（A 批含 CSV/SQL，C 批补全格式）；单测 + headless UI + 截图 |
-| `F-IO-004` | 插件格式（M6 注册表部分） | A / C | 未开始 | 部分（M6 注册表与内置格式完成；JS 插件加载留 M5）；单测 |
+| `F-IO-004` | 插件格式 | A / C、M5 切片 2 | 未开始 | 完成；注册表与内置格式单测、JS 插件格式桥接回归 |
 | `F-QRY-016` | 转储 SQL 文件 | B | 未开始 | 完成；转储→回放实库回归 + 单测 + headless UI + 截图 |
 | `F-CONN-017` | 导出与导入连接 | B | 未开始 | 完成；加密/重映射/冲突单测与 headless UI + 截图 |
 | `F-CONN-018` | 导入 Navicat `.ncx` | B | 未开始 | 完成；脱敏 `.ncx` fixture 单测 + 坏密文守卫回归 + 截图 |

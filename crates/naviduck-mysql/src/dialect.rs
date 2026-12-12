@@ -136,6 +136,9 @@ impl Dialect for MysqlDialect {
         "SET autocommit = 0"
     }
     fn blob_literal(&self, bytes: &[u8]) -> String {
+        if bytes.is_empty() {
+            return "X''".into();
+        }
         format!("0x{}", naviduck_sql::dialect::encode_upper_hex(bytes))
     }
     fn dump_prologue_sql(&self, disable_fk: bool) -> Vec<String> {

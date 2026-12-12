@@ -291,76 +291,98 @@ pub async fn object_ddl<R: Relational + ?Sized>(
                 }
             ))
         }
-        ObjectKind::Table => {
-            let cols = metadata::query(
-                r,
-                &format!(
-                    "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(ad.adbin, ad.adrelid) \
-                     FROM pg_attribute a LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum \
-                     WHERE a.attrelid = {regclass}::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
-                ),
-            )
-            .await?;
-            let cons = metadata::query(
-                r,
-                &format!(
-                    "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = {regclass}::regclass \
-                     ORDER BY contype DESC, conname"
-                ),
-            )
-            .await?;
-            let idx = metadata::query(
-                r,
-                &format!(
-                    "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i \
-                     WHERE i.indrelid = {regclass}::regclass AND NOT i.indisprimary \
-                     AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid)"
-                ),
-            )
-            .await?;
-            let comment = first(
-                metadata::query(
-                    r,
-                    &format!("SELECT obj_description({regclass}::regclass, 'pg_class')"),
-                )
-                .await?,
-            );
-            let mut lines: Vec<String> = cols
-                .rows
-                .iter()
-                .map(|row| {
-                    let mut line = format!("  {} {}", d.quote_ident(&cell(row, 0)), cell(row, 1));
-                    if cell(row, 2) == "t" {
-                        line.push_str(" NOT NULL");
-                    }
-                    let default = cell(row, 3);
-                    if !default.is_empty() {
-                        line.push_str(&format!(" DEFAULT {default}"));
-                    }
-                    line
-                })
-                .collect();
-            lines.extend(cons.rows.iter().map(|row| {
-                format!(
-                    "  CONSTRAINT {} {}",
-                    d.quote_ident(&cell(row, 0)),
-                    cell(row, 1)
-                )
-            }));
-            let mut ddl = format!("CREATE TABLE {target} (\n{}\n);", lines.join(",\n"));
-            for row in &idx.rows {
-                ddl.push_str(&format!("\n{};", cell(row, 0)));
-            }
-            if !comment.is_empty() {
-                ddl.push_str(&format!(
-                    "\nCOMMENT ON TABLE {target} IS {};",
-                    d.string_literal(&comment)
-                ));
-            }
-            Ok(ddl)
-        }
+        ObjectKind::Table => Ok(table_ddl(r, scope, name, false).await?.create),
         other => Err(metadata::unsupported(other)),
     }
+}
+
+pub async fn table_ddl<R: Relational + ?Sized>(
+    r: &mut R,
+    scope: &Scope,
+    name: &str,
+    defer_foreign_keys: bool,
+) -> DbResult<naviduck_db::TableDumpDdl> {
+    let d = r.dialect();
+    let target = d.qualified(scope, name);
+    let regclass = d.string_literal(&target);
+    let cols = metadata::query(
+        r,
+        &format!(
+            "SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, pg_get_expr(ad.adbin, ad.adrelid) \
+             FROM pg_attribute a LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum \
+             WHERE a.attrelid = {regclass}::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum"
+        ),
+    )
+    .await?;
+    let cons = metadata::query(
+        r,
+        &format!(
+            "SELECT conname, pg_get_constraintdef(oid), contype FROM pg_constraint WHERE conrelid = {regclass}::regclass \
+             ORDER BY contype DESC, conname"
+        ),
+    )
+    .await?;
+    let idx = metadata::query(
+        r,
+        &format!(
+            "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i \
+             WHERE i.indrelid = {regclass}::regclass AND NOT i.indisprimary \
+             AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid)"
+        ),
+    )
+    .await?;
+    let comment = metadata::query(
+        r,
+        &format!("SELECT obj_description({regclass}::regclass, 'pg_class')"),
+    )
+    .await?;
+    let comment = comment
+        .rows
+        .first()
+        .map(|row| cell(row, 0))
+        .unwrap_or_default();
+    let mut lines: Vec<String> = cols
+        .rows
+        .iter()
+        .map(|row| {
+            let mut line = format!("  {} {}", d.quote_ident(&cell(row, 0)), cell(row, 1));
+            if cell(row, 2) == "t" {
+                line.push_str(" NOT NULL");
+            }
+            let default = cell(row, 3);
+            if !default.is_empty() {
+                line.push_str(&format!(" DEFAULT {default}"));
+            }
+            line
+        })
+        .collect();
+    let mut after_data = Vec::new();
+    for row in &cons.rows {
+        let clause = format!(
+            "CONSTRAINT {} {}",
+            d.quote_ident(&cell(row, 0)),
+            cell(row, 1)
+        );
+        if defer_foreign_keys && cell(row, 2) == "f" {
+            after_data.push(format!("ALTER TABLE {target} ADD {clause};"));
+        } else {
+            lines.push(format!("  {clause}"));
+        }
+    }
+    let mut ddl = format!("CREATE TABLE {target} (\n{}\n);", lines.join(",\n"));
+    for row in &idx.rows {
+        ddl.push_str(&format!("\n{};", cell(row, 0)));
+    }
+    if !comment.is_empty() {
+        ddl.push_str(&format!(
+            "\nCOMMENT ON TABLE {target} IS {};",
+            d.string_literal(&comment)
+        ));
+    }
+    Ok(naviduck_db::TableDumpDdl {
+        create: ddl,
+        after_data,
+    })
 }
 
 pub async fn table_columns<R: Relational + ?Sized>(

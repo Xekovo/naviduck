@@ -5,68 +5,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{App, Pixels, SharedString, Window};
-use naviduck_app_state::registry::{FormatRegistry, StreamExporter, TransferFormat};
+use naviduck_app_state::registry::{FormatRegistry, TransferFormat};
 use naviduck_app_state::store::ConnectionStore;
 use naviduck_app_state::workspace::Workspace;
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::{
-    BinaryEncoding, CancelFlag, DateOrder, ExportColumn, ExportValue, FormatOptions, ImportMode,
-    TransferError, TransferStats,
-};
+use naviduck_model::transfer::{BinaryEncoding, DateOrder, ImportMode};
 use naviduck_session::sessions::Sessions;
 use naviduck_ui::tokens::{self, Pt};
 use rust_i18n::t;
 
-use crate::pipeline::{PipelineExporter, PipelineImportSource};
-
-pub(crate) struct StreamExporterBridge {
-    pub inner: Box<dyn StreamExporter>,
-}
-
-impl PipelineExporter for StreamExporterBridge {
-    fn begin_object(&mut self, name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
-        self.inner.begin_object(name, columns)
-    }
-
-    fn write_rows(&mut self, rows: &[Vec<ExportValue>]) -> Result<u64, TransferError> {
-        self.inner.write_rows(rows)
-    }
-
-    fn end_object(&mut self) -> Result<(), TransferError> {
-        self.inner.end_object()
-    }
-
-    fn finish(self: Box<Self>) -> Result<TransferStats, TransferError> {
-        self.inner.finish()
-    }
-}
-
-pub(crate) struct FormatImportBridge {
-    pub format: Arc<dyn TransferFormat>,
-    pub path: PathBuf,
-    pub source_id: String,
-    pub options: FormatOptions,
-    pub encoding_label: String,
-}
-
-impl PipelineImportSource for FormatImportBridge {
-    fn stream_rows(
-        &mut self,
-        chunk_size: usize,
-        cancel: &CancelFlag,
-        on_chunk: &mut dyn FnMut(&[Vec<Option<String>>]) -> Result<(), TransferError>,
-    ) -> Result<u64, TransferError> {
-        self.format.stream_import_source(
-            &self.path,
-            &self.source_id,
-            &self.options,
-            &self.encoding_label,
-            chunk_size,
-            cancel,
-            on_chunk,
-        )
-    }
-}
+pub(crate) use crate::registry::{FormatImportBridge, StreamExporterBridge};
 
 #[derive(Clone)]
 pub(crate) struct WizardFormatItem {

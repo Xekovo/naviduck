@@ -205,11 +205,11 @@ async fn import_single_table(
     rel: &mut dyn Relational,
     dialect: &dyn Dialect,
     scope: &Scope,
-    mut job: ImportTableJob,
+    job: ImportTableJob,
     mode: ImportMode,
     adv: &ImportAdvancedOptions,
     data_fmt: &DataFormatOptions,
-    cancel: &AtomicBool,
+    cancel: &Arc<AtomicBool>,
     report: &mut ImportWizardReport,
     on_event: &mut (dyn FnMut(ImportWizardEvent) + Send),
 ) -> Result<(), TransferError> {
@@ -272,14 +272,68 @@ async fn import_single_table(
         }
     }
 
-    // Stream all chunks from source into memory batches cleanly, stopping immediately on cancel.
-    let mut chunks: Vec<Vec<Vec<Option<String>>>> = Vec::new();
-    job.source.stream_rows(500, cancel, &mut |batch| {
-        chunks.push(batch.to_vec());
-        Ok(())
+    // Even with row-level error recovery, a late file error or cancellation must
+    // roll back the entire stream (including DELETE in Copy mode).
+    report.wrote_any_sql = true;
+    if let Err(err) = rel.execute(dialect.begin_transaction()).await {
+        report.outcome_unknown = err.is_outcome_unknown();
+        return Err(TransferError::InvalidOption(format!(
+            "failed to begin transaction for '{table}': {err}"
+        )));
+    }
+    let before = report.stats.clone();
+    let result = write_table_rows(
+        rel,
+        dialect,
+        scope,
+        &table,
+        &active_fields,
+        &key_cols,
+        job.source,
+        mode,
+        adv,
+        data_fmt,
+        cancel,
+        report,
+        on_event,
+    )
+    .await;
+    if let Err(err) = result {
+        if !report.outcome_unknown && rel.execute("ROLLBACK").await.is_ok() {
+            // Retain processed/error counts, but not writes undone for this table.
+            report.stats.added = before.added;
+            report.stats.updated = before.updated;
+            report.stats.deleted = before.deleted;
+        }
+        return Err(err);
+    }
+    rel.execute("COMMIT").await.map_err(|err| {
+        report.outcome_unknown = err.is_outcome_unknown();
+        TransferError::InvalidOption(format!("COMMIT failed on '{table}': {err}"))
     })?;
+    Ok(())
+}
 
-    let target_qualified = dialect.qualified(scope, &table);
+#[allow(clippy::too_many_arguments)]
+async fn write_table_rows(
+    rel: &mut dyn Relational,
+    dialect: &dyn Dialect,
+    scope: &Scope,
+    table: &str,
+    active_fields: &[FieldMapping],
+    key_cols: &[String],
+    mut source: Box<dyn PipelineImportSource>,
+    mode: ImportMode,
+    adv: &ImportAdvancedOptions,
+    data_fmt: &DataFormatOptions,
+    cancel: &Arc<AtomicBool>,
+    report: &mut ImportWizardReport,
+    on_event: &mut (dyn FnMut(ImportWizardEvent) + Send),
+) -> Result<(), TransferError> {
+    let started = std::time::Instant::now();
+    let previous_ms = report.stats.elapsed_ms;
+    let use_savepoints = adv.continue_on_error && dialect.features().errors_abort_transaction;
+    let target_qualified = dialect.qualified(scope, table);
     let target_col_names: Vec<String> = active_fields
         .iter()
         .map(|f| f.target_name.clone())
@@ -290,27 +344,10 @@ async fn import_single_table(
         .collect::<Vec<_>>()
         .join(", ");
 
-    let wrap_tx = !adv.continue_on_error || dialect.features().errors_abort_transaction;
-    let use_savepoints = adv.continue_on_error && dialect.features().errors_abort_transaction;
-    if wrap_tx {
-        report.wrote_any_sql = true;
-        if let Err(err) = rel.execute(dialect.begin_transaction()).await {
-            report.outcome_unknown = err.is_outcome_unknown();
-            return Err(TransferError::InvalidOption(format!(
-                "failed to begin transaction for '{table}': {err}"
-            )));
-        }
-    }
-
     if mode == ImportMode::Copy {
-        report.wrote_any_sql = true;
         let del_sql = format!("DELETE FROM {target_qualified}");
         if let Err(err) = rel.execute(&del_sql).await {
-            let unknown = err.is_outcome_unknown();
-            if wrap_tx && !err.is_session_lost() {
-                let _ = rel.execute("ROLLBACK").await;
-            }
-            report.outcome_unknown = unknown;
+            report.outcome_unknown = err.is_outcome_unknown();
             return Err(TransferError::InvalidOption(format!(
                 "failed to clear '{table}' for Copy mode: {err}"
             )));
@@ -323,11 +360,18 @@ async fn import_single_table(
         && !adv.continue_on_error;
 
     let mut sp_seq = 0u64;
-    for chunk in chunks {
+    // The synchronous codec runs off the async executor. Bounded prefetch applies
+    // backpressure; dropping the receiver on a SQL failure unblocks the reader.
+    let (tx, mut chunks) = tokio::sync::mpsc::channel(2);
+    let read_cancel = cancel.clone();
+    let reader = tokio::task::spawn_blocking(move || {
+        source.stream_rows(500, &read_cancel, &mut |batch| {
+            tx.blocking_send(batch.to_vec())
+                .map_err(|_| TransferError::Cancelled)
+        })
+    });
+    while let Some(chunk) = chunks.recv().await {
         if cancel.load(Ordering::Relaxed) {
-            if wrap_tx {
-                let _ = rel.execute("ROLLBACK").await;
-            }
             return Err(TransferError::Cancelled);
         }
 
@@ -337,7 +381,7 @@ async fn import_single_table(
             report.stats.processed += 1;
             let mut tuple = Vec::with_capacity(active_fields.len());
             let mut row_failed = false;
-            for f in &active_fields {
+            for f in active_fields {
                 let raw = row.get(f.source_index).and_then(|c| c.as_deref());
                 let val = match parse_import_cell(
                     raw,
@@ -356,9 +400,6 @@ async fn import_single_table(
                         )));
                         row_failed = true;
                         if !adv.continue_on_error {
-                            if wrap_tx {
-                                let _ = rel.execute("ROLLBACK").await;
-                            }
                             return Err(err);
                         }
                         break;
@@ -369,9 +410,6 @@ async fn import_single_table(
             if !row_failed {
                 formatted_rows.push(tuple);
             }
-        }
-        if formatted_rows.is_empty() {
-            continue;
         }
 
         match mode {
@@ -394,7 +432,6 @@ async fn import_single_table(
                             batch_count += 1;
                             idx += 1;
                         }
-                        report.wrote_any_sql = true;
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
                         {
                             SqlOutcome::Ok(_) => report.stats.added += batch_count as u64,
@@ -404,18 +441,12 @@ async fn import_single_table(
                                     "ERROR [{table}]: {msg}"
                                 )));
                                 if !adv.continue_on_error {
-                                    if wrap_tx {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
                             SqlOutcome::Fatal(msg, unknown) => {
                                 report.stats.errors += 1;
                                 report.outcome_unknown = unknown;
-                                if wrap_tx && !unknown {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
@@ -426,7 +457,6 @@ async fn import_single_table(
                             "INSERT INTO {target_qualified} ({quoted_col_list}) VALUES ({})",
                             tuple.join(", ")
                         );
-                        report.wrote_any_sql = true;
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
                         {
                             SqlOutcome::Ok(_) => report.stats.added += 1,
@@ -436,18 +466,12 @@ async fn import_single_table(
                                     "ERROR [{table}]: {msg}"
                                 )));
                                 if !adv.continue_on_error {
-                                    if wrap_tx {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
                             SqlOutcome::Fatal(msg, unknown) => {
                                 report.stats.errors += 1;
                                 report.outcome_unknown = unknown;
-                                if wrap_tx && !unknown {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
@@ -460,12 +484,11 @@ async fn import_single_table(
                         dialect,
                         &target_qualified,
                         &target_col_names,
-                        &key_cols,
+                        key_cols,
                         tuple,
                     ) else {
                         continue;
                     };
-                    report.wrote_any_sql = true;
                     match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await {
                         SqlOutcome::Ok(affected) => report.stats.updated += affected,
                         SqlOutcome::RowError(msg) => {
@@ -474,18 +497,12 @@ async fn import_single_table(
                                 "ERROR [{table}]: {msg}"
                             )));
                             if !adv.continue_on_error {
-                                if wrap_tx {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
                         SqlOutcome::Fatal(msg, unknown) => {
                             report.stats.errors += 1;
                             report.outcome_unknown = unknown;
-                            if wrap_tx && !unknown {
-                                let _ = rel.execute("ROLLBACK").await;
-                            }
                             return Err(TransferError::InvalidOption(msg));
                         }
                     }
@@ -510,13 +527,12 @@ async fn import_single_table(
                         let sql = dialect
                             .upsert_batch_sql(
                                 scope,
-                                &table,
+                                table,
                                 &target_col_names,
-                                &key_cols,
+                                key_cols,
                                 &chunk_tuples,
                             )
                             .expect("non-KeyProbe dialect builds upsert SQL");
-                        report.wrote_any_sql = true;
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
                         {
                             SqlOutcome::Ok(_) => report.stats.added += chunk_tuples.len() as u64,
@@ -526,18 +542,12 @@ async fn import_single_table(
                                     "ERROR [{table}]: {msg}"
                                 )));
                                 if !adv.continue_on_error {
-                                    if wrap_tx {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
                             SqlOutcome::Fatal(msg, unknown) => {
                                 report.stats.errors += 1;
                                 report.outcome_unknown = unknown;
-                                if wrap_tx && !unknown {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
@@ -545,10 +555,9 @@ async fn import_single_table(
                 } else {
                     for tuple in &formatted_rows {
                         let where_clause =
-                            build_where_clause(dialect, &target_col_names, &key_cols, tuple);
+                            build_where_clause(dialect, &target_col_names, key_cols, tuple);
                         let probe_sql =
                             format!("SELECT 1 FROM {target_qualified} WHERE {where_clause}");
-                        report.wrote_any_sql = true;
                         let exists = match probe_row_exists(
                             rel,
                             dialect,
@@ -566,9 +575,6 @@ async fn import_single_table(
                                 )));
                                 if unknown || !adv.continue_on_error {
                                     report.outcome_unknown = unknown;
-                                    if wrap_tx && !unknown {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                                 continue;
@@ -579,7 +585,7 @@ async fn import_single_table(
                                 dialect,
                                 &target_qualified,
                                 &target_col_names,
-                                &key_cols,
+                                key_cols,
                                 tuple,
                             ) {
                                 match exec_with_guard(
@@ -598,18 +604,12 @@ async fn import_single_table(
                                             "ERROR [{table}]: {msg}"
                                         )));
                                         if !adv.continue_on_error {
-                                            if wrap_tx {
-                                                let _ = rel.execute("ROLLBACK").await;
-                                            }
                                             return Err(TransferError::InvalidOption(msg));
                                         }
                                     }
                                     SqlOutcome::Fatal(msg, unknown) => {
                                         report.stats.errors += 1;
                                         report.outcome_unknown = unknown;
-                                        if wrap_tx && !unknown {
-                                            let _ = rel.execute("ROLLBACK").await;
-                                        }
                                         return Err(TransferError::InvalidOption(msg));
                                     }
                                 }
@@ -635,18 +635,12 @@ async fn import_single_table(
                                         "ERROR [{table}]: {msg}"
                                     )));
                                     if !adv.continue_on_error {
-                                        if wrap_tx {
-                                            let _ = rel.execute("ROLLBACK").await;
-                                        }
                                         return Err(TransferError::InvalidOption(msg));
                                     }
                                 }
                                 SqlOutcome::Fatal(msg, unknown) => {
                                     report.stats.errors += 1;
                                     report.outcome_unknown = unknown;
-                                    if wrap_tx && !unknown {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
@@ -675,13 +669,12 @@ async fn import_single_table(
                         let sql = dialect
                             .insert_ignore_batch_sql(
                                 scope,
-                                &table,
+                                table,
                                 &target_col_names,
-                                &key_cols,
+                                key_cols,
                                 &chunk_tuples,
                             )
                             .expect("non-KeyProbe dialect builds insert-ignore SQL");
-                        report.wrote_any_sql = true;
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
                         {
                             SqlOutcome::Ok(affected) => report.stats.added += affected,
@@ -691,18 +684,12 @@ async fn import_single_table(
                                     "ERROR [{table}]: {msg}"
                                 )));
                                 if !adv.continue_on_error {
-                                    if wrap_tx {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
                             SqlOutcome::Fatal(msg, unknown) => {
                                 report.stats.errors += 1;
                                 report.outcome_unknown = unknown;
-                                if wrap_tx && !unknown {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
@@ -710,10 +697,9 @@ async fn import_single_table(
                 } else {
                     for tuple in &formatted_rows {
                         let where_clause =
-                            build_where_clause(dialect, &target_col_names, &key_cols, tuple);
+                            build_where_clause(dialect, &target_col_names, key_cols, tuple);
                         let probe_sql =
                             format!("SELECT 1 FROM {target_qualified} WHERE {where_clause}");
-                        report.wrote_any_sql = true;
                         let exists = match probe_row_exists(
                             rel,
                             dialect,
@@ -731,9 +717,6 @@ async fn import_single_table(
                                 )));
                                 if unknown || !adv.continue_on_error {
                                     report.outcome_unknown = unknown;
-                                    if wrap_tx && !unknown {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                                 continue;
@@ -760,18 +743,12 @@ async fn import_single_table(
                                         "ERROR [{table}]: {msg}"
                                     )));
                                     if !adv.continue_on_error {
-                                        if wrap_tx {
-                                            let _ = rel.execute("ROLLBACK").await;
-                                        }
                                         return Err(TransferError::InvalidOption(msg));
                                     }
                                 }
                                 SqlOutcome::Fatal(msg, unknown) => {
                                     report.stats.errors += 1;
                                     report.outcome_unknown = unknown;
-                                    if wrap_tx && !unknown {
-                                        let _ = rel.execute("ROLLBACK").await;
-                                    }
                                     return Err(TransferError::InvalidOption(msg));
                                 }
                             }
@@ -782,9 +759,8 @@ async fn import_single_table(
             ImportMode::Delete => {
                 for tuple in &formatted_rows {
                     let where_clause =
-                        build_where_clause(dialect, &target_col_names, &key_cols, tuple);
+                        build_where_clause(dialect, &target_col_names, key_cols, tuple);
                     let sql = format!("DELETE FROM {target_qualified} WHERE {where_clause}");
-                    report.wrote_any_sql = true;
                     match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await {
                         SqlOutcome::Ok(affected) => report.stats.deleted += affected,
                         SqlOutcome::RowError(msg) => {
@@ -793,31 +769,33 @@ async fn import_single_table(
                                 "ERROR [{table}]: {msg}"
                             )));
                             if !adv.continue_on_error {
-                                if wrap_tx {
-                                    let _ = rel.execute("ROLLBACK").await;
-                                }
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
                         SqlOutcome::Fatal(msg, unknown) => {
                             report.stats.errors += 1;
                             report.outcome_unknown = unknown;
-                            if wrap_tx && !unknown {
-                                let _ = rel.execute("ROLLBACK").await;
-                            }
                             return Err(TransferError::InvalidOption(msg));
                         }
                     }
                 }
             }
         }
+        report.stats.elapsed_ms = previous_ms + started.elapsed().as_millis() as u64;
+        on_event(ImportWizardEvent::Progress {
+            stats: report.stats.clone(),
+            current_table: table.to_owned(),
+        });
+        if cancel.load(Ordering::Relaxed) {
+            return Err(TransferError::Cancelled);
+        }
     }
 
-    if wrap_tx {
-        rel.execute("COMMIT").await.map_err(|err| {
-            report.outcome_unknown = err.is_outcome_unknown();
-            TransferError::InvalidOption(format!("COMMIT failed on '{table}': {err}"))
-        })?;
+    reader
+        .await
+        .map_err(|err| TransferError::Io(std::io::Error::other(err)))??;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(TransferError::Cancelled);
     }
     Ok(())
 }
@@ -959,13 +937,13 @@ mod tests {
     use super::*;
     use crate::codec::csv::{CsvFormat, DelimitedStreamExporter};
     use crate::encoding::TextEncoding;
+    use crate::pipeline::ExporterOpener;
     use crate::pipeline::export::{ExportWizardConfig, PauseController, run_export_wizard};
-    use crate::pipeline::{ExporterOpener, PipelineExporter};
-    use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+    use crate::registry::StreamExporterBridge;
+    use naviduck_app_state::registry::TransferFormat;
     use naviduck_db::{ConnectParams, connect};
     use naviduck_model::transfer::{
-        CsvOptions, ExportColumn, ExportObjectKind, ExportSourceObject, ExportValue, FormatOptions,
-        TransferStats,
+        CsvOptions, ExportObjectKind, ExportSourceObject, FormatOptions,
     };
     use naviduck_sqlite::SqliteDriver;
     use std::path::Path;
@@ -993,29 +971,21 @@ mod tests {
         }
     }
 
-    struct CsvPipelineAdapter {
-        inner: DelimitedStreamExporter,
-    }
+    struct FailingSource(std::sync::mpsc::Receiver<()>);
 
-    impl PipelineExporter for CsvPipelineAdapter {
-        fn begin_object(
+    impl PipelineImportSource for FailingSource {
+        fn stream_rows(
             &mut self,
-            name: &str,
-            columns: &[ExportColumn],
-        ) -> Result<(), TransferError> {
-            self.inner.begin_object(name, columns)
-        }
-
-        fn write_rows(&mut self, rows: &[Vec<ExportValue>]) -> Result<u64, TransferError> {
-            self.inner.write_rows(rows)
-        }
-
-        fn end_object(&mut self) -> Result<(), TransferError> {
-            self.inner.end_object()
-        }
-
-        fn finish(self: Box<Self>) -> Result<TransferStats, TransferError> {
-            Box::new(self.inner).finish()
+            _: usize,
+            _: &AtomicBool,
+            on_chunk: &mut dyn FnMut(&[Vec<Option<String>>]) -> Result<(), TransferError>,
+        ) -> Result<u64, TransferError> {
+            on_chunk(&[vec![Some("11".into()), Some("partial".into())]])?;
+            // The write must happen before EOF. A buffering importer would time out.
+            self.0
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            Err(TransferError::InvalidOption("late read failure".into()))
         }
     }
 
@@ -1268,13 +1238,13 @@ mod tests {
             let export_dir = dir.join("out");
             let csv_opts = CsvOptions::default();
             let opener: ExporterOpener = Arc::new(move |p: &Path| {
-                Ok(Box::new(CsvPipelineAdapter {
-                    inner: DelimitedStreamExporter::open(
+                Ok(Box::new(StreamExporterBridge {
+                    inner: Box::new(DelimitedStreamExporter::open(
                         p,
                         csv_opts.clone(),
                         TextEncoding::Utf8,
                         false,
-                    )?,
+                    )?),
                 }))
             });
             let exp_rep = run_export_wizard(
@@ -1338,6 +1308,42 @@ mod tests {
             )
             .await;
             assert!(r6.fatal_error.is_none());
+
+            // A source failure after a successful batch must not commit a partial Copy.
+            let (written, observed) = std::sync::mpsc::channel();
+            let failed = run_import_wizard(
+                open_session().await,
+                dialect.clone(),
+                ImportWizardConfig {
+                    scope: scope.clone(),
+                    jobs: vec![ImportTableJob {
+                        mapping: TableMapping {
+                            target_table: "users".into(),
+                            selected: true,
+                            ..Default::default()
+                        },
+                        fields: sqlite_fields(),
+                        source: Box::new(FailingSource(observed)),
+                    }],
+                    mode: ImportMode::Copy,
+                    advanced: ImportAdvancedOptions {
+                        continue_on_error: true,
+                        ..Default::default()
+                    },
+                    data_format: DataFormatOptions::default(),
+                },
+                Default::default(),
+                Default::default(),
+                move |event| {
+                    if let ImportWizardEvent::Progress { stats, .. } = event
+                        && stats.added == 1
+                    {
+                        written.send(()).unwrap();
+                    }
+                },
+            )
+            .await;
+            assert!(failed.fatal_error.unwrap().contains("late read failure"));
 
             // Read back CSV through CsvFormat inspect + Copy assertion
             let csv_fmt = CsvFormat::new();

@@ -389,8 +389,11 @@ async fn export_single_object(
             break;
         }
     }
-    exporter.end_object()?;
-    Ok(())
+    // A stop at the last (short) page must not publish the temporary file.
+    if cancel.load(Ordering::Relaxed) {
+        return Err(TransferError::Cancelled);
+    }
+    exporter.end_object()
 }
 
 async fn export_saved_query(
@@ -464,8 +467,10 @@ async fn export_saved_query(
             .collect();
         *total_rows_written += exporter.write_rows(&converted)?;
     }
-    exporter.end_object()?;
-    Ok(())
+    if cancel.load(Ordering::Relaxed) {
+        return Err(TransferError::Cancelled);
+    }
+    exporter.end_object()
 }
 
 fn project_columns(
