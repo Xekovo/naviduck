@@ -447,7 +447,7 @@ impl InfoPanel {
                 };
                 f.push((t!("info.profile").to_string(), name.into()));
             }
-            if c.supports_network() {
+            if naviduck_session::DriverRegistry::supports_network(cx, c) {
                 f.push((t!("info.host").to_string(), c.general.host.clone().into()));
                 f.push((
                     t!("info.port").to_string(),

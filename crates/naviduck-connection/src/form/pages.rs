@@ -35,6 +35,18 @@ impl ConnectionForm {
 
     pub(crate) fn render_general(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let w = tokens::form::FIELD_WIDTH.rems();
+        let driver_info = naviduck_session::DriverRegistry::get(cx, &self.draft.driver)
+            .map(|driver| driver.info().clone());
+        let shows_field = |name: &str| {
+            driver_info
+                .as_ref()
+                .and_then(|info| info.visible_fields.as_ref())
+                .is_none_or(|fields| fields.iter().any(|field| field == name))
+        };
+        let supports_network = driver_info
+            .as_ref()
+            .map(|info| info.supports_network)
+            .unwrap_or_else(|| self.draft.supports_network());
         let mut rows = vec![
             FormRow::new(
                 t!("conn.name").to_string(),
@@ -47,7 +59,7 @@ impl ConnectionForm {
             )
             .into_any_element(),
         ];
-        if self.draft.supports_network() {
+        if supports_network {
             let postgres = super::driver_flag(cx, &self.draft.driver, |info| info.multi_host);
             if postgres {
                 rows.push(
@@ -77,27 +89,31 @@ impl ConnectionForm {
                     .into_any_element(),
                 );
             } else {
-                rows.push(
-                    FormRow::new(t!("conn.host").to_string(), Input::new(&self.host).w(w))
+                if shows_field("host") {
+                    rows.push(
+                        FormRow::new(t!("conn.host").to_string(), Input::new(&self.host).w(w))
+                            .into_any_element(),
+                    );
+                }
+                if shows_field("port") {
+                    rows.push(
+                        FormRow::new(
+                            t!("conn.port").to_string(),
+                            Input::new(&self.port).w(tokens::form::FIELD_WIDTH_SHORT.rems()),
+                        )
                         .into_any_element(),
-                );
-                rows.push(
-                    FormRow::new(
-                        t!("conn.port").to_string(),
-                        Input::new(&self.port).w(tokens::form::FIELD_WIDTH_SHORT.rems()),
-                    )
-                    .into_any_element(),
-                );
+                    );
+                }
             }
             // PostgreSQL takes an initial database name; Redis a numeric index; MongoDB an
-            // initial/authentication database. All three share the `database` input.
+            // initial/authentication database. All share the `database` input.
             let database_flag = super::driver_flag(cx, &self.draft.driver, |info| {
                 info.multi_host
                     || info.database_number
                     || info.initial_database
                     || info.service_name
             });
-            if database_flag {
+            if database_flag && shows_field("database") {
                 rows.push(
                     FormRow::new(
                         if super::driver_flag(cx, &self.draft.driver, |info| info.service_name) {
@@ -110,7 +126,7 @@ impl ConnectionForm {
                     .into_any_element(),
                 );
             }
-        } else {
+        } else if shows_field("file") {
             let create_new = self.draft.general.create_new;
             rows.push(
                 FormRow::new(
@@ -146,30 +162,35 @@ impl ConnectionForm {
                 .into_any_element(),
             );
         }
-        rows.push(
-            FormRow::new(t!("conn.user").to_string(), Input::new(&self.user).w(w))
+        if shows_field("user") {
+            rows.push(
+                FormRow::new(t!("conn.user").to_string(), Input::new(&self.user).w(w))
+                    .into_any_element(),
+            );
+        }
+        if shows_field("password") {
+            rows.push(
+                FormRow::new(
+                    t!("conn.password").to_string(),
+                    Input::new(&self.password).w(w),
+                )
                 .into_any_element(),
-        );
-        rows.push(
-            FormRow::new(
-                t!("conn.password").to_string(),
-                Input::new(&self.password).w(w),
-            )
-            .into_any_element(),
-        );
-        rows.push(
-            FormRow::bare(self.check(
-                "save-password",
-                t!("conn.save_password").to_string(),
-                self.draft.general.save_password,
-                |t, v| t.draft.general.save_password = v,
-                cx,
-            ))
-            .into_any_element(),
-        );
-        rows.push(
-            FormRow::bare(form_note(t!("conn.password_note").to_string(), cx)).into_any_element(),
-        );
+            );
+            rows.push(
+                FormRow::bare(self.check(
+                    "save-password",
+                    t!("conn.save_password").to_string(),
+                    self.draft.general.save_password,
+                    |t, v| t.draft.general.save_password = v,
+                    cx,
+                ))
+                .into_any_element(),
+            );
+            rows.push(
+                FormRow::bare(form_note(t!("conn.password_note").to_string(), cx))
+                    .into_any_element(),
+            );
+        }
         rows
     }
 
@@ -209,7 +230,7 @@ impl ConnectionForm {
             .compact()
             .into_any_element(),
         ];
-        let network = self.draft.supports_network();
+        let network = naviduck_session::DriverRegistry::supports_network(cx, &self.draft);
         let mysql = super::driver_flag(cx, &self.draft.driver, |info| info.protocol_timeouts);
         let pg = super::driver_flag(cx, &self.draft.driver, |info| info.connection_params);
         if network {
@@ -362,7 +383,7 @@ impl ConnectionForm {
             }
             row
         };
-        if self.draft.supports_network() {
+        if naviduck_session::DriverRegistry::supports_network(cx, &self.draft) {
             let items = self.draft.databases.items.clone();
             let mut rows = vec![
                 header(

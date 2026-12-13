@@ -42,9 +42,9 @@ impl MySqlDriver {
             info: DriverInfo {
                 default_port: naviduck_model::connection::driver_defaults(id).port,
                 icon: if id == "mariadb" {
-                    "icons/db/mariadb.svg"
+                    "icons/db/mariadb.svg".into()
                 } else {
-                    "icons/db/mysql.svg"
+                    "icons/db/mysql.svg".into()
                 },
                 supports_network: true,
                 supports_ssl: true,

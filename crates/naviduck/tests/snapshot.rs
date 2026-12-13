@@ -2090,6 +2090,81 @@ mod macos {
             })
             .unwrap();
             cx.run_until_parked();
+
+            // M5 Slice 4: JS database driver in Picker and New Connection form (light & dark).
+            let ch_dir = home.join("plugins/slice4-clickhouse");
+            std::fs::create_dir_all(ch_dir.join("icons")).unwrap();
+            std::fs::write(
+                ch_dir.join("icons/ch.svg"),
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#F59E0B"/><path d="M9 9h4v14H9zM15 9h4v14h-4zM21 13h4v10h-4z" fill="#1F2937"/></svg>"##,
+            )
+            .unwrap();
+            std::fs::write(
+                ch_dir.join("gpui-shell.json"),
+                r#"{"id":"slice4-clickhouse","name":"ClickHouse JS","version":"1.0.0","shell-version":"0.8.1","entry":"main.js","capabilities":{"storage":false}}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                ch_dir.join("naviduck.json"),
+                r#"{"api":1,"permissions":[],"drivers":[{"id":"clickhouse","name":"ClickHouse JS","family":"relational","icon":"icons/ch.svg","default_port":8123,"default_user":"analyst","default_database":"analytics","supports_network":true,"supports_ssl":true,"supports_ssh":false,"fields":["host","port","user","password","database"]}]}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                ch_dir.join("main.js"),
+                "import { View } from 'gpui-kit'; export default class S4 extends View { render() { return null; } }",
+            )
+            .unwrap();
+            cx.update_window(handle, |_, window, cx| {
+                naviduck_plugin::PluginHost::global(cx).update(cx, |host, cx| {
+                    host.refresh_discovery(Some(window), cx);
+                    host.authorize_and_enable(
+                        "slice4-clickhouse",
+                        Default::default(),
+                        Vec::new(),
+                        Some(window),
+                        cx,
+                    )
+                    .unwrap();
+                });
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            dispatch(&mut cx, Box::new(NewConnection));
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.scroll(
+                    "picker-grid-scroll",
+                    gpui_kit::ScrollDelta::Lines(gpui_kit::point(0., -12.)),
+                    cx,
+                );
+                window.render_frame(cx);
+                window.click("driver-slice4-clickhouse/clickhouse", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m5-js-driver-picker-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m5-js-driver-picker-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                .unwrap();
+
+            dispatch(
+                &mut cx,
+                Box::new(NewConnectionOf {
+                    driver: "slice4-clickhouse/clickhouse".into(),
+                }),
+            );
+            cx.run_until_parked();
+            shot(&mut cx, "m5-js-driver-form-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m5-js-driver-form-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                .unwrap();
+
             cx.update(naviduck_plugin::shutdown_all);
         }
 

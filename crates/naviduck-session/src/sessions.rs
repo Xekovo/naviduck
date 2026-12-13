@@ -255,10 +255,19 @@ impl Sessions {
                             keepalive.map(|secs| start_keepalive(primary.clone(), secs));
                         let primary_db = driver.info().per_database_sessions.then(|| {
                             params.database.clone().unwrap_or_else(|| {
-                                naviduck_model::connection::driver_defaults(&driver.info().id)
-                                    .database
-                                    .unwrap_or("master")
-                                    .into()
+                                driver
+                                    .info()
+                                    .default_database
+                                    .as_deref()
+                                    .map(str::to_string)
+                                    .unwrap_or_else(|| {
+                                        naviduck_model::connection::driver_defaults(
+                                            &driver.info().id,
+                                        )
+                                        .database
+                                        .unwrap_or("master")
+                                        .into()
+                                    })
                             })
                         });
                         this.live.insert(

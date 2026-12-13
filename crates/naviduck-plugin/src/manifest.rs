@@ -8,8 +8,8 @@ use gpui_shell::{Capabilities, ExecuteGrant, HttpRequestGrant};
 use naviduck_app_state::registry::CommandWhen;
 use naviduck_model::plugins::{
     GrantedCapabilities, GrantedExecute, GrantedHttpRequest, NaviduckManifest,
-    PluginCellFormatterDecl, PluginCommandDecl, PluginFormatDecl, PluginPanelDecl,
-    PluginPermission, SUPPORTED_PLUGIN_API,
+    PluginCellFormatterDecl, PluginCommandDecl, PluginDriverDecl, PluginDriverFamily,
+    PluginFormatDecl, PluginPanelDecl, PluginPermission, SUPPORTED_PLUGIN_API,
 };
 use naviduck_model::transfer::FormatOptionKind;
 use rust_i18n::t;
@@ -210,6 +210,7 @@ pub struct ValidatedPlugin {
     pub commands: Vec<PluginCommandDecl>,
     pub formats: Vec<PluginFormatDecl>,
     pub cell_formatters: Vec<PluginCellFormatterDecl>,
+    pub drivers: Vec<PluginDriverDecl>,
     pub panels: Vec<PluginPanelDecl>,
 }
 
@@ -690,6 +691,15 @@ fn validate_plugin_dir(
         );
     }
 
+    if let Err(err) = validate_drivers(&navi_manifest.drivers, dir, &canonical_dir) {
+        return make_invalid(
+            id,
+            name,
+            version,
+            t!("plugin.error.naviduck_manifest", reason = err).into_owned(),
+        );
+    }
+
     let manifest_hash = compute_manifest_hash(&shell_raw, &navi_raw);
     seen_ids.insert(id.clone(), dir.to_path_buf());
 
@@ -707,6 +717,7 @@ fn validate_plugin_dir(
         commands: navi_manifest.commands,
         formats: navi_manifest.formats,
         cell_formatters: navi_manifest.cell_formatters,
+        drivers: navi_manifest.drivers,
         panels: navi_manifest.panels,
     }))
 }
@@ -879,6 +890,132 @@ fn validate_panels(
             return Err(format!(
                 "panel `{id}` entry script escapes plugin directory: `{entry}`"
             ));
+        }
+    }
+    Ok(())
+}
+
+const MAX_DRIVER_ICON_BYTES: u64 = 1024 * 1024;
+const ALLOWED_ICON_EXTENSIONS: &[&str] = &["svg", "png", "jpg", "jpeg", "webp", "ico"];
+const ALLOWED_DRIVER_FIELDS: &[&str] = &["host", "port", "user", "password", "database", "file"];
+
+fn validate_plugin_relative_file(
+    label: &str,
+    raw_path: &str,
+    dir: &Path,
+    canonical_dir: &Path,
+) -> Result<PathBuf, String> {
+    let trimmed = raw_path.trim();
+    let rel = Path::new(trimmed);
+    if trimmed.is_empty()
+        || trimmed.contains('\\')
+        || rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} must be a safe relative path within plugin dir: `{raw_path}`"
+        ));
+    }
+    let full = dir.join(rel);
+    let Ok(canonical_file) = std::fs::canonicalize(&full) else {
+        return Err(format!("{label} not found: `{raw_path}`"));
+    };
+    if !canonical_file.starts_with(canonical_dir) || !canonical_file.is_file() {
+        return Err(format!("{label} escapes plugin directory: `{raw_path}`"));
+    }
+    Ok(canonical_file)
+}
+
+/// Reads and re-validates a declared driver icon file inside `plugin_dir`.
+pub fn load_driver_icon_bytes(plugin_dir: &Path, rel_path: &str) -> Result<Vec<u8>, String> {
+    let canonical_dir = std::fs::canonicalize(plugin_dir)
+        .map_err(|err| format!("unable to canonicalize plugin dir: {err}"))?;
+    let canonical_file =
+        validate_plugin_relative_file("driver icon", rel_path, plugin_dir, &canonical_dir)?;
+    let ext = canonical_file
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !ALLOWED_ICON_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!("driver icon has unsupported extension: `{ext}`"));
+    }
+    let meta = std::fs::metadata(&canonical_file)
+        .map_err(|err| format!("unable to read driver icon metadata: {err}"))?;
+    if meta.len() > MAX_DRIVER_ICON_BYTES {
+        return Err(format!(
+            "driver icon `{rel_path}` exceeds {MAX_DRIVER_ICON_BYTES} byte limit"
+        ));
+    }
+    std::fs::read(&canonical_file).map_err(|err| format!("unable to read driver icon: {err}"))
+}
+
+fn validate_drivers(
+    drivers: &[PluginDriverDecl],
+    dir: &Path,
+    canonical_dir: &Path,
+) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for drv in drivers {
+        let id = drv.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        {
+            return Err(format!("invalid driver id `{id}`"));
+        }
+        if !seen.insert(id) {
+            return Err(format!("duplicate driver id `{id}`"));
+        }
+        if drv.name.trim().is_empty() {
+            return Err(format!("driver `{id}` must specify a non-empty name"));
+        }
+        if drv.family != PluginDriverFamily::Relational {
+            return Err(format!(
+                "driver `{id}` family must be `relational` in plugin API v1"
+            ));
+        }
+        if drv.file_based && drv.supports_network == Some(true) {
+            return Err(format!(
+                "driver `{id}` cannot set both `file_based` and `supports_network`"
+            ));
+        }
+        let mut seen_fields = HashSet::new();
+        for field in &drv.fields {
+            if !ALLOWED_DRIVER_FIELDS.contains(&field.as_str()) {
+                return Err(format!("driver `{id}` has unknown field `{field}`"));
+            }
+            if !seen_fields.insert(field.as_str()) {
+                return Err(format!("driver `{id}` has duplicate field `{field}`"));
+            }
+        }
+        if let Some(icon) = drv.icon.as_deref() {
+            let canonical_file = validate_plugin_relative_file(
+                &format!("driver `{id}` icon"),
+                icon,
+                dir,
+                canonical_dir,
+            )?;
+            let ext = canonical_file
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !ALLOWED_ICON_EXTENSIONS.contains(&ext.as_str()) {
+                return Err(format!(
+                    "driver `{id}` icon `{icon}` has unsupported extension `{ext}`"
+                ));
+            }
+            let meta = std::fs::metadata(&canonical_file)
+                .map_err(|err| format!("driver `{id}` icon metadata error: {err}"))?;
+            if meta.len() > MAX_DRIVER_ICON_BYTES {
+                return Err(format!(
+                    "driver `{id}` icon `{icon}` exceeds {MAX_DRIVER_ICON_BYTES} byte limit"
+                ));
+            }
         }
     }
     Ok(())
@@ -1174,6 +1311,58 @@ mod tests {
         assert!(matches!(entries[0], DiscoveredEntry::Invalid { .. }));
         assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
         assert!(matches!(entries[2], DiscoveredEntry::Incompatible { .. }));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn validates_driver_declarations_and_rejects_icon_escape_or_non_relational() {
+        let root = temp_plugins_root("drivers");
+        let outside = root.join("outside.svg");
+        std::fs::write(&outside, "<svg/>").unwrap();
+
+        let valid_dir = root.join("a-valid");
+        std::fs::create_dir_all(valid_dir.join("icons")).unwrap();
+        std::fs::write(valid_dir.join("icons/ch.svg"), "<svg/>").unwrap();
+        write_sample_plugin(
+            &valid_dir,
+            r#"{"id":"com.example.ch","name":"CH","version":"1.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"drivers":[{"id":"clickhouse","name":"ClickHouse","family":"relational","icon":"icons/ch.svg","default_port":8123,"supports_network":true,"supports_ssl":true,"fields":["host","port","user","password","database"]}]}"#,
+        );
+
+        let escape_dir = root.join("b-icon-escape");
+        write_sample_plugin(
+            &escape_dir,
+            r#"{"id":"com.example.esc","name":"Esc","version":"1.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"drivers":[{"id":"bad","name":"Bad","icon":"../outside.svg"}]}"#,
+        );
+
+        let non_rel_dir = root.join("c-non-rel");
+        write_sample_plugin(
+            &non_rel_dir,
+            r#"{"id":"com.example.doc","name":"Doc","version":"1.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"drivers":[{"id":"doc","name":"Doc","family":"document"}]}"#,
+        );
+
+        let bad_field_dir = root.join("d-bad-field");
+        write_sample_plugin(
+            &bad_field_dir,
+            r#"{"id":"com.example.fld","name":"Fld","version":"1.0.0","shell-version":"0.8.1","entry":"main.js"}"#,
+            r#"{"api":1,"drivers":[{"id":"fld","name":"Fld","fields":["host","secret_key"]}]}"#,
+        );
+
+        let entries = discover_plugins(&root);
+        assert_eq!(entries.len(), 4);
+        match &entries[0] {
+            DiscoveredEntry::Valid(v) => {
+                assert_eq!(v.drivers.len(), 1);
+                assert_eq!(v.drivers[0].id, "clickhouse");
+                assert_eq!(v.drivers[0].default_port, Some(8123));
+            }
+            other => panic!("expected Valid driver plugin, got {other:?}"),
+        }
+        assert!(matches!(entries[1], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[2], DiscoveredEntry::Invalid { .. }));
+        assert!(matches!(entries[3], DiscoveredEntry::Invalid { .. }));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

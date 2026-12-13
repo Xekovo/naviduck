@@ -929,11 +929,11 @@ impl ObjectsPanel {
                         let row = &rows[ix];
                         let selected = row.target == selection;
                         let icon = match &row.icon {
-                            RowIcon::Driver(d) => {
-                                img(naviduck_session::DriverRegistry::icon(cx, d))
-                                    .size(tokens::navigator::ROW_ICON.rems())
-                                    .into_any_element()
-                            }
+                            RowIcon::Driver(d) => img(naviduck_ui::assets::embedded_image(
+                                naviduck_session::DriverRegistry::icon(cx, d),
+                            ))
+                            .size(tokens::navigator::ROW_ICON.rems())
+                            .into_any_element(),
                             RowIcon::Folder => lucide("folder")
                                 .size(tokens::navigator::ROW_ICON.rems())
                                 .text_color(p.label_secondary)

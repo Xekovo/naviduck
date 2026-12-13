@@ -40,10 +40,11 @@ fn resolve_inner(id: String, then: Then, window: &mut Window, cx: &mut App) {
         return;
     };
 
+    let supports_network = naviduck_session::DriverRegistry::supports_network(cx, &conn);
     let mut secrets = Secrets::default();
     let mut missing = Vec::new();
-    for field in needed_fields(&conn) {
-        let saved = saved_flag(&conn, field);
+    for field in needed_fields(&conn, supports_network) {
+        let saved = saved_flag(&conn, field, supports_network);
         let value = if saved {
             match store.update(cx, |s, _| s.reveal(&id, field)) {
                 Ok(v) => v,
@@ -93,14 +94,14 @@ fn resolve_inner(id: String, then: Then, window: &mut Window, cx: &mut App) {
     }
 }
 
-fn needed_fields(conn: &Connection) -> Vec<SecretField> {
+fn needed_fields(conn: &Connection, supports_network: bool) -> Vec<SecretField> {
     let mut fields = Vec::new();
     // SQLite only needs a password for an encrypted database. M1 does not support
     // that, so the field is read only when one was saved.
-    if conn.supports_network() || conn.general.password.is_some() {
+    if supports_network || conn.general.password.is_some() {
         fields.push(SecretField::Password);
     }
-    if conn.ssh.enabled && conn.supports_network() {
+    if conn.ssh.enabled && supports_network {
         if conn.ssh.auth.uses_password() {
             fields.push(SecretField::SshPassword);
         }
@@ -111,9 +112,9 @@ fn needed_fields(conn: &Connection) -> Vec<SecretField> {
     fields
 }
 
-fn saved_flag(conn: &Connection, field: SecretField) -> bool {
+fn saved_flag(conn: &Connection, field: SecretField, supports_network: bool) -> bool {
     match field {
-        SecretField::Password => conn.general.save_password || !conn.supports_network(),
+        SecretField::Password => conn.general.save_password || !supports_network,
         SecretField::SshPassword => conn.ssh.save_password,
         SecretField::SshPassphrase => conn.ssh.save_passphrase,
     }

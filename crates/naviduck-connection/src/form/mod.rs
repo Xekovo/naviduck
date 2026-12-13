@@ -19,8 +19,8 @@ use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{IndexPath, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, TestSupportExt as _, Window, div,
 };
 use naviduck_app_state::store::ConnectionStore;
 use naviduck_app_state::workspace::{Selection, Workspace};
@@ -40,7 +40,7 @@ fn driver_flag(
 }
 
 pub fn open_new(driver: SharedString, window: &mut Window, cx: &mut App) {
-    let mut conn = Connection::new(&driver);
+    let mut conn = naviduck_session::DriverRegistry::new_connection(cx, &driver);
     if let Selection::Group(g) = Workspace::global(cx).read(cx).selection() {
         conn.group = Some(g.clone());
     }
@@ -49,7 +49,7 @@ pub fn open_new(driver: SharedString, window: &mut Window, cx: &mut App) {
 
 /// New connection prefilled from a URI (F-CONN-016).
 pub fn open_from_uri(uri: naviduck_app_state::uri::DatabaseUri, window: &mut Window, cx: &mut App) {
-    let mut conn = Connection::new(&uri.driver);
+    let mut conn = naviduck_session::DriverRegistry::new_connection(cx, &uri.driver);
     conn.name = match &uri.database {
         Some(db) if !uri.host.is_empty() => format!("{}/{db}", uri.host),
         _ => uri.host.clone(),
@@ -578,6 +578,8 @@ impl Render for ConnectionForm {
                 };
                 this.child(
                     div()
+                        .id("test-outcome-banner")
+                        .test_support()
                         .w_full()
                         .min_w_0()
                         .px(tokens::form::MARGIN.rems())

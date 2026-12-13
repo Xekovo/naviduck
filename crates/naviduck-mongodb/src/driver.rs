@@ -29,7 +29,7 @@ impl Default for MongoDriver {
         Self {
             info: DriverInfo {
                 default_port: naviduck_model::connection::driver_defaults("mongodb").port,
-                icon: "icons/db/mongodb.svg",
+                icon: "icons/db/mongodb.svg".into(),
                 supports_network: true,
                 supports_ssl: true,
                 supports_ssh: true,
