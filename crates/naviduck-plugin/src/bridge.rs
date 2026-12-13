@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use gpui_shell::{HostObject, HostValue};
+use naviduck_db::DbError;
 use naviduck_model::transfer::{CancelFlag, TransferError};
 use tokio::sync::{Notify, watch};
 
@@ -16,11 +17,23 @@ pub const BRIDGE_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_BRIDGE_CHUNK_BYTES: usize = 16 * 1024 * 1024;
 const CANCEL_POLL_STEP: Duration = Duration::from_millis(50);
 
-/// One message emitted by JS via `respond_chunk(requestId, chunk)`.
+/// Column metadata emitted by JS driver `respond_chunk` (`03-plugin-api.md` §9.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriverColumnChunk {
+    pub name: String,
+    pub type_name: String,
+}
+
+/// One message emitted by JS via `respond_chunk(requestId, chunk)` or final `respond`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StreamChunk {
     Bytes(Vec<u8>),
+    Columns(Vec<DriverColumnChunk>),
     Rows(Vec<Vec<Option<String>>>),
+    ResultMeta {
+        affected_rows: Option<u64>,
+        notices: Vec<String>,
+    },
     End {
         rows: u64,
         summary: Option<String>,
@@ -28,6 +41,8 @@ pub enum StreamChunk {
     Error {
         code: Option<String>,
         message: String,
+        disconnected: bool,
+        outcome_unknown: bool,
     },
 }
 
@@ -40,6 +55,7 @@ struct QueueState {
 struct BoundedStreamInner {
     state: Mutex<QueueState>,
     not_empty: Condvar,
+    not_empty_async: Notify,
     not_full: Notify,
 }
 
@@ -66,6 +82,7 @@ fn bounded_stream(
             capacity,
         }),
         not_empty: Condvar::new(),
+        not_empty_async: Notify::new(),
         not_full: Notify::new(),
     });
     (
@@ -95,7 +112,21 @@ impl StreamSender {
         }
         drop(guard);
         self.inner.not_empty.notify_one();
+        self.inner.not_empty_async.notify_one();
         Ok(())
+    }
+
+    /// Sends final completion/error chunks when `respond()` closes a stream so the terminal
+    /// status is never dropped even if the bounded chunk queue is momentarily full.
+    pub fn force_send_close(&self, chunks: &[StreamChunk]) {
+        if let Ok(mut guard) = self.inner.state.lock()
+            && !guard.closed
+        {
+            guard.items.extend(chunks.iter().cloned());
+            guard.closed = true;
+        }
+        self.inner.not_empty.notify_all();
+        self.inner.not_empty_async.notify_waiters();
     }
 
     pub async fn send_all(&self, chunks: Vec<StreamChunk>, close_after: bool) -> bool {
@@ -115,6 +146,7 @@ impl StreamSender {
             guard.closed = true;
         }
         self.inner.not_empty.notify_all();
+        self.inner.not_empty_async.notify_waiters();
     }
 }
 
@@ -188,6 +220,92 @@ impl StreamReceiver {
             }
         }
     }
+
+    /// Async counterpart to [`Self::recv_chunk`] for Tokio-driven JS driver streams.
+    pub async fn recv_chunk_async(
+        &self,
+        idle_timeout: Duration,
+        cancel_rx: &mut watch::Receiver<bool>,
+    ) -> Result<Option<StreamChunk>, DbError> {
+        let mut last_activity = Instant::now();
+        loop {
+            let notified = self.inner.not_empty_async.notified();
+            {
+                let mut guard = self
+                    .inner
+                    .state
+                    .lock()
+                    .map_err(|_| DbError::msg("plugin stream lock poisoned"))?;
+                if let Some(chunk) = guard.items.pop_front() {
+                    drop(guard);
+                    self.inner.not_full.notify_one();
+                    return Ok(Some(chunk));
+                }
+                if guard.closed {
+                    return Ok(None);
+                }
+                if *cancel_rx.borrow() {
+                    guard.closed = true;
+                    drop(guard);
+                    self.inner.not_full.notify_waiters();
+                    self.bridge.push_cancel(&self.request_id);
+                    return Err(DbError::coded("cancelled", "Query cancelled."));
+                }
+            }
+            let elapsed = last_activity.elapsed();
+            if elapsed >= idle_timeout {
+                if let Ok(mut guard) = self.inner.state.lock() {
+                    guard.closed = true;
+                }
+                self.inner.not_full.notify_waiters();
+                self.bridge.push_cancel(&self.request_id);
+                return Err(DbError::coded(
+                    "naviduck.read_timeout",
+                    format!(
+                        "plugin timed out waiting for `{}` after {}s",
+                        self.request_id,
+                        idle_timeout.as_secs()
+                    ),
+                ));
+            }
+            let remaining = idle_timeout - elapsed;
+            tokio::select! {
+                biased;
+                _ = cancel_rx.changed() => {
+                    if *cancel_rx.borrow() {
+                        if let Ok(mut guard) = self.inner.state.lock() {
+                            guard.closed = true;
+                        }
+                        self.inner.not_full.notify_waiters();
+                        self.bridge.push_cancel(&self.request_id);
+                        return Err(DbError::coded("cancelled", "Query cancelled."));
+                    }
+                }
+                _ = tokio::time::sleep(remaining) => {
+                    if let Ok(mut guard) = self.inner.state.lock() {
+                        guard.closed = true;
+                    }
+                    self.inner.not_full.notify_waiters();
+                    self.bridge.push_cancel(&self.request_id);
+                    return Err(DbError::coded(
+                        "naviduck.read_timeout",
+                        format!(
+                            "plugin timed out waiting for `{}` after {}s",
+                            self.request_id,
+                            idle_timeout.as_secs()
+                        ),
+                    ));
+                }
+                _ = notified => {
+                    if let Ok(guard) = self.inner.state.lock()
+                        && !guard.items.is_empty()
+                    {
+                        last_activity = Instant::now();
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Drop for StreamReceiver {
@@ -204,6 +322,7 @@ struct UnaryInner {
     result: Mutex<Option<HostValue>>,
     closed: Mutex<bool>,
     ready: Condvar,
+    ready_async: Notify,
 }
 
 pub struct UnaryReceiver {
@@ -213,6 +332,10 @@ pub struct UnaryReceiver {
 }
 
 impl UnaryReceiver {
+    pub fn request_id(&self) -> &str {
+        &self.request_id
+    }
+
     pub fn recv_timeout(&self, timeout: Duration) -> Result<HostValue, TransferError> {
         let start = Instant::now();
         let mut guard = self
@@ -245,6 +368,58 @@ impl UnaryReceiver {
                 .wait_timeout(guard, wait_for)
                 .map_err(|_| TransferError::Io(std::io::Error::other("unary wait poisoned")))?;
             guard = next_guard;
+        }
+    }
+
+    /// Async counterpart to [`Self::recv_timeout`] for Tokio-driven JS driver calls.
+    pub async fn recv_timeout_async(&self, timeout: Duration) -> Result<HostValue, DbError> {
+        let start = Instant::now();
+        loop {
+            let notified = self.inner.ready_async.notified();
+            {
+                let mut guard = self
+                    .inner
+                    .result
+                    .lock()
+                    .map_err(|_| DbError::msg("unary lock poisoned"))?;
+                if let Some(val) = guard.take() {
+                    return Ok(val);
+                }
+                if *self.inner.closed.lock().unwrap_or_else(|e| e.into_inner()) {
+                    return Err(DbError::coded(
+                        "naviduck.session_closed",
+                        "plugin unloaded before replying",
+                    )
+                    .with_session_loss(false));
+                }
+            }
+            let elapsed = start.elapsed();
+            if elapsed >= timeout {
+                self.bridge.push_cancel(&self.request_id);
+                return Err(DbError::coded(
+                    "naviduck.timeout",
+                    format!(
+                        "plugin timed out waiting for `{}` after {}s",
+                        self.request_id,
+                        timeout.as_secs()
+                    ),
+                ));
+            }
+            let remaining = timeout - elapsed;
+            tokio::select! {
+                _ = tokio::time::sleep(remaining) => {
+                    self.bridge.push_cancel(&self.request_id);
+                    return Err(DbError::coded(
+                        "naviduck.timeout",
+                        format!(
+                            "plugin timed out waiting for `{}` after {}s",
+                            self.request_id,
+                            timeout.as_secs()
+                        ),
+                    ));
+                }
+                _ = notified => {}
+            }
         }
     }
 }
@@ -333,11 +508,14 @@ impl PluginBridge {
         mut event_obj: HostObject,
     ) -> Result<(String, UnaryReceiver), String> {
         let req_id = self.next_request_id(prefix);
-        event_obj = event_obj.field("id", req_id.as_str());
+        event_obj = event_obj
+            .field("id", req_id.as_str())
+            .field("request_id", req_id.as_str());
         let inner = Arc::new(UnaryInner {
             result: Mutex::new(None),
             closed: Mutex::new(false),
             ready: Condvar::new(),
+            ready_async: Notify::new(),
         });
         {
             let mut waiters = self
@@ -390,35 +568,27 @@ impl PluginBridge {
                     *guard = Some(payload.clone());
                 }
                 unary.ready.notify_all();
+                unary.ready_async.notify_waiters();
             }
             Some(Waiter::Stream(tx)) => {
                 let parsed = parse_stream_chunks(payload);
                 match parsed {
-                    Ok((chunks, done)) => {
-                        let send_res = if chunks.is_empty() {
-                            tx.try_send_all(
-                                &[StreamChunk::End {
-                                    rows: 0,
-                                    summary: None,
-                                }],
-                                true,
-                            )
-                        } else {
-                            tx.try_send_all(&chunks, done)
-                        };
-                        if send_res.is_err() {
-                            tx.close();
+                    Ok((mut chunks, done)) => {
+                        if !done {
+                            chunks.push(StreamChunk::End {
+                                rows: 0,
+                                summary: None,
+                            });
                         }
+                        tx.force_send_close(&chunks);
                     }
                     Err(err) => {
-                        let _ = tx.try_send_all(
-                            &[StreamChunk::Error {
-                                code: None,
-                                message: err,
-                            }],
-                            true,
-                        );
-                        tx.close();
+                        tx.force_send_close(&[StreamChunk::Error {
+                            code: None,
+                            message: err,
+                            disconnected: false,
+                            outcome_unknown: false,
+                        }]);
                     }
                 }
             }
@@ -446,6 +616,7 @@ impl PluginBridge {
                             *closed = true;
                         }
                         unary.ready.notify_all();
+                        unary.ready_async.notify_waiters();
                     }
                     Waiter::Stream(tx) => tx.close(),
                 }
@@ -459,28 +630,50 @@ pub fn obj_get<'a>(obj: &'a [(String, HostValue)], key: &str) -> Option<&'a Host
     obj.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// Parses one `respond_chunk(id, payload)` object into stream chunks plus `done` flag.
+/// Parses one `respond_chunk(id, payload)` or final `respond(id, payload)` object into stream
+/// chunks plus `done` flag.
 pub fn parse_stream_chunks(payload: &HostValue) -> Result<(Vec<StreamChunk>, bool), String> {
-    let HostValue::Object(obj) = payload else {
+    let HostValue::Object(top_obj) = payload else {
         return Err(format!(
             "chunk payload must be an object, got {}",
             payload.describe()
         ));
     };
 
-    if matches!(obj_get(obj, "ok"), Some(HostValue::Bool(false)))
-        || matches!(obj_get(obj, "error"), Some(v) if !matches!(v, HostValue::Null))
+    if matches!(obj_get(top_obj, "ok"), Some(HostValue::Bool(false)))
+        || matches!(obj_get(top_obj, "error"), Some(v) if !matches!(v, HostValue::Null))
     {
-        let code = obj_get(obj, "code")
+        let code = obj_get(top_obj, "code")
             .and_then(host_value_as_str)
             .map(str::to_owned);
-        let message = obj_get(obj, "error")
+        let message = obj_get(top_obj, "error")
             .and_then(host_value_as_str)
-            .or_else(|| obj_get(obj, "message").and_then(host_value_as_str))
-            .unwrap_or("plugin reported format error")
+            .or_else(|| obj_get(top_obj, "message").and_then(host_value_as_str))
+            .unwrap_or("plugin reported error")
             .to_owned();
-        return Ok((vec![StreamChunk::Error { code, message }], true));
+        let disconnected = matches!(
+            obj_get(top_obj, "disconnected"),
+            Some(HostValue::Bool(true))
+        );
+        let outcome_unknown = matches!(
+            obj_get(top_obj, "outcome_unknown"),
+            Some(HostValue::Bool(true))
+        );
+        return Ok((
+            vec![StreamChunk::Error {
+                code,
+                message,
+                disconnected,
+                outcome_unknown,
+            }],
+            true,
+        ));
     }
+
+    let obj = match obj_get(top_obj, "data") {
+        Some(HostValue::Object(inner)) => inner.as_slice(),
+        _ => top_obj.as_slice(),
+    };
 
     let mut chunks = Vec::new();
 
@@ -514,6 +707,31 @@ pub fn parse_stream_chunks(payload: &HostValue) -> Result<(Vec<StreamChunk>, boo
         chunks.push(StreamChunk::Bytes(text.as_bytes().to_vec()));
     }
 
+    if let Some(val) = obj_get(obj, "columns")
+        && !matches!(val, HostValue::Null)
+    {
+        let HostValue::Array(raw_cols) = val else {
+            return Err("`columns` must be an array of column objects".to_owned());
+        };
+        let mut parsed_cols = Vec::with_capacity(raw_cols.len());
+        for col_val in raw_cols {
+            let HostValue::Object(col_obj) = col_val else {
+                return Err("each entry in `columns` must be an object".to_owned());
+            };
+            let name = obj_get(col_obj, "name")
+                .and_then(host_value_as_str)
+                .ok_or_else(|| "column object missing string `name`".to_owned())?
+                .to_owned();
+            let type_name = obj_get(col_obj, "type")
+                .or_else(|| obj_get(col_obj, "type_name"))
+                .and_then(host_value_as_str)
+                .unwrap_or("")
+                .to_owned();
+            parsed_cols.push(DriverColumnChunk { name, type_name });
+        }
+        chunks.push(StreamChunk::Columns(parsed_cols));
+    }
+
     if let Some(val) = obj_get(obj, "rows")
         && !matches!(val, HostValue::Null)
     {
@@ -545,7 +763,27 @@ pub fn parse_stream_chunks(payload: &HostValue) -> Result<(Vec<StreamChunk>, boo
         chunks.push(StreamChunk::Rows(parsed_rows));
     }
 
-    let done = matches!(obj_get(obj, "done"), Some(HostValue::Bool(true)));
+    let affected_rows = match obj_get(obj, "affected_rows") {
+        Some(HostValue::Number(n)) if n.is_finite() && *n >= 0.0 => Some(*n as u64),
+        _ => None,
+    };
+    let notices = match obj_get(obj, "notices") {
+        Some(HostValue::Array(items)) => items
+            .iter()
+            .filter_map(host_value_as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if affected_rows.is_some() || !notices.is_empty() {
+        chunks.push(StreamChunk::ResultMeta {
+            affected_rows,
+            notices,
+        });
+    }
+
+    let done = matches!(obj_get(obj, "done"), Some(HostValue::Bool(true)))
+        || matches!(obj_get(top_obj, "done"), Some(HostValue::Bool(true)));
     if done {
         let rows = match obj_get(obj, "rows_total").or_else(|| obj_get(obj, "row_count")) {
             Some(HostValue::Number(n)) => n.max(0.0) as u64,

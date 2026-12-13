@@ -3,6 +3,7 @@
 //! Phase one implements only `Relational`; the other two are interfaces only, implemented when
 //! MongoDB and Redis land in M14.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use futures::FutureExt as _;
@@ -86,7 +87,13 @@ pub struct DriverInfo {
     pub name: String,
     pub family: Family,
     pub default_port: Option<u16>,
-    pub icon: &'static str,
+    pub icon: Cow<'static, str>,
+    /// Optional default host/user/database overrides (used by JS plugin drivers).
+    pub default_host: Option<Cow<'static, str>>,
+    pub default_user: Option<Cow<'static, str>>,
+    pub default_database: Option<Cow<'static, str>>,
+    /// Optional General-tab field allowlist declared by JS plugin drivers (`host`, `port`, `user`, `password`, `database`, `file`).
+    pub visible_fields: Option<Vec<String>>,
     /// Relational SQL dialect; `None` for non-SQL families (Redis, MongoDB).
     pub dialect: Option<Arc<dyn Dialect>>,
     /// File database (SQLite): the connection is a path, not a host.
@@ -127,7 +134,11 @@ impl DriverInfo {
             name: name.into(),
             family: Family::Relational,
             default_port: None,
-            icon: "",
+            icon: Cow::Borrowed(""),
+            default_host: None,
+            default_user: None,
+            default_database: None,
+            visible_fields: None,
             dialect: Some(dialect),
             file_based: false,
             multi_host: false,
@@ -151,7 +162,11 @@ impl DriverInfo {
             name: name.into(),
             family: Family::KeyValue,
             default_port: None,
-            icon: "",
+            icon: Cow::Borrowed(""),
+            default_host: None,
+            default_user: None,
+            default_database: None,
+            visible_fields: None,
             dialect: None,
             file_based: false,
             multi_host: false,
@@ -175,7 +190,11 @@ impl DriverInfo {
             name: name.into(),
             family: Family::Document,
             default_port: None,
-            icon: "",
+            icon: Cow::Borrowed(""),
+            default_host: None,
+            default_user: None,
+            default_database: None,
+            visible_fields: None,
             dialect: None,
             file_based: false,
             multi_host: false,

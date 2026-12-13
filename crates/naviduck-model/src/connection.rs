@@ -379,12 +379,25 @@ impl Connection {
     /// Navicat's defaults for the given driver (11-connection.md §2).
     pub fn new(driver: &str) -> Self {
         let defaults = driver_defaults(driver);
-        let (port, user, database) = (
+        Self::new_with_defaults(
+            driver,
+            defaults.host,
             defaults.port,
             defaults.user,
-            defaults.database.map(str::to_string),
-        );
-        let host = defaults.host;
+            defaults.database,
+            defaults.file_based,
+        )
+    }
+
+    /// Constructs a new connection using explicit driver defaults (used for plugin JS drivers).
+    pub fn new_with_defaults(
+        driver: &str,
+        host: &str,
+        port: Option<u16>,
+        user: &str,
+        database: Option<&str>,
+        file_based: bool,
+    ) -> Self {
         let mut conn = Self {
             id: new_connection_id(),
             name: String::new(),
@@ -401,7 +414,7 @@ impl Connection {
                     host: host.into(),
                     port,
                     user: user.into(),
-                    database,
+                    database: database.map(str::to_string),
                     save_password: true,
                     ..General::default()
                 },
@@ -410,13 +423,17 @@ impl Connection {
             active: 0,
             extra: Map::new(),
         };
-        conn.name = conn.suggested_name();
+        conn.name = conn.suggested_name_for(file_based);
         conn
     }
 
     /// Navicat's default connection name: host_port; a file database uses the file name.
     pub fn suggested_name(&self) -> String {
-        if driver_defaults(&self.driver).file_based {
+        self.suggested_name_for(driver_defaults(&self.driver).file_based)
+    }
+
+    pub fn suggested_name_for(&self, file_based: bool) -> String {
+        if file_based {
             return self
                 .general
                 .file

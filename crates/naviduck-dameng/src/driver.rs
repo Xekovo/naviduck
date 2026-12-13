@@ -32,7 +32,7 @@ impl Default for DamengDriver {
         Self {
             info: DriverInfo {
                 default_port: naviduck_model::connection::driver_defaults("dameng").port,
-                icon: "icons/db/dameng.svg",
+                icon: "icons/db/dameng.svg".into(),
                 supports_network: true,
                 supports_ssh: true,
                 // dm-pure 1.2.4 has no TLS path; the SSL page is hidden (D3).

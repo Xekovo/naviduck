@@ -30,7 +30,7 @@ impl FakeDocDriver {
         Self {
             info: DriverInfo {
                 default_port: Some(27018),
-                icon: "icons/db/mongodb.svg",
+                icon: "icons/db/mongodb.svg".into(),
                 supports_network: true,
                 initial_database: true,
                 ..DriverInfo::document("mongo-fake", "MongoDB (test)")

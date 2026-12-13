@@ -27,7 +27,7 @@ impl Default for OracleDriver {
         Self {
             info: DriverInfo {
                 default_port: Some(1521),
-                icon: "icons/db/oracle.svg",
+                icon: "icons/db/oracle.svg".into(),
                 supports_network: true,
                 service_name: true,
                 ..DriverInfo::relational("oracle", "Oracle", Arc::new(OracleDialect))

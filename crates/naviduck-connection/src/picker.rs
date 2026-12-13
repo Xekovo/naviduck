@@ -8,11 +8,11 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    div, img,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, div, img,
 };
 use naviduck_db::Family;
-use naviduck_ui::skin::{confirm_with, heading};
+use naviduck_ui::skin::{confirm_with, heading, truncated};
 use naviduck_ui::{palette, tokens};
 use rust_i18n::t;
 
@@ -142,6 +142,7 @@ impl Render for Picker {
                 let selected = self.selected.as_deref() == Some(id.as_str());
                 v_flex()
                     .id(SharedString::from(format!("driver-{id}")))
+                    .test_support()
                     .w(tokens::conn_type::TILE_SIZE.rems())
                     .h(tokens::conn_type::TILE_SIZE.rems())
                     .items_center()
@@ -150,10 +151,15 @@ impl Render for Picker {
                     .rounded_md()
                     .when(selected, |d| d.bg(p.selection_inactive))
                     .child(
-                        img(naviduck_session::DriverRegistry::icon(cx, &id))
-                            .size(tokens::conn_type::TILE_ICON.rems()),
+                        img(naviduck_ui::assets::embedded_image(
+                            naviduck_session::DriverRegistry::icon(cx, &id),
+                        ))
+                        .size(tokens::conn_type::TILE_ICON.rems()),
                     )
-                    .child(info.name.clone())
+                    .child(div().max_w_full().min_w_0().px_1().child(truncated(
+                        SharedString::from(format!("driver-label-{id}")),
+                        info.name.clone(),
+                    )))
                     .on_click(
                         cx.listener(move |this, e: &gpui_kit::ClickEvent, window, cx| {
                             this.selected = Some(id.clone().into());
@@ -186,7 +192,15 @@ impl Render for Picker {
                             .w(tokens::conn_type::SEARCH_WIDTH.rems()),
                     ),
             )
-            .child(div().flex_1().child(grid));
+            .child(
+                div()
+                    .id("picker-grid-scroll")
+                    .test_support()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(grid),
+            );
 
         v_flex()
             .h(tokens::conn_type::HEIGHT.rems())

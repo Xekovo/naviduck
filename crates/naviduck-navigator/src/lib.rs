@@ -218,7 +218,7 @@ pub fn status_text(cx: &App) -> SharedString {
         .connection_id()
         .and_then(|id| store.read(cx).get(id))
     {
-        Some(c) if c.supports_network() => format!(
+        Some(c) if naviduck_session::DriverRegistry::supports_network(cx, c) => format!(
             "{}  {}:{}",
             naviduck_session::DriverRegistry::name(cx, &c.driver),
             c.general.host,

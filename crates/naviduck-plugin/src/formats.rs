@@ -215,7 +215,9 @@ impl TransferFormat for PluginTransferFormat {
                     writer.write_all(&bytes)?;
                     bytes_written = bytes_written.saturating_add(bytes.len() as u64);
                 }
-                Some(StreamChunk::Rows(_)) => {}
+                Some(StreamChunk::Rows(_))
+                | Some(StreamChunk::Columns(_))
+                | Some(StreamChunk::ResultMeta { .. }) => {}
                 Some(StreamChunk::End { rows, .. }) => {
                     if rows > 0 {
                         reported_rows = rows;
@@ -416,7 +418,9 @@ impl TransferFormat for PluginTransferFormat {
                         on_chunk(&rows)?;
                     }
                 }
-                Some(StreamChunk::Bytes(_)) => {}
+                Some(StreamChunk::Bytes(_))
+                | Some(StreamChunk::Columns(_))
+                | Some(StreamChunk::ResultMeta { .. }) => {}
                 Some(StreamChunk::End { rows, .. }) => {
                     if rows > total_rows {
                         total_rows = rows;
@@ -461,7 +465,8 @@ impl PluginStreamExporter {
                         self.bytes_written = self.bytes_written.saturating_add(bytes.len() as u64);
                     }
                 }
-                StreamChunk::Rows(_) => {}
+                StreamChunk::Rows(_) | StreamChunk::Columns(_) | StreamChunk::ResultMeta { .. } => {
+                }
                 StreamChunk::End { .. } => {
                     finished = true;
                     break;
@@ -533,7 +538,9 @@ impl StreamExporter for PluginStreamExporter {
                         self.bytes_written = self.bytes_written.saturating_add(bytes.len() as u64);
                     }
                 }
-                Some(StreamChunk::Rows(_)) => {}
+                Some(StreamChunk::Rows(_))
+                | Some(StreamChunk::Columns(_))
+                | Some(StreamChunk::ResultMeta { .. }) => {}
                 Some(StreamChunk::End { rows, .. }) => {
                     if rows > 0 {
                         self.rows_written = rows;

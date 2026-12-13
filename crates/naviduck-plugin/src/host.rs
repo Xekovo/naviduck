@@ -1,5 +1,6 @@
 //! Global plugin host state machine: discovery, authorization, command registration, and lifecycle.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -13,16 +14,21 @@ use naviduck_app_state::registry::{
     CommandWhen, CompiledCellFormatter, FormatEntry, FormatRegistry, PanelRegistry,
     PluginPanelMeta, Source,
 };
+use naviduck_app_state::store::ConnectionStore;
+use naviduck_db::Driver;
 use naviduck_model::paths;
 use naviduck_model::plugins::{
     GrantedCapabilities, PluginCommandDecl, PluginPermission, PluginsFile, SUPPORTED_PLUGIN_API,
     SavedPluginState,
 };
+use naviduck_session::DriverRegistry;
+use naviduck_session::sessions::{ConnState, Sessions};
 use rust_i18n::t;
 
 use crate::bridge::PluginBridge;
+use crate::drivers::JsDriver;
 use crate::formats::PluginTransferFormat;
-use crate::manifest::{DiscoveredEntry, ValidatedPlugin, discover_plugins};
+use crate::manifest::{DiscoveredEntry, ValidatedPlugin, discover_plugins, load_driver_icon_bytes};
 use crate::panel::{
     dehydrate_panels_for_plugin, hydrate_panels_for_plugin, notify_all_plugin_panels,
     register_discovered_plugin_panels, register_panel_builder,
@@ -61,6 +67,7 @@ pub struct PluginRecord {
     pub registered_commands: Vec<String>,
     pub registered_formats: Vec<String>,
     pub registered_formatters: Vec<String>,
+    pub registered_drivers: Vec<String>,
     pub registered_panels: Vec<String>,
 }
 
@@ -274,6 +281,7 @@ impl PluginHost {
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
                         registered_formatters: Vec::new(),
+                        registered_drivers: Vec::new(),
                         registered_panels: Vec::new(),
                     });
                 }
@@ -308,6 +316,7 @@ impl PluginHost {
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
                         registered_formatters: Vec::new(),
+                        registered_drivers: Vec::new(),
                         registered_panels: Vec::new(),
                     });
                 }
@@ -357,6 +366,7 @@ impl PluginHost {
                             registered_commands: prev.registered_commands.clone(),
                             registered_formats: prev.registered_formats.clone(),
                             registered_formatters: prev.registered_formatters.clone(),
+                            registered_drivers: prev.registered_drivers.clone(),
                             registered_panels: prev.registered_panels.clone(),
                         });
                         continue;
@@ -394,6 +404,7 @@ impl PluginHost {
                         registered_commands: Vec::new(),
                         registered_formats: Vec::new(),
                         registered_formatters: Vec::new(),
+                        registered_drivers: Vec::new(),
                         registered_panels: Vec::new(),
                     });
                 }
@@ -477,6 +488,7 @@ impl PluginHost {
                 self.records[idx].registered_commands.clear();
                 self.records[idx].registered_formats.clear();
                 self.records[idx].registered_formatters.clear();
+                self.records[idx].registered_drivers.clear();
                 self.records[idx].registered_panels.clear();
                 notify_all_plugin_panels(cx);
                 self.set_saved_error(plugin_id, Some(err));
@@ -488,10 +500,13 @@ impl PluginHost {
         let bridge = instance.bridge();
         let (registered, mut warnings) = self.register_plugin_commands(&validated, cx);
         let (registered_formats, format_warnings) =
-            self.register_plugin_formats(&validated, bridge, cx);
+            self.register_plugin_formats(&validated, bridge.clone(), cx);
         warnings.extend(format_warnings);
         let (registered_formatters, fmt_warnings) = self.register_plugin_formatters(&validated, cx);
         warnings.extend(fmt_warnings);
+        let (registered_drivers, drv_warnings) =
+            self.register_plugin_drivers(&validated, bridge, cx);
+        warnings.extend(drv_warnings);
         let (registered_panels, panel_warnings) = self.register_plugin_panels(&validated, cx);
         warnings.extend(panel_warnings);
 
@@ -504,6 +519,7 @@ impl PluginHost {
         self.records[idx].registered_commands = registered;
         self.records[idx].registered_formats = registered_formats;
         self.records[idx].registered_formatters = registered_formatters;
+        self.records[idx].registered_drivers = registered_drivers;
         self.records[idx].registered_panels = registered_panels;
         self.set_saved_error(plugin_id, None);
         let _ = self.state_file.save_to(&self.config_dir);
@@ -672,6 +688,72 @@ impl PluginHost {
         (registered_ids, warnings)
     }
 
+    fn register_plugin_drivers(
+        &self,
+        plugin: &ValidatedPlugin,
+        bridge: PluginBridge,
+        cx: &mut App,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut registered_ids = Vec::new();
+        let mut warnings = Vec::new();
+        if plugin.drivers.is_empty() || !cx.has_global::<DriverRegistry>() {
+            return (registered_ids, warnings);
+        }
+
+        let source = Source::Plugin(SharedString::from(plugin.id.clone()));
+        for decl in &plugin.drivers {
+            let full_id = format!("{}/{}", plugin.id, decl.id);
+            let icon_uri = match decl.icon.as_deref() {
+                Some(rel) => match load_driver_icon_bytes(&plugin.dir, rel) {
+                    Ok(bytes) => {
+                        match naviduck_ui::assets::register_plugin_asset(&plugin.id, rel, bytes) {
+                            Some(uri) => Cow::Owned(uri),
+                            None => Cow::Borrowed("icons/db/plugin.svg"),
+                        }
+                    }
+                    Err(err) => {
+                        let msg = t!(
+                            "plugin.warning.driver_icon_skipped",
+                            driver = full_id.as_str(),
+                            reason = err
+                        )
+                        .into_owned();
+                        tracing::warn!("{msg}");
+                        warnings.push(msg);
+                        Cow::Borrowed("icons/db/plugin.svg")
+                    }
+                },
+                None => Cow::Borrowed("icons/db/plugin.svg"),
+            };
+
+            let driver: Arc<dyn Driver> = Arc::new(JsDriver::from_decl(
+                &plugin.id,
+                decl,
+                icon_uri,
+                bridge.clone(),
+            ));
+            match cx.global_mut::<DriverRegistry>().0.register(
+                SharedString::from(full_id.clone()),
+                source.clone(),
+                driver,
+            ) {
+                Ok(()) => registered_ids.push(full_id),
+                Err(err) => {
+                    let msg = t!(
+                        "plugin.warning.driver_conflict",
+                        driver = full_id.as_str(),
+                        reason = err.to_string()
+                    )
+                    .into_owned();
+                    tracing::warn!("{msg}");
+                    warnings.push(msg);
+                }
+            }
+        }
+
+        (registered_ids, warnings)
+    }
+
     fn register_plugin_panels(
         &self,
         plugin: &ValidatedPlugin,
@@ -722,6 +804,29 @@ impl PluginHost {
     }
 
     fn unload_runtime_and_commands(&mut self, plugin_id: &str, cx: &mut App) {
+        // Close any active or opening connections backed by this plugin's JS drivers first so
+        // open viewers/editors/catalogs retire cleanly before shutting down the VM bridge.
+        let driver_prefix = format!("{plugin_id}/");
+        if let Some(sessions_entity) = Sessions::try_global(cx) {
+            let mut conn_ids = Vec::new();
+            if let Some(store) = ConnectionStore::try_global(cx) {
+                for conn in store.read(cx).connections() {
+                    if conn.driver.starts_with(&driver_prefix)
+                        && !matches!(sessions_entity.read(cx).state(&conn.id), ConnState::Closed)
+                    {
+                        conn_ids.push(conn.id.clone());
+                    }
+                }
+            }
+            if !conn_ids.is_empty() {
+                sessions_entity.update(cx, |sessions, cx| {
+                    for id in conn_ids {
+                        sessions.close(&id, cx);
+                    }
+                });
+            }
+        }
+
         // Drop live `ScriptView` instances BEFORE shutting down `PluginInstance` / `ShellRuntime`.
         dehydrate_panels_for_plugin(plugin_id, cx);
         if let Some(instance) = self.instances.remove(plugin_id) {
@@ -739,14 +844,21 @@ impl PluginHost {
             cx.global_mut::<CellFormatterRegistry>()
                 .unregister_source(&source);
         }
+        if cx.has_global::<DriverRegistry>() {
+            cx.global_mut::<DriverRegistry>()
+                .0
+                .unregister_source(&source);
+        }
         if cx.has_global::<PanelRegistry>() {
             cx.global_mut::<PanelRegistry>().unregister_source(&source);
         }
+        naviduck_ui::assets::unregister_plugin_assets(plugin_id);
         remove_plugin_key_bindings(plugin_id, cx);
         if let Some(record) = self.records.iter_mut().find(|r| r.id == plugin_id) {
             record.registered_commands.clear();
             record.registered_formats.clear();
             record.registered_formatters.clear();
+            record.registered_drivers.clear();
             record.registered_panels.clear();
             record.shortcut_warnings.clear();
         }

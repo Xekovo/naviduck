@@ -218,6 +218,12 @@ plugin:
     panel_conflict:
       en: "Panel `%{panel}` could not be registered: %{reason}"
       zh-CN: "面板 `%{panel}` 注册失败：%{reason}"
+    driver_conflict:
+      en: "Driver `%{driver}` could not be registered: %{reason}"
+      zh-CN: "驱动 `%{driver}` 注册失败：%{reason}"
+    driver_icon_skipped:
+      en: "Driver `%{driver}` icon could not be loaded: %{reason}"
+      zh-CN: "驱动 `%{driver}` 图标加载失败：%{reason}"
   panel:
     open_plugins:
       en: Open Preferences > Plugins

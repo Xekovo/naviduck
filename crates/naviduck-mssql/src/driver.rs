@@ -41,7 +41,7 @@ impl Default for MssqlDriver {
         Self {
             info: DriverInfo {
                 default_port: naviduck_model::connection::driver_defaults("mssql").port,
-                icon: "icons/db/mssql.svg",
+                icon: "icons/db/mssql.svg".into(),
                 supports_network: true,
                 supports_ssl: true,
                 supports_ssh: true,

@@ -465,6 +465,50 @@ pub struct PluginPanelDecl {
     pub closable: bool,
 }
 
+/// Database family declared by a plugin driver (`03-plugin-api.md` §12.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginDriverFamily {
+    #[default]
+    Relational,
+    Document,
+    KeyValue,
+}
+
+/// JS database driver declaration inside `naviduck.json` (`03-plugin-api.md` §3.2, §9).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginDriverDecl {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub family: PluginDriverFamily,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub default_host: Option<String>,
+    #[serde(default)]
+    pub default_port: Option<u16>,
+    #[serde(default)]
+    pub default_user: Option<String>,
+    #[serde(default)]
+    pub default_database: Option<String>,
+    #[serde(default)]
+    pub file_based: bool,
+    #[serde(default)]
+    pub supports_network: Option<bool>,
+    #[serde(default)]
+    pub supports_ssl: bool,
+    #[serde(default)]
+    pub supports_ssh: bool,
+    #[serde(default)]
+    pub per_database_sessions: bool,
+    #[serde(default)]
+    pub has_schemas: bool,
+    #[serde(default)]
+    pub fields: Vec<String>,
+}
+
 /// Raw `naviduck.json` manifest schema.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -479,7 +523,7 @@ pub struct NaviduckManifest {
     #[serde(default)]
     pub cell_formatters: Vec<PluginCellFormatterDecl>,
     #[serde(default)]
-    pub drivers: Vec<serde_json::Value>,
+    pub drivers: Vec<PluginDriverDecl>,
     #[serde(default)]
     pub panels: Vec<PluginPanelDecl>,
 }

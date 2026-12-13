@@ -1,7 +1,73 @@
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
 
 use gpui_kit::assets::{Assets, icon_assets};
-use gpui_kit::{AssetSource, Result, SharedString};
+use gpui_kit::{AssetSource, ImageSource, Resource, Result, SharedString};
+
+pub const PLUGIN_ASSET_PREFIX: &str = "plugin-asset://";
+
+/// Wraps a `NaviduckAssets` path or `plugin-asset://` key so GPUI loads it via
+/// `AssetSource::load` instead of treating custom schemes as network URIs.
+pub fn embedded_image(path: impl Into<SharedString>) -> ImageSource {
+    ImageSource::Resource(Resource::Embedded(path.into()))
+}
+
+static PLUGIN_ASSETS: OnceLock<RwLock<HashMap<String, Vec<u8>>>> = OnceLock::new();
+
+fn plugin_assets_store() -> &'static RwLock<HashMap<String, Vec<u8>>> {
+    PLUGIN_ASSETS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Normalizes a safe relative asset path inside a plugin directory into a `plugin-asset://` URI.
+pub fn plugin_asset_uri(plugin_id: &str, rel_path: &str) -> Option<String> {
+    if plugin_id.is_empty()
+        || plugin_id.contains('/')
+        || plugin_id.contains('\\')
+        || plugin_id.contains("..")
+    {
+        return None;
+    }
+    let normalized = rel_path.trim().replace('\\', "/");
+    let stripped = normalized.trim_start_matches("./");
+    if stripped.is_empty() || stripped.starts_with('/') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for seg in stripped.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return None;
+        }
+        parts.push(seg);
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{PLUGIN_ASSET_PREFIX}{plugin_id}/{}",
+        parts.join("/")
+    ))
+}
+
+/// Registers validated plugin asset bytes under `plugin-asset://<plugin_id>/<rel_path>`.
+pub fn register_plugin_asset(plugin_id: &str, rel_path: &str, bytes: Vec<u8>) -> Option<String> {
+    let uri = plugin_asset_uri(plugin_id, rel_path)?;
+    if let Ok(mut guard) = plugin_assets_store().write() {
+        guard.insert(uri.clone(), bytes);
+    }
+    Some(uri)
+}
+
+/// Removes all registered asset bytes belonging to `plugin_id`.
+pub fn unregister_plugin_assets(plugin_id: &str) {
+    let prefix = format!("{PLUGIN_ASSET_PREFIX}{plugin_id}/");
+    if let Ok(mut guard) = plugin_assets_store().write() {
+        guard.retain(|k, _| !k.starts_with(&prefix));
+    }
+}
 
 // Lucide icons used by the toolbar, navigator and so on that are not among gpui-kit's default 101
 icon_assets!(pub ExtraIcons, [
@@ -58,6 +124,10 @@ const OWN: &[(&str, &[u8])] = &[
         "icons/db/mssql.svg",
         include_bytes!("../assets/icons/db/mssql.svg"),
     ),
+    (
+        "icons/db/plugin.svg",
+        include_bytes!("../assets/icons/db/plugin.svg"),
+    ),
 ];
 
 /// App assets: our own icons, then the picked Lucide icons, then gpui-kit's defaults.
@@ -67,6 +137,16 @@ pub struct NaviduckAssets;
 
 impl AssetSource for NaviduckAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path.starts_with(PLUGIN_ASSET_PREFIX) {
+            if path.contains("..") || path.contains('\\') {
+                return Ok(None);
+            }
+            let bytes = plugin_assets_store()
+                .read()
+                .ok()
+                .and_then(|guard| guard.get(path).cloned());
+            return Ok(bytes.map(Cow::Owned));
+        }
         if let Some((_, bytes)) = OWN.iter().find(|(p, _)| *p == path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
@@ -82,6 +162,16 @@ impl AssetSource for NaviduckAssets {
             .filter(|(p, _)| p.starts_with(path))
             .map(|(p, _)| SharedString::from(*p))
             .collect();
+        if (path.starts_with(PLUGIN_ASSET_PREFIX) || path.is_empty())
+            && let Ok(guard) = plugin_assets_store().read()
+        {
+            items.extend(
+                guard
+                    .keys()
+                    .filter(|k| k.starts_with(path))
+                    .map(|k| SharedString::from(k.clone())),
+            );
+        }
         items.extend(ExtraIcons.list(path)?);
         items.extend(Assets.list(path)?);
         items.sort();
@@ -105,7 +195,31 @@ mod tests {
         assert!(a.load("icons/db/sqlite.svg").unwrap().is_some());
         assert!(a.load("icons/plug.svg").unwrap().is_some());
         assert!(a.load("icons/check.svg").unwrap().is_some());
-        assert_eq!(a.list("icons/db/").unwrap().len(), 9);
+        assert_eq!(a.list("icons/db/").unwrap().len(), 10);
+    }
+
+    #[test]
+    fn plugin_assets_register_load_and_reject_traversal() {
+        assert!(plugin_asset_uri("com.example.drv", "../secret.svg").is_none());
+        assert!(plugin_asset_uri("com.example.drv", "/abs/icon.svg").is_none());
+        assert!(plugin_asset_uri("com.example.drv", "icons\\..\\secret.svg").is_none());
+
+        let uri = register_plugin_asset(
+            "com.example.assets_test",
+            "./icons/ch.svg",
+            b"<svg/>".to_vec(),
+        )
+        .expect("valid plugin asset uri");
+        assert_eq!(uri, "plugin-asset://com.example.assets_test/icons/ch.svg");
+        let a = NaviduckAssets;
+        assert_eq!(a.load(&uri).unwrap().as_deref(), Some(b"<svg/>".as_slice()));
+        assert!(
+            a.load("plugin-asset://com.example.assets_test/../ch.svg")
+                .unwrap()
+                .is_none()
+        );
+        unregister_plugin_assets("com.example.assets_test");
+        assert!(a.load(&uri).unwrap().is_none());
     }
 
     /// A missing icon only logs an error and draws nothing, so check every name the sources use.
