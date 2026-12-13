@@ -675,20 +675,20 @@ M5 拆分为 **4 个可独立合入 `main`、独立验证的垂直切片**：
   - [x] 单元测试：`cell_formatters` 规则匹配矩阵、无效正则/token 拒收、`Raw Data` 旁路断言（`naviduck-app-state`、`naviduck-grid` `grid`）；
   - [x] `naviduck-grid` 性能 spike 回归与浅/深色面板/网格截图目测（`m5-cell-formatters-*`、`m5-plugin-panel-*`、`m5-plugin-panel-placeholder-*`）。
 
-### 切片 4：JS 数据库驱动（`F-PLUG-006`）
+### 切片 4：JS 数据库驱动（`F-PLUG-006`）—— 已完成（[验收记录](../pr/acceptance-m5-slice-4.md)）
 
 - **交付内容**：
-  - 扩展 `naviduck_db::DriverInfo`（非 `'static` 图标路径与默认连接属性支持）及连接表单/Picker/导航树对插件本地图标资产的加载与权限校验；
-  - 实现 `JsDriver` 与 `JsSession`（实现 `Driver`、`Session`、`Relational`、连接与操作日志脱敏、取消手柄与 `outcome_unknown` 语义），注册进 `naviduck-session::DriverRegistry`；
-  - 实现凭据隔离（密码/SSH 短语仅在 `driver.connect` 下发给所属驱动插件）及插件停用/重载时自动关闭所有对应连接会话。
+  - [x] 扩展 `naviduck_db::DriverInfo`（非 `'static` 图标路径与默认连接属性支持）及连接表单/Picker/导航树对插件本地图标资产的加载与权限校验；
+  - [x] 实现 `JsDriver` 与 `JsSession`（实现 `Driver`、`Session`、`Relational`、连接与操作日志脱敏、取消手柄与 `outcome_unknown` 语义），注册进 `naviduck-session::DriverRegistry`；
+  - [x] 实现凭据隔离（密码/SSH 短语仅在 `driver.connect` 下发给所属驱动插件）及插件停用/重载时自动关闭所有对应连接会话。
 - **验收标准**：
-  - JS 驱动出现在「新建连接」选择窗口与表单，支持测试连接、打开连接、导航树浏览库/表/列、表查看器查询及查询编辑器执行与取消；
-  - 凭据隔离严格成立：非驱动插件及跨驱动查询均无法读取目标连接密码；日志中不落明文密码；
-  - 插件停用或重载时所有使用该 JS 驱动的活动会话立即安全关闭，相关编辑器按现有断连流程清理。
+  - [x] JS 驱动出现在「新建连接」选择窗口与表单，支持测试连接、打开连接、导航树浏览库/表/列、表查看器查询及查询编辑器执行与取消；
+  - [x] 凭据隔离严格成立：非驱动插件及跨驱动查询均无法读取目标连接密码；日志中不落明文密码；
+  - [x] 插件停用或重载时所有使用该 JS 驱动的活动会话立即安全关闭，相关编辑器按现有断连流程清理。
 - **测试策略**：
-  - 端到端集成测试（Mock HTTP SQL 服务端 + 真实 QuickJS JS 驱动插件）：覆盖连接成功/错误密码、目录八方法、结果分块、大整数字符串保真、取消、断连 `outcome_unknown` 不重放、停用插件自动关闭连接；
-  - 凭据隔离专项测试（尝试从其他插件读取连接密码失败）；
-  - Headless UI 测试（Picker 显示插件驱动与本地图标、新建连接表单字段渲染）。
+  - [x] 端到端集成测试（Mock HTTP SQL 服务端 + 真实 QuickJS JS 驱动插件）：覆盖连接成功/错误密码、目录八方法、结果分块、大整数字符串保真、取消、断连 `outcome_unknown` 不重放、停用插件自动关闭连接；
+  - [x] 凭据隔离专项测试（尝试从其他插件读取连接密码失败）；
+  - [x] Headless UI 测试（Picker 显示插件驱动与本地图标、新建连接表单字段渲染）。
 
 ---
 
