@@ -41,10 +41,16 @@ fn resolve_inner(id: String, then: Then, window: &mut Window, cx: &mut App) {
     };
 
     let supports_network = naviduck_session::DriverRegistry::supports_network(cx, &conn);
+    let plugin_driver = naviduck_session::DriverRegistry::is_plugin_driver(cx, &conn.driver);
+    let prompts_password = if plugin_driver {
+        naviduck_session::DriverRegistry::shows_general_field(cx, &conn.driver, "password")
+    } else {
+        supports_network
+    };
     let mut secrets = Secrets::default();
     let mut missing = Vec::new();
-    for field in needed_fields(&conn, supports_network) {
-        let saved = saved_flag(&conn, field, supports_network);
+    for field in needed_fields(&conn, supports_network, prompts_password) {
+        let saved = saved_flag(&conn, field, supports_network, plugin_driver);
         let value = if saved {
             match store.update(cx, |s, _| s.reveal(&id, field)) {
                 Ok(v) => v,
@@ -94,11 +100,16 @@ fn resolve_inner(id: String, then: Then, window: &mut Window, cx: &mut App) {
     }
 }
 
-fn needed_fields(conn: &Connection, supports_network: bool) -> Vec<SecretField> {
+fn needed_fields(
+    conn: &Connection,
+    supports_network: bool,
+    prompts_password: bool,
+) -> Vec<SecretField> {
     let mut fields = Vec::new();
     // SQLite only needs a password for an encrypted database. M1 does not support
-    // that, so the field is read only when one was saved.
-    if supports_network || conn.general.password.is_some() {
+    // that, so the field is read only when one was saved. Plugin file drivers that
+    // declare a password field must prompt like network drivers.
+    if prompts_password || conn.general.password.is_some() {
         fields.push(SecretField::Password);
     }
     if conn.ssh.enabled && supports_network {
@@ -112,9 +123,16 @@ fn needed_fields(conn: &Connection, supports_network: bool) -> Vec<SecretField> 
     fields
 }
 
-fn saved_flag(conn: &Connection, field: SecretField, supports_network: bool) -> bool {
+fn saved_flag(
+    conn: &Connection,
+    field: SecretField,
+    supports_network: bool,
+    plugin_driver: bool,
+) -> bool {
     match field {
-        SecretField::Password => conn.general.save_password || !supports_network,
+        SecretField::Password => {
+            conn.general.save_password || (!supports_network && !plugin_driver)
+        }
         SecretField::SshPassword => conn.ssh.save_password,
         SecretField::SshPassphrase => conn.ssh.save_passphrase,
     }
@@ -604,5 +622,24 @@ mod tests {
         assert!(saved.get(), "unlock lets the save run");
         cx.update(|cx| assert!(!ConnectionStore::global(cx).read(cx).is_locked()));
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn file_plugin_password_prompts_and_sqlite_keeps_its_legacy_rule() {
+        let mut file_driver = Connection::new("com.example.file");
+        file_driver.general.save_password = false;
+        file_driver.general.password = None;
+        assert!(needed_fields(&file_driver, false, true).contains(&SecretField::Password));
+        assert!(!saved_flag(
+            &file_driver,
+            SecretField::Password,
+            false,
+            true
+        ));
+        assert!(needed_fields(&file_driver, false, false).is_empty());
+
+        let sqlite = Connection::new("sqlite");
+        assert!(needed_fields(&sqlite, false, false).is_empty());
+        assert!(saved_flag(&sqlite, SecretField::Password, false, false));
     }
 }

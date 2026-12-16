@@ -147,6 +147,8 @@ impl StreamSender {
         }
         self.inner.not_empty.notify_all();
         self.inner.not_empty_async.notify_waiters();
+        // Wake producers waiting for queue capacity so they observe the closed state.
+        self.inner.not_full.notify_waiters();
     }
 }
 
@@ -655,10 +657,10 @@ pub fn parse_stream_chunks(payload: &HostValue) -> Result<(Vec<StreamChunk>, boo
             obj_get(top_obj, "disconnected"),
             Some(HostValue::Bool(true))
         );
-        let outcome_unknown = matches!(
-            obj_get(top_obj, "outcome_unknown"),
-            Some(HostValue::Bool(true))
-        );
+        let outcome_unknown = match obj_get(top_obj, "outcome_unknown") {
+            Some(HostValue::Bool(explicit)) => *explicit,
+            _ => disconnected,
+        };
         return Ok((
             vec![StreamChunk::Error {
                 code,
@@ -863,6 +865,36 @@ pub fn host_value_to_json(val: &HostValue) -> serde_json::Value {
                 out.insert(k.clone(), host_value_to_json(v));
             }
             serde_json::Value::Object(out)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stream_disconnect_error_respects_explicit_outcome_unknown_false() {
+        for (extra, expected) in [
+            (None, true),
+            (Some((true, true)), true),
+            (Some((false, false)), false),
+        ] {
+            let mut obj = HostObject::new()
+                .field("ok", false)
+                .field("error", "connection lost")
+                .field("disconnected", true);
+            if let Some((_, value)) = extra {
+                obj = obj.field("outcome_unknown", value);
+            }
+            let (chunks, done) = parse_stream_chunks(&HostValue::from(obj)).unwrap();
+            assert!(done);
+            match &chunks[0] {
+                StreamChunk::Error {
+                    outcome_unknown, ..
+                } => assert_eq!(*outcome_unknown, expected),
+                other => panic!("expected error chunk, got {other:?}"),
+            }
         }
     }
 }
