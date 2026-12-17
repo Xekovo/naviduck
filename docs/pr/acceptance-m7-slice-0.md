@@ -31,6 +31,7 @@
 | release 基准与样例导出 | `env -u CARGO_TARGET_DIR cargo run --release -p naviduck-ui --example diagram_spike` | 见第 3 节实测数据 |
 | 格式与静态检查 | `cargo fmt --all --check`、`cargo clippy -p naviduck-ui -p naviduck-util --all-targets -- -D warnings`、`scripts/check-raw-px.sh`、`scripts/check-i18n.sh`、`scripts/check-dialect-branches.sh`、`scripts/check-deps.sh` | 全部通过（0 warnings / 0 errors） |
 | 应用外壳编译 | `cargo check -p naviduck --lib` | 通过（确认 `naviduck-ui` 新增依赖不影响现有界面 crate） |
+| 会话竞态修复回归 | `cargo test -p naviduck-session --locked`、`cargo clippy -p naviduck-session --all-targets -- -D warnings` | 10/10 通过（含新增确定性回归测试）；clippy 通过；fmt 通过 |
 | 依赖与许可证 | 对照 `Cargo.lock` 与 `deny.toml` | 未新增 crate；resvg/usvg（Apache-2.0 OR MIT）、tiny-skia（BSD-3-Clause）、fontdb（MIT）、image（MIT OR Apache-2.0）、base64（MIT OR Apache-2.0）均在 allow 列表；无 GPL。本机未安装 `cargo-deny`/`cargo-audit`，未在本地执行审计命令 |
 
 ## 3. 实测数据
@@ -84,6 +85,13 @@
 - 新增 `crates/naviduck-ui/src/diagram/{mod,scene,measure,export,sample}.rs`
 - 新增 `crates/naviduck-ui/examples/diagram_spike.rs`
 - 新增 `crates/naviduck-ui/tests/diagram.rs`
+- 修复 `crates/naviduck-session/src/sessions/{operation.rs,tests.rs}`（见第 6 节）
 - 修改 `crates/naviduck-util/src/lib.rs`、`crates/naviduck-ui/src/{lib.rs,tokens.rs}`、`crates/naviduck-ui/Cargo.toml`、`Cargo.lock`
 - 更新 `docs/design/70-models-er.md`（第 2 节结论与验收清单）、`docs/design/02-design-tokens.md`、`docs/progress.md`
 - 本记录 `docs/pr/acceptance-m7-slice-0.md`
+
+## 6. CI 附带修复：会话撤销与连接完成竞争
+
+PR 的 `linux-x86_64` 作业在 `naviduck-session` 原有测试 `retired_connect_waits_for_initialization_cleanup_before_reopen` 失败（`error.is_outcome_unknown()` 为 false）。根因是 `OperationScope::run_with_cancel` 的竞态：撤销与驱动连接完成发生在同一轮 poll 内时，`select!` 已先轮询 `until_revoked`（当时为 pending），随后 `poll_fn` 里的连接就绪并赢得该轮 select；进入业务闭包前的第二次 select 观察到撤销并返回 `interrupted(started=false)`，丢失了初始化 SQL 可能已写入的「结果未知」标记。
+
+修复：未执行业务闭包而中断时，把 `initialization_may_write` 也计入未知结果（`interrupted(started || initialization_may_write)`）。新增确定性回归测试 `revocation_racing_connect_completion_keeps_unknown_initialization_outcome`：在驱动 connect 的同一轮 poll 内撤销 scope，不修复时该测试在 `assert!(error.is_outcome_unknown())` 处失败，修复后通过；`naviduck-session` 全部 10 项测试通过。
