@@ -19,7 +19,7 @@
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 完成 | `m5-slice-1-plugin-skeleton`、`m5-slice-2-menus-formats-apis`、`m5-slice-3-panels-formatters`、`m5-slice-4-js-drivers` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、授权、插件页与命令面板闭环，见 [验收记录](pr/acceptance-m5-slice-1.md)）、切片 2（主菜单/右键菜单锚点与 `when` 谓词、`connections.read`/`query.execute`/`grid.read`/`editor.write` 领域 API、M6 `FormatRegistry` 流式桥接，见 [验收记录](pr/acceptance-m5-slice-2.md)）、切片 3（Dock 面板 `PluginPanel` / 占位恢复与声明式 `cell_formatters`，见 [验收记录](pr/acceptance-m5-slice-3.md)）与切片 4（`JsDriver`/`JsSession`/`JsDialect` 关系型 JS 数据库驱动、本地 SVG/栅格图标 `plugin-asset://`、凭据隔离及停用自动关连，见 [验收记录](pr/acceptance-m5-slice-4.md)）已全部完成并经单测、Mock HTTP SQL + QuickJS 端到端、headless UI、浅深色截图与静态检查验收 |
 | M6 导入导出 | 完成 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c`、`m6-live-verification` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；[实库收尾](pr/acceptance-m6-live.md) 补齐 MySQL、MariaDB、PostgreSQL 回归、51 MiB 脚本和依赖审计。`.ncx` 样本与诊断文案限制见第 4 节 |
-| M7 模型和 ER 图 | 进行中 | | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs` 分支），合并后先做切片 0 画布技术验证再按切片实现。含查询创建工具，与 ER 图共用 `naviduck-ui::diagram` / `naviduck-util::diagram` 画布基元 |
+| M7 模型和 ER 图 | 进行中 | `m7-slice-0-canvas` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs`）；切片 0 画布技术验证已完成（混合绘制方案、依赖与许可证、200 节点 release 基准、中文测量与 SVG/PNG/JPEG/PDF 导出，见 [验收记录](pr/acceptance-m7-slice-0.md)），结论已写回规格第 2 节。后续按切片 1~4 实现；含查询创建工具，与 ER 图共用 `naviduck-ui::diagram` / `naviduck-util::diagram` 画布基元 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
 | M10 BI | 未开始 | | | |
@@ -116,7 +116,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | --- | --- | --- |
 | 规格：模型和 ER 图 | 完成 | `70-models-er.md`：模型工作区、图表画布、概念/逻辑/物理模型、逆向/正向工程、同步与比较、导出、数据字典、对象选项卡 ER 图表视图、自动恢复；画布基元分到 `naviduck-ui::diagram` 与 `naviduck-util::diagram`，不新增 feature→feature 依赖 |
 | 规格：查询创建工具 | 完成 | `71-query-builder.md`：三栏布局、SELECT 子集结构化模型与 SQL 生成、卡片/联接/子查询层、准则页签、与编辑器的双向同步 |
-| 切片 0：画布技术验证 | 未开始 | 规格第 2 节：200 节点基准、中文测量、离屏导出 PNG、选型与取舍写回规格 |
+| 切片 0：画布技术验证 | 完成 | 规格第 2 节：200 节点 release 基准（Hybrid avg 0.57~0.62 ms / CanvasOnly 0.49~0.55 ms，均 <16 ms）、中文 25%~400% 测量截断与 rem/zoom 缓存键、resvg 离屏导出 SVG/PNG/JPG/PDF（白底、中文字体）、headless 点击/拖动/键盘/剪贴板；结论写回规格第 2 节，见 [验收记录](pr/acceptance-m7-slice-0.md) |
 | 切片 1：工作区与画布 | 未开始 | F-MDL-001~004 |
 | 切片 2：逆向与 ER 图表 | 未开始 | F-MDL-005、F-OBJ-003 |
 | 切片 3：工程与比较 | 未开始 | F-MDL-006~008、模型转换 |
@@ -513,6 +513,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 | M6 导出向导帧耗时与内存 | `NAVIDUCK_M6_EXPORT_SPIKE=csv cargo test -p naviduck-transfer --test dialogs --locked large_export_frame_baseline -- --nocapture`，再改为 `xlsx` | SQLite 10 万行，逐行或逐单元格校验；[按进程测量最大 RSS](pr/acceptance-m6-live.md#导出向导基准) |
 | 截图 | `cargo test -p naviduck --test snapshot` | 本地执行，输出 `target/snapshots/`；macOS 用 Metal 跑完整场景，Linux 用 WGPU 验证主窗口、应用菜单与偏好设置的浅深色外观 |
 | 结果网格性能 | `cargo run --release -p naviduck-grid --example spike` | 本地执行，需要 Metal |
+| M7 画布基准与导出样例 | `env -u CARGO_TARGET_DIR cargo run --release -p naviduck-ui --example diagram_spike` | 本地执行，需要 Metal；输出帧耗时、中文测量、`target/diagram-spike/` 下截图与 SVG/PNG/JPG/PDF 样例 |
 | 导航树性能 | `cargo run --release -p naviduck-navigator --example tree_spike` | 本地执行，需要 Metal |
 | SQL 编辑器性能 | `cargo run --release -p naviduck-query --example editor_spike` | 本地执行，需要 Metal；`NAVIDUCK_SPIKE_LINES` 改行数，截图写到 `target/editor-spike-*.png` |
 | 查询解释实库测试 | `docker compose up -d --wait && NAVIDUCK_LIVE=1 cargo test -p naviduck-query live_plans` | 本地执行；MySQL 8、MariaDB 11、PostgreSQL 16 的计划都能解析 |

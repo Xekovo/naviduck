@@ -231,6 +231,20 @@ pub mod snippet {
     pub const CODE_HEIGHT: Pt = Pt(180.);
 }
 
+/// Diagram canvas (70-models-er.md §16).
+pub mod diagram {
+    use super::Pt;
+    // Provisional until compared side by side
+    pub const GRID_SIZE: Pt = Pt(10.);
+    pub const NODE_WIDTH: Pt = Pt(180.);
+    pub const NODE_HEADER_HEIGHT: Pt = Pt(24.);
+    pub const NODE_ROW_HEIGHT: Pt = Pt(18.);
+    pub const CONNECTOR_WIDTH: Pt = Pt(1.);
+    // Common A4 portrait page (pt); Letter 612×792, A3 842×1191, A5 420×595
+    pub const PAGE_A4_WIDTH: Pt = Pt(595.);
+    pub const PAGE_A4_HEIGHT: Pt = Pt(842.);
+}
+
 pub mod explain {
     use super::Pt;
     pub const VIEW_SWITCH_HEIGHT: Pt = Pt(36.);

@@ -275,3 +275,11 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 ### M5 插件管理与授权弹窗
 
 - `plugin::AUTH_DIALOG_WIDTH`（`500` pt）、`plugin::AUTH_LIST_MAX_HEIGHT`（`280` pt）：暂定（插件双重能力授权对话框宽度及滚动权限列表最大高度，待并排目测 / AX 实测）。
+
+### M7 模型与 ER 图画布（切片 0 登记）
+
+`tokens::diagram` 的以下数值按 [70-models-er.md](70-models-er.md) 第 16 节在切片 0 写入，均为暂定，待切片 1 / 4 视觉验收并排目测后校准：
+
+- `diagram::GRID_SIZE`（`10` pt）、`diagram::NODE_WIDTH`（`180` pt）、`diagram::NODE_HEADER_HEIGHT`（`24` pt）、`diagram::NODE_ROW_HEIGHT`（`18` pt）、`diagram::CONNECTOR_WIDTH`（`1` pt）：暂定（表卡尺寸、行高、网格步长与连线宽度）。
+- `diagram::PAGE_A4_WIDTH` / `diagram::PAGE_A4_HEIGHT`（`595 × 842` pt）：A4 纵向纸张；Letter `612 × 792`、A3 `842 × 1191`、A5 `420 × 595` 后续按同样方式登记。导出始终白底、默认黑字，不随浅深色外观变化。
+- 画布颜色取主题 `palette(cx)`（网格 `color.grid`、页面边框 `color.separator`、选中 `color.accent`、文字 `color.label` / `label_secondary`），不新增颜色 token。
