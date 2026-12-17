@@ -26,6 +26,8 @@ naviduck 用 [gpui-kit](https://gpui-kit.com/zh-CN/docs/) 全家桶（GPUI、`gp
 | [42-object-designers.md](42-object-designers.md) | M4 视图、例程、库和其他对象设计器 |
 | [43-security-and-tools.md](43-security-and-tools.md) | M4 安全、维护、信息页和服务器工具 |
 | [60-import-export.md](60-import-export.md) | M6：导入导出、SQL 文件运行与转储、连接包与 `.ncx` 导入 |
+| [70-models-er.md](70-models-er.md) | M7：模型工作区、图表画布、概念/逻辑/物理模型、逆向与正向工程、比较、导出、数据字典、对象选项卡 ER 图表视图 |
+| [71-query-builder.md](71-query-builder.md) | M7：查询创建工具（可视化构建 SELECT） |
 | [140-dameng.md](140-dameng.md) | M14 达梦 DM8 接入：驱动、方言、目录与首版边界 |
 | [143-mssql.md](143-mssql.md) | M14 Microsoft SQL Server 接入：tiberius 驱动、方言、目录与首版边界 |
 | [150-macos-distribution.md](150-macos-distribution.md) | M15 macOS 免费临时签名、打包与安装边界 |
@@ -131,7 +133,7 @@ flowchart TD
 | crate | 职责 | 创建时机 |
 | --- | --- | --- |
 | `naviduck` | 应用外壳：初始化、窗口、Dock 默认布局、菜单栏、主工具栏骨架、组合各 feature crate。不放功能逻辑。 | M1 |
-| `naviduck-ui` | Navicat 主题 JSON、具名 token、AppKit 外观皮肤、图标资源 | M1 |
+| `naviduck-ui` | Navicat 主题 JSON、具名 token、AppKit 外观皮肤、图标资源、共享组件（选项卡、表单、画布基元 `diagram`） | M1 |
 | `naviduck-model` | 纯数据模型：连接、分组、对象引用、密钥与加密、配置路径、保存的查询、列宽。不依赖 GPUI，可被 headless 工具和驱动直接使用 | M1 |
 | `naviduck-app-state` | GPUI 应用状态：`Settings`、`ConnectionStore`、`Workspace` 选择、收藏、虚拟组、代码段、跨 feature 命令、对象 URI、驱动注册表 | M1 |
 | `naviduck-sql` | 方言 trait（词法标志、标识符、字面量、分页、变更 SQL、对象种类、系统库、关键字、事务和 DROP/RENAME）、能力集合 `DialectFeatures` 和唯一的 SQL 扫描器。扫描器只接收 `Lex`，不认识产品名 | M2 |
@@ -139,7 +141,7 @@ flowchart TD
 | `naviduck-schema` | 表草稿的解析、编辑和迁移的执行顺序。产品相关的语句由方言能力方法决定，不依赖界面，也不承担驱动协议 | M4 |
 | `naviduck-sql-log` | SQL 日志文件的写入与轮转 | M3 |
 | `naviduck-headless` | 依赖 `naviduck-model`、`naviduck-db` 和 `naviduck-sqlite` 的编译与运行检查，证明驱动栈不链接 GPUI | M2 |
-| `naviduck-util` | 不依赖界面和驱动的纯函数：SQL 类型名归类、enum/set 列表、十六进制和 JSON 文本、执行计划的树和布局 | M2 |
+| `naviduck-util` | 不依赖界面和驱动的纯函数：SQL 类型名归类、enum/set 列表、十六进制和 JSON 文本、执行计划的树和布局、图表几何与自动布局 | M2 |
 | `naviduck-db` | 驱动 trait、`Relational` / `Document` / `KeyValue`、错误、tokio 运行时、SSH 隧道、结果集读取。不包含具体数据库的协议实现 | M1 |
 | `naviduck-mysql` | MySQL 与 MariaDB 的协议、方言、目录 SQL 和关键字。两个 `Driver`，同一套方言 | — |
 | `naviduck-postgres` | PostgreSQL 的协议、方言、目录 SQL 和关键字 | — |
@@ -151,7 +153,7 @@ flowchart TD
 | `naviduck-query` | 查询编辑器、结果、执行计划、命令列界面、历史日志查看器；查询创建工具在 M7 加入 | M3 |
 | `naviduck-designer` | 表、视图、函数等对象设计器 | M4 |
 | `naviduck-transfer` | 导入导出、数据传输、数据同步、结构同步 | M6、M8 |
-| `naviduck-model` | 模型与 ER 图 | M7 |
+| `naviduck-er` | 模型工作区、模型与图表编辑器、工程向导、图表导出和数据字典（通用画布基元在 `naviduck-ui::diagram` 与 `naviduck-util::diagram`） | M7 |
 | `naviduck-automation` | 备份还原、自动运行 | M9 |
 | `naviduck-bi` | BI 数据源、图表、仪表板 | M10 |
 | `naviduck-ai` | AI 助手 | M11 |
@@ -210,7 +212,7 @@ gpui-kit 的[编码指南](https://gpui-kit.com/zh-CN/docs/coding-guides)和[设
 | M4 | 表设计器及其他对象设计器 | `naviduck-designer` |
 | M5 | 插件体系 | `naviduck-plugin` |
 | M6 | 导入导出向导、导入 `.ncx` 连接 | `naviduck-transfer` |
-| M7 | 模型和 ER 图；查询创建工具（与 ER 图共用画布，画布放在哪个 crate 在 M7 规格中确定）。ER 图 crate 暂记作 `naviduck-er`：`naviduck-model` 已是纯数据模型 | `naviduck-er`、`naviduck-query` |
+| M7 | 模型和 ER 图；查询创建工具（与 ER 图共用画布，画布基元在 `naviduck-ui::diagram` 与 `naviduck-util::diagram`，见 [70-models-er.md](70-models-er.md) 第 2 节）。ER 图 crate 暂记作 `naviduck-er`：`naviduck-model` 已是纯数据模型 | `naviduck-er`、`naviduck-query`、`naviduck-navigator`（ER 图表视图） |
 | M8 | 数据传输、数据同步、结构同步 | `naviduck-transfer` |
 | M9 | 备份还原、自动运行 | `naviduck-automation` |
 | M10 | BI | `naviduck-bi` |
