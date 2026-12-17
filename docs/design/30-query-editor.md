@@ -5,7 +5,7 @@
 - **信息窗格**：F-INFO-004 ~ F-INFO-006；
 - **应用与偏好设置**：F-APP-016、F-PREF-004、F-PREF-006、F-PREF-008。
 
-运行、结果、解释、历史日志和命令列界面见 [31-query-results.md](31-query-results.md)。查询创建工具（F-QRY-013）移到 M7，与 ER 图共用一套画布。
+运行、结果、解释、历史日志和命令列界面见 [31-query-results.md](31-query-results.md)。查询创建工具（F-QRY-013）移到 M7，与 ER 图共用一套画布，规格见 [71-query-builder.md](71-query-builder.md)。
 
 行为来源：`query.html`、`query_editor.html`、`query_code_snippet.html`、`information_pane.html`、`preferences_editor.html`、`preferences_code_completion.html`、`preferences_auto_recovery.html`、`hot_keys.html`。
 

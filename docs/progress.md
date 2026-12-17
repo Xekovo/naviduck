@@ -19,7 +19,7 @@
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 完成 | `m5-slice-1-plugin-skeleton`、`m5-slice-2-menus-formats-apis`、`m5-slice-3-panels-formatters`、`m5-slice-4-js-drivers` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、授权、插件页与命令面板闭环，见 [验收记录](pr/acceptance-m5-slice-1.md)）、切片 2（主菜单/右键菜单锚点与 `when` 谓词、`connections.read`/`query.execute`/`grid.read`/`editor.write` 领域 API、M6 `FormatRegistry` 流式桥接，见 [验收记录](pr/acceptance-m5-slice-2.md)）、切片 3（Dock 面板 `PluginPanel` / 占位恢复与声明式 `cell_formatters`，见 [验收记录](pr/acceptance-m5-slice-3.md)）与切片 4（`JsDriver`/`JsSession`/`JsDialect` 关系型 JS 数据库驱动、本地 SVG/栅格图标 `plugin-asset://`、凭据隔离及停用自动关连，见 [验收记录](pr/acceptance-m5-slice-4.md)）已全部完成并经单测、Mock HTTP SQL + QuickJS 端到端、headless UI、浅深色截图与静态检查验收 |
 | M6 导入导出 | 完成 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c`、`m6-live-verification` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；[实库收尾](pr/acceptance-m6-live.md) 补齐 MySQL、MariaDB、PostgreSQL 回归、51 MiB 脚本和依赖审计。`.ncx` 样本与诊断文案限制见第 4 节 |
-| M7 模型和 ER 图 | 未开始 | | | 含查询创建工具，与 ER 图共用画布 |
+| M7 模型和 ER 图 | 进行中 | | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs` 分支），合并后先做切片 0 画布技术验证再按切片实现。含查询创建工具，与 ER 图共用 `naviduck-ui::diagram` / `naviduck-util::diagram` 画布基元 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
 | M10 BI | 未开始 | | | |
@@ -107,6 +107,21 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | A-07 god object/超长文件 | 完成 | viewer/results/editor/form/model/update 主文件分别为 768/348/922/534/139/27 行，全部 < 1000（update < 600）；`TableSession`/`TableView`、`ResultSession`、storage/edit/projection、`enum AfterCommit` 均已拆出；纯搬家，断言未改 |
 | A-10 Connection `profiles + active` | 完成 | `profiles: Vec<Profile>` + `active` 取代字段交换；`connections.json` 写旧布局、读两种布局；7+ 配置文件/重名/空名/两种 JSON/panic 恢复都有测试 |
 | S-07 共享 i18n 后端 | 完成（方案 1） | 保持 crate-local 契约；动态 key 必须登记 `scripts/i18n-dynamic-keys.txt`（19 条），`check-i18n.sh` 检查；契约写入 00-overview |
+
+### M7 模型和 ER 图
+
+规格见 [70-models-er.md](design/70-models-er.md) 与 [71-query-builder.md](design/71-query-builder.md)。
+
+| 任务 | 状态 | 验证与说明 |
+| --- | --- | --- |
+| 规格：模型和 ER 图 | 完成 | `70-models-er.md`：模型工作区、图表画布、概念/逻辑/物理模型、逆向/正向工程、同步与比较、导出、数据字典、对象选项卡 ER 图表视图、自动恢复；画布基元分到 `naviduck-ui::diagram` 与 `naviduck-util::diagram`，不新增 feature→feature 依赖 |
+| 规格：查询创建工具 | 完成 | `71-query-builder.md`：三栏布局、SELECT 子集结构化模型与 SQL 生成、卡片/联接/子查询层、准则页签、与编辑器的双向同步 |
+| 切片 0：画布技术验证 | 未开始 | 规格第 2 节：200 节点基准、中文测量、离屏导出 PNG、选型与取舍写回规格 |
+| 切片 1：工作区与画布 | 未开始 | F-MDL-001~004 |
+| 切片 2：逆向与 ER 图表 | 未开始 | F-MDL-005、F-OBJ-003 |
+| 切片 3：工程与比较 | 未开始 | F-MDL-006~008、模型转换 |
+| 切片 4：导出、文档与恢复 | 未开始 | F-MDL-009、010、F-PREF-008（模型部分） |
+| 查询创建工具实现 | 未开始 | F-QRY-013；在画布基元就绪后单独代码 PR，不依赖 `naviduck-er` |
 
 ### M14 达梦 DM8 接入
 
