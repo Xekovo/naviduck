@@ -255,7 +255,7 @@ impl Driver for JsDriver {
             if server_version.is_none() {
                 let ver_params =
                     HostValue::from(HostObject::new().field("session_id", session_id.as_str()));
-                let ver_reply = send_driver_unary(
+                let ver_reply = match send_driver_unary(
                     &bridge,
                     &local_id,
                     "server_version",
@@ -263,7 +263,25 @@ impl Driver for JsDriver {
                     op_timeout,
                     false,
                 )
-                .await?;
+                .await
+                {
+                    Ok(reply) => reply,
+                    Err(err) => {
+                        let drop_params = HostValue::from(
+                            HostObject::new().field("session_id", session_id.as_str()),
+                        );
+                        let _ = send_driver_unary(
+                            &bridge,
+                            &local_id,
+                            "disconnect",
+                            drop_params,
+                            DISCONNECT_TIMEOUT,
+                            false,
+                        )
+                        .await;
+                        return Err(err);
+                    }
+                };
                 let ver_data = extract_reply_data(&ver_reply);
                 server_version = obj_str(ver_data, "version")
                     .or_else(|| obj_str(ver_data, "server_version"))
@@ -276,7 +294,6 @@ impl Driver for JsDriver {
                 server_version: server_version.unwrap_or_default(),
                 current_database,
                 read_timeout,
-                op_timeout,
                 dialect,
                 bridge,
                 tag: Tag::new(&conn_name, &driver_display_name),
@@ -312,7 +329,6 @@ pub struct JsSession {
     server_version: String,
     current_database: Option<String>,
     read_timeout: Duration,
-    op_timeout: Duration,
     dialect: Arc<dyn Dialect>,
     bridge: PluginBridge,
     tag: Tag,
@@ -334,7 +350,7 @@ impl JsSession {
             &self.local_driver_id,
             op,
             HostValue::from(params),
-            self.op_timeout,
+            DEFAULT_REQUEST_TIMEOUT,
             false,
         )
         .await
@@ -418,9 +434,7 @@ impl JsSession {
                         None => DbError::msg(message),
                     };
                     if disconnected || outcome_unknown {
-                        // Submitted SQL whose connection dropped has unknown outcome unless the
-                        // plugin explicitly reported `outcome_unknown: false`.
-                        err = err.with_session_loss(outcome_unknown || disconnected);
+                        err = err.with_session_loss(outcome_unknown);
                     }
                     return Err(err);
                 }

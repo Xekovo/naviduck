@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{App, Global, SharedString};
-use naviduck_app_state::registry::Registry;
+use naviduck_app_state::registry::{Registry, Source};
 use naviduck_db::Driver;
 use naviduck_model::connection::{Connection, driver_defaults};
 use naviduck_sql::dialect::Dialect;
@@ -45,6 +45,25 @@ impl DriverRegistry {
         Self::get(cx, id)
             .map(|driver| driver.info().file_based)
             .unwrap_or_else(|| driver_defaults(id).file_based)
+    }
+
+    pub fn is_plugin_driver(cx: &App, id: &str) -> bool {
+        cx.try_global::<Self>().is_some_and(|reg| {
+            reg.0
+                .iter()
+                .any(|(key, source, _)| key.as_ref() == id && matches!(source, Source::Plugin(_)))
+        })
+    }
+
+    /// Whether the connection form renders this General-tab field for the driver.
+    pub fn shows_general_field(cx: &App, id: &str, field: &str) -> bool {
+        Self::get(cx, id).is_some_and(|driver| {
+            driver
+                .info()
+                .visible_fields
+                .as_ref()
+                .is_none_or(|fields| fields.iter().any(|f| f == field))
+        })
     }
 
     /// Creates a new `Connection` prefilled from the registered `DriverInfo` defaults (falling
