@@ -49,6 +49,7 @@ struct Calls {
     connect_gate: StdMutex<Option<Arc<Gate>>>,
     execute_gate: StdMutex<Option<Arc<Gate>>>,
     close_gate: StdMutex<Option<Arc<Gate>>>,
+    revoke_on_connect: StdMutex<Option<OperationScope>>,
 }
 
 struct Gate {
@@ -115,6 +116,9 @@ impl Driver for CountingDriver {
             }
             if let Some(gate) = gate {
                 gate.block().await;
+            }
+            if let Some(scope) = calls.revoke_on_connect.lock().unwrap().take() {
+                scope.revoke();
             }
             if calls.fail_connect.load(Ordering::SeqCst) {
                 return Err(DbError::coded("CONNECT", "connection refused"));
@@ -324,6 +328,37 @@ fn retired_connect_waits_for_initialization_cleanup_before_reopen() {
         assert!(scope.is_drained());
         reopening.await.unwrap().close().await.unwrap_err();
         assert_eq!(calls.opened.load(Ordering::SeqCst), 3);
+    });
+}
+
+#[test]
+fn revocation_racing_connect_completion_keeps_unknown_initialization_outcome() {
+    runtime::runtime().block_on(async {
+        let calls = Arc::new(Calls::default());
+        let driver = Arc::new(CountingDriver::new(calls.clone()));
+        let (mut sessions, _) = sessions_with_metadata(driver, ConnectParams::default()).await;
+        sessions
+            .live
+            .get_mut("test")
+            .unwrap()
+            .params
+            .initial_queries = "INSERT INTO initialization_audit VALUES (1)".into();
+        let scope = sessions.live["test"].operations.clone();
+        // Revoke while the driver connect future completes in the same poll, after the select's
+        // revocation branch was already polled as pending.
+        *calls.revoke_on_connect.lock().unwrap() = Some(scope.clone());
+        let job = sessions
+            .run_operation_rel::<()>("test", None, |_| {
+                async { panic!("a revoked initialization must not start the business closure") }
+                    .boxed()
+            })
+            .unwrap();
+        let error = operation_result(job).await.unwrap_err();
+        assert!(error.is_session_lost());
+        assert!(error.is_outcome_unknown());
+        assert_eq!(calls.initialized.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.submitted.load(Ordering::SeqCst), 0);
+        assert!(scope.is_drained());
     });
 }
 

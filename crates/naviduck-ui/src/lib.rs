@@ -7,6 +7,7 @@ extern crate gpui_kit as gpui;
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod assets;
+pub mod diagram;
 pub mod find_bar;
 pub mod refresh_spin;
 pub mod skin;

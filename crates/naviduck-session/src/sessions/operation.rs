@@ -139,7 +139,9 @@ impl OperationScope {
             }
             // A result already observed before cleanup is known, even if the connection was
             // retired while closing. UI owners reject stale results using Sessions::generation.
-            result.unwrap_or_else(|| Err(interrupted(started)))
+            // Initialization queries may have written even when revocation won the race with a
+            // connect that completed in the same poll, before the business closure could start.
+            result.unwrap_or_else(|| Err(interrupted(started || initialization_may_write)))
         })
     }
 }

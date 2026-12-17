@@ -34,6 +34,15 @@
   4. 拖放/剪贴板/键盘焦点与 `TestAppContext` 的可测性（headless 下坐标换算和点击命中可断言）。
   - 结论写回：选用的绘制方式、依赖清单与许可证、实测帧数、已知限制。
 
+### 切片 0 结论（2026-12-17，验收记录 [acceptance-m7-slice-0](../pr/acceptance-m7-slice-0.md)）
+
+- **绘制方式**：采用混合方案——表卡/形状的矩形、文字与图像用绝对定位的 GPUI 子元素，网格、连线与矢量形状由单个背景 `canvas` 绘制（`naviduck-ui::diagram::SampleDiagram` 的 `Hybrid` 模式）。与「全部在一个 canvas 里绘制」对比：200 表卡 + 200 连线 + 20 形状/图像的场景，release 下（1440×900 headless 窗口，zoom 0.75，`window.draw` 计一帧，不含 GPU present）混合模式拖动/缩放/平移平均 0.59/0.62/0.57 ms、p95 0.64/0.67/0.63 ms、最大 0.80 ms；纯 canvas 模式平均 0.51/0.55/0.49 ms、p95 0.55/0.59/0.55 ms、最大 0.74 ms。两者都远低于 16.6 ms 目标；纯 canvas 每帧只快约 50–80 µs，但需要自己承担文本 shaping/裁剪/焦点与无障碍，因此选混合方案，文本与交互区复用 GPUI 元素，连线、网格、形状走 canvas 路径（与 `explain_visual.rs` 一致）。两种模式截图一致（`target/diagram-spike/diagram-spike-*.png`）。
+- **中文文本测量与截断**：`DiagramTextCache` 用 GPUI 文本系统按当前 rem 与 zoom 测量（字号 px = pt × rem/13 × zoom），超宽时二分字符边界加 `…`。真实字体（macOS `PingFang SC`）下「客户订单明细表查询结果汇总统计」在 25%、50%、100%、200%、400% 缩放的整行宽为 48.47、96.93、193.48、371.31、736.02 px，截断到 60 pt 时为 `客户订…`、`客户订…`、`客户订…`、`客户订单…`、`客户订单…`（宽 12.44、24.85、49.08、115.12、227.35 px，均不超过可用宽度）。子像素取整会让高缩放下可容纳的字数略有变化，因此缓存键 `TextKey` 包含 `rem_size`、`zoom`、字号、最大宽度（浮点位模式）、文本与粗体/斜体，任一变化都重新测量；`naviduck-ui` 集成测试覆盖 25%~400% 截断、键区分与命中。
+- **离屏导出**：`Scene` 同时供屏幕与导出使用，导出固定白底黑字（`SceneTheme::export`）。SVG 直接由场景生成（`<text>` 带字体族列表 `PingFang SC, Hiragino Sans GB, Heiti SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif` 与字号/粗细，图像以 base64 data URI 内嵌，路径/矩形/椭圆保持矢量）；PNG/JPEG 用同一 SVG 经 usvg + resvg 以 2× 光栅化（fontdb 加载系统字体渲染中文字形，`image` 编码，JPEG 质量 90）；PDF 按纸张大小与内容范围分页，每页渲染为 2× JPEG 位图嵌入最小 PDF（`/DCTDecode`），测试检查页数与 MediaBox。小场景（480×242 pt）release 实测：SVG 1.7 KB/0.23 ms、PNG 35 KB/37 ms、JPG 36 KB/20 ms、PDF 79 KB/47 ms（单页）。导出模块 `naviduck-ui::diagram::export` 不依赖 GPUI，可在后台线程调用。
+- **依赖清单与许可证**：`naviduck-ui` 直接新增 `resvg 0.46.0`（Apache-2.0 OR MIT）、`image 0.25.10`（MIT OR Apache-2.0，png/jpeg 编码）、`base64 0.22.1`（MIT OR Apache-2.0）、`serde`（MIT OR Apache-2.0）与 `naviduck-util`；传递使用 `usvg 0.46.0`（Apache-2.0 OR MIT）、`tiny-skia 0.11.4`（BSD-3-Clause）、`fontdb 0.23.0`（MIT）。全部已在 `Cargo.lock` 与 `deny.toml` 的 allow 列表内（gpui-fast 已依赖 resvg/usvg/image），未引入新包，无 GPL。
+- **Headless 可测性**：`TestAppContext` 下按世界→屏幕换算坐标 `click_at` 命中表卡、`drag` 拖动并吸附 10 pt 网格、方向键微移 1 pt / ⇧ 方向键 10 pt、Delete 级联删除连线、⌘C/⌘V 经应用剪贴板（JSON 负载）复制粘贴，`Hybrid`/`CanvasOnly` 两种模式均通过；画布根元素用 `test_support()` 观察，`canvas` prepaint 记录画布 bounds 供事件换算。
+- **已知限制**：① 帧耗时用 headless `window.draw`（布局与场景/绘制命令构建），不含 GPU present，与其它 spike 口径相同；② 样例未做视口裁剪，切片 1 的 `DiagramView` 按可见区域裁剪图元并在 rem/zoom 变化时重测文本；③ 导出文本基线暂按 `origin.y + 0.8 × 字号` 估算，与屏幕 GPUI 基线有细微差异，切片 4 视觉验收按字体度量校准；④ PDF 首版整图一次光栅化后按页裁剪，超大图表内存为整图位图，必要时切片 4 改逐页渲染；⑤ 纯 canvas 模式下的 2 张示例图像仍用 `img` 子元素（`paint_image` 需先解码为 `RenderImage`）；⑥ 导出依赖系统安装中文字体，无 CJK 字体的环境回退 `sans-serif`。
+
 ## 3. 工作区文档与持久化
 
 - `.nmodel` 是 UTF-8 JSON，顶层 `version: 1`。未知版本、缺字段或解析失败时给出具体文件路径和原因，拒绝打开，不覆盖原文件。
@@ -261,7 +270,7 @@
 
 **验收清单（按切片勾选）**
 
-- [ ] 切片 0：画布技术验证的绘制方式、依赖与许可证、200 节点基准、中文测量与离屏导出结论写回第 2 节；验证代码与结论有可复跑测试或基准。
+- [x] 切片 0：画布技术验证的绘制方式、依赖与许可证、200 节点基准、中文测量与离屏导出结论写回第 2 节；验证代码与结论有可复跑测试或基准（[验收记录](../pr/acceptance-m7-slice-0.md)）。
 - [ ] `F-MDL-001`：模型列表、新建工作区、新建模型（三种类型/建模方法/目标数据库版本）、工作区详细信息与图标视图、类别筛选、搜索过滤、属性窗格、内部项目选项卡、关闭守卫与外部 `.nmodel` 打开/另存（验证：`headless UI` + `单测` + `浅深色截图`）。
 - [ ] `F-MDL-002`：画布缩放/平移/选择/对齐分布/网格吸附/自动布局面板/图层/组合/锁定/层叠/剪贴板/右键菜单；表、视图、实体、笔记、标签、图像、17 种形状、外键连线与连接件；字段就地编辑类型推断；概览与缩放条（验证：`headless UI` + `单测` + `浅深色截图`）。
 - [ ] `F-MDL-003`、`F-MDL-004`：概念/逻辑模型实体属性与关系；物理关系型表/视图/函数编辑器；维度与数据仓库表角色与菜单；转换模型向导、类型映射、视图转实体/函数移除与相关图表复制（验证：`单测` + `headless UI`）。
