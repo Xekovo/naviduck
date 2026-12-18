@@ -1,0 +1,34 @@
+[package]
+name = "naviduck-er"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Data modeling workspace, conceptual/logical/physical model editors, and ER diagram canvas."
+
+[dependencies]
+gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
+naviduck-ui.workspace = true
+naviduck-app-state.workspace = true
+naviduck-model.workspace = true
+naviduck-db.workspace = true
+naviduck-sql = { path = "../naviduck-sql" }
+naviduck-schema = { path = "../naviduck-schema" }
+naviduck-session = { path = "../naviduck-session" }
+naviduck-util.workspace = true
+rust-i18n.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+base64 = "0.22"
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support", "tree-sitter-sql"] }
+naviduck-mysql = { path = "../naviduck-mysql" }
+naviduck-postgres = { path = "../naviduck-postgres" }
+naviduck-sqlite = { path = "../naviduck-sqlite" }

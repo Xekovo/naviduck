@@ -394,3 +394,6 @@ pub struct OpenPluginPanel {
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = naviduck, no_json)]
 pub struct OpenPluginsPreferences;
+
+// Model workspaces and ER diagrams (M7).
+gpui_kit::actions!(er, [OpenModelList, NewModelWorkspace, OpenExternalModel,]);

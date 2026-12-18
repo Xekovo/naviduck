@@ -1,8 +1,23 @@
-//! Pure diagram geometry shared by the model diagrams and the query builder
-//! (70-models-er.md §2). No UI types and no database drivers.
+//! Pure diagram geometry, connector routing, paper pagination and automatic layout
+//! shared by the model diagrams, ER viewer and query builder (70-models-er.md §2).
+//! No UI types and no database drivers.
+
+mod layout;
+mod paper;
+mod routing;
+
+pub use layout::{AutoLayoutOptions, LayoutEdge, LayoutNode, auto_layout};
+pub use paper::{PaperOrientation, PaperSize, PaperSpec};
+pub use routing::{
+    Anchor, AnchorSide, ConnectorStyle, best_anchors, bezier_control_points, hit_test_polyline,
+    nearest_anchor_on_rect, nearest_segment_index, point_to_segment_distance, polyline_bounds,
+    route_connector, route_free_polyline,
+};
+
+use serde::{Deserialize, Serialize};
 
 /// A point in world (diagram) or screen coordinates, in pt at 100% zoom / pixels on screen.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub x: f32,
     pub y: f32,
@@ -19,10 +34,16 @@ impl Point {
             y: self.y + dy,
         }
     }
+
+    pub fn distance_to(self, other: Self) -> f32 {
+        let dx = self.x - other.x;
+        let dy = self.y - other.y;
+        (dx * dx + dy * dy).sqrt()
+    }
 }
 
 /// A width and height in diagram or screen units.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Size {
     pub width: f32,
     pub height: f32,
@@ -35,7 +56,7 @@ impl Size {
 }
 
 /// An axis-aligned rectangle with its origin at the top-left corner.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -104,6 +125,15 @@ impl Rect {
 
     pub fn translated(&self, delta: Point) -> Rect {
         Rect::new(self.x + delta.x, self.y + delta.y, self.width, self.height)
+    }
+
+    pub fn expanded(&self, pad: f32) -> Rect {
+        Rect::new(
+            self.x - pad,
+            self.y - pad,
+            (self.width + pad * 2.0).max(0.0),
+            (self.height + pad * 2.0).max(0.0),
+        )
     }
 
     pub fn inverted(&self) -> Rect {
@@ -216,6 +246,28 @@ impl Viewport {
 
     pub fn zoom_by_at(&mut self, anchor: Point, factor: f32) -> bool {
         self.set_zoom_at(anchor, self.zoom * factor)
+    }
+
+    /// Adjusts pan and zoom so `world` fits centered inside `screen_size` with `margin` px.
+    pub fn fit_rect(&mut self, world: Rect, screen_size: Size, margin: f32) {
+        if world.width <= 0.0
+            || world.height <= 0.0
+            || screen_size.width <= margin * 2.0
+            || screen_size.height <= margin * 2.0
+        {
+            return;
+        }
+        let avail_w = screen_size.width - margin * 2.0;
+        let avail_h = screen_size.height - margin * 2.0;
+        let zoom = (avail_w / world.width)
+            .min(avail_h / world.height)
+            .clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        let center = world.center();
+        self.zoom = zoom;
+        self.pan = Point::new(
+            screen_size.width / 2.0 - center.x * zoom,
+            screen_size.height / 2.0 - center.y * zoom,
+        );
     }
 
     pub fn reset(&mut self) {

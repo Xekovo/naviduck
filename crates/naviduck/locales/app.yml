@@ -414,6 +414,45 @@ menu:
   refresh:
     en: Refresh
     zh-CN: 刷新
+  new_model_workspace:
+    en: Model Workspace…
+    zh-CN: 模型工作区…
+  open_external_model:
+    en: Model…
+    zh-CN: 模型…
+  model:
+    en: Model
+    zh-CN: 模型
+  diagram:
+    en: Diagram
+    zh-CN: 图表
+  new_model:
+    en: New Model…
+    zh-CN: 新建模型…
+  new_diagram:
+    en: New Diagram…
+    zh-CN: 新建图表…
+  new_dictionary:
+    en: New Data Dictionary…
+    zh-CN: 新建数据字典…
+  show_properties:
+    en: Show Properties
+    zh-CN: 显示属性
+  show_grid:
+    en: Show Grid
+    zh-CN: 显示网格
+  show_page_borders:
+    en: Show Page Borders
+    zh-CN: 显示页面边框
+  snap_to_grid:
+    en: Snap to Grid
+    zh-CN: 对齐网格
+  auto_layout:
+    en: Auto Layout
+    zh-CN: 自动布局
+  auto_layout_options:
+    en: Auto Layout Options…
+    zh-CN: 自动布局选项…
 toolbar:
   connection:
     en: Connection

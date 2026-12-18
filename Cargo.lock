@@ -6717,12 +6717,14 @@ dependencies = [
  "naviduck-db",
  "naviduck-designer",
  "naviduck-doc",
+ "naviduck-er",
  "naviduck-grid",
  "naviduck-keyval",
  "naviduck-model",
  "naviduck-navigator",
  "naviduck-plugin",
  "naviduck-query",
+ "naviduck-schema",
  "naviduck-session",
  "naviduck-sql",
  "naviduck-sqlite",
@@ -6855,6 +6857,33 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "naviduck-er"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "gpui-kit",
+ "jiff",
+ "naviduck-app-state",
+ "naviduck-db",
+ "naviduck-model",
+ "naviduck-mysql",
+ "naviduck-postgres",
+ "naviduck-schema",
+ "naviduck-session",
+ "naviduck-sql",
+ "naviduck-sqlite",
+ "naviduck-ui",
+ "naviduck-util",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

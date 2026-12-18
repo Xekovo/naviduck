@@ -219,6 +219,7 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_query::init(cx);
     naviduck_designer::init(cx);
     naviduck_transfer::init(cx);
+    naviduck_er::init(cx);
     menu_catalog::init(cx);
     naviduck_plugin::init(cx);
     register_host_ui_hooks(cx);

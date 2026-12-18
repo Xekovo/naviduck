@@ -1306,6 +1306,57 @@ impl Render for MainWindow {
                     cx.stop_propagation();
                     this.open_plugin_panel(&a.panel_key, window, cx);
                 },
+            ))
+            .on_action(cx.listener(
+                |this, _: &naviduck_app_state::actions::OpenModelList, window, cx| {
+                    let list = naviduck_er::ModelListPanel::shared(window, cx);
+                    this.add_editor(panel_handle(list), window, cx);
+                },
+            ))
+            .on_action(cx.listener(
+                |this, _: &naviduck_app_state::actions::NewModelWorkspace, window, cx| {
+                    let ws = naviduck_er::ModelWorkspacePanel::new_untitled(window, cx);
+                    this.add_editor(panel_handle(ws), window, cx);
+                },
+            ))
+            .on_action(
+                cx.listener(|this, a: &naviduck_er::OpenWorkspaceFile, window, cx| {
+                    match naviduck_er::ModelWorkspacePanel::open_file(
+                        a.path.clone(),
+                        false,
+                        window,
+                        cx,
+                    ) {
+                        Ok(ws) => this.add_editor(panel_handle(ws), window, cx),
+                        Err(err) => window.push_notification(err.to_string(), cx),
+                    }
+                }),
+            )
+            .on_action(cx.listener(
+                |_, _: &naviduck_app_state::actions::OpenExternalModel, window, cx| {
+                    let picked = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+                        files: true,
+                        directories: false,
+                        multiple: true,
+                        prompt: None,
+                    });
+                    cx.spawn_in(window, async move |this, cx| {
+                        let Ok(Ok(Some(paths))) = picked.await else {
+                            return;
+                        };
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            for path in paths {
+                                match naviduck_er::ModelWorkspacePanel::open_file(
+                                    path, true, window, cx,
+                                ) {
+                                    Ok(ws) => this.add_editor(panel_handle(ws), window, cx),
+                                    Err(err) => window.push_notification(err.to_string(), cx),
+                                }
+                            }
+                        });
+                    })
+                    .detach();
+                },
             ));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;

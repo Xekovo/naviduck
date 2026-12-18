@@ -27,6 +27,7 @@ naviduck-keyval = { version = "0.0.1", path = "crates/naviduck-keyval" }
 naviduck-doc = { version = "0.0.1", path = "crates/naviduck-doc" }
 naviduck-transfer = { version = "0.0.1", path = "crates/naviduck-transfer" }
 naviduck-plugin = { version = "0.0.1", path = "crates/naviduck-plugin" }
+naviduck-er = { version = "0.0.1", path = "crates/naviduck-er" }
 
 gpui-kit = { version = "0.8", features = ["gpui-fast"] }
 gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
