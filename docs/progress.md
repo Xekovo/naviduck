@@ -19,7 +19,7 @@
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 完成 | `m5-slice-1-plugin-skeleton`、`m5-slice-2-menus-formats-apis`、`m5-slice-3-panels-formatters`、`m5-slice-4-js-drivers` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、授权、插件页与命令面板闭环，见 [验收记录](pr/acceptance-m5-slice-1.md)）、切片 2（主菜单/右键菜单锚点与 `when` 谓词、`connections.read`/`query.execute`/`grid.read`/`editor.write` 领域 API、M6 `FormatRegistry` 流式桥接，见 [验收记录](pr/acceptance-m5-slice-2.md)）、切片 3（Dock 面板 `PluginPanel` / 占位恢复与声明式 `cell_formatters`，见 [验收记录](pr/acceptance-m5-slice-3.md)）与切片 4（`JsDriver`/`JsSession`/`JsDialect` 关系型 JS 数据库驱动、本地 SVG/栅格图标 `plugin-asset://`、凭据隔离及停用自动关连，见 [验收记录](pr/acceptance-m5-slice-4.md)）已全部完成并经单测、Mock HTTP SQL + QuickJS 端到端、headless UI、浅深色截图与静态检查验收 |
 | M6 导入导出 | 完成 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c`、`m6-live-verification` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；[实库收尾](pr/acceptance-m6-live.md) 补齐 MySQL、MariaDB、PostgreSQL 回归、51 MiB 脚本和依赖审计。`.ncx` 样本与诊断文案限制见第 4 节 |
-| M7 模型和 ER 图 | 进行中 | `m7-slice-0-canvas` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs`）；切片 0 画布技术验证已完成（混合绘制方案、依赖与许可证、200 节点 release 基准、中文测量与 SVG/PNG/JPEG/PDF 导出，见 [验收记录](pr/acceptance-m7-slice-0.md)），结论已写回规格第 2 节。后续按切片 1~4 实现；含查询创建工具，与 ER 图共用 `naviduck-ui::diagram` / `naviduck-util::diagram` 画布基元 |
+| M7 模型和 ER 图 | 进行中 | `m7-slice-0-canvas`、`m7-slice-1-workspace-canvas` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs`）；切片 0 画布技术验证（见 [验收记录](pr/acceptance-m7-slice-0.md)）与切片 1 工作区与画布（`F-MDL-001`–`004`，不含切片 3 的模型转换，见 [验收记录](pr/acceptance-m7-slice-1.md)）已完成；后续继续切片 2~4 与查询创建工具 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
 | M10 BI | 未开始 | | | |
@@ -117,7 +117,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 规格：模型和 ER 图 | 完成 | `70-models-er.md`：模型工作区、图表画布、概念/逻辑/物理模型、逆向/正向工程、同步与比较、导出、数据字典、对象选项卡 ER 图表视图、自动恢复；画布基元分到 `naviduck-ui::diagram` 与 `naviduck-util::diagram`，不新增 feature→feature 依赖 |
 | 规格：查询创建工具 | 完成 | `71-query-builder.md`：三栏布局、SELECT 子集结构化模型与 SQL 生成、卡片/联接/子查询层、准则页签、与编辑器的双向同步 |
 | 切片 0：画布技术验证 | 完成 | 规格第 2 节：200 节点 release 基准（Hybrid avg 0.57~0.62 ms / CanvasOnly 0.49~0.55 ms，均 <16 ms）、中文 25%~400% 测量截断与 rem/zoom 缓存键、resvg 离屏导出 SVG/PNG/JPG/PDF（白底、中文字体）、headless 点击/拖动/键盘/剪贴板；结论写回规格第 2 节，见 [验收记录](pr/acceptance-m7-slice-0.md) |
-| 切片 1：工作区与画布 | 未开始 | F-MDL-001~004 |
+| 切片 1：工作区与画布 | 完成 | F-MDL-001~004（模型列表/工作区/模型编辑器/画布/外壳菜单，不含切片 3 模型转换），见 [验收记录](pr/acceptance-m7-slice-1.md) |
 | 切片 2：逆向与 ER 图表 | 未开始 | F-MDL-005、F-OBJ-003 |
 | 切片 3：工程与比较 | 未开始 | F-MDL-006~008、模型转换 |
 | 切片 4：导出、文档与恢复 | 未开始 | F-MDL-009、010、F-PREF-008（模型部分） |
@@ -181,6 +181,15 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 工作区接线与图标 | 完成 | `naviduck-session` 注册第 8 个内置驱动；`Sessions::open` 默认库按 `driver_defaults` 解析；`naviduck-query`/`naviduck-schema`/`naviduck-designer`/`naviduck-db`/`naviduck-util`/`naviduck-model`/`naviduck-app-state`/`naviduck-headless` 能力接线；原创 SVG 图标 `icons/db/mssql.svg` |
 | 静态检查、全量测试与截图 | 完成 | fmt/clippy（`-D warnings`）/check-deps/check-dialect-branches/check-i18n/check-raw-px 与全工作区离线测试通过；`snapshot` 输出包含 SQL Server 图标（`picker.png`）与连接表单（`form-mssql.png`）及浅深色主窗截图并通过目测 |
 | 实库测试 | 完成 | `docker-compose.yml` `mssql`（SQL Server 2022），切换 `tiberius` TLS 后端为 `rustls` 修复 macOS SecureTransport 握手失败后，`NAVIDUCK_MSSQL_LIVE=1 cargo test -p naviduck-mssql --test live`（`mssql_end_to_end`）通过 |
+
+### M7 模型和 ER 图
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-MDL-001 模型工作区与列表 | 完成 | `naviduck-er` 文档/搜索单测、`er_ui` headless UI、`command_catalog`、`m7-model-list-*`/`m7-workspace-*`/`m7-new-model-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 模型列表管理、`.nmodel` v1 持久化与打开/另存/外存、三种模型创建向导、详细/图标双视图、类别筛选与搜索过滤、属性栏、内部项目选项卡与脏关闭守卫 |
+| F-MDL-002 图表画布 | 完成 | `naviduck-util::diagram`、`naviduck-ui` `--test diagram`、`er_ui`、`m7-diagram-editor-*`/`m7-auto-layout-dialog-light` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 缩放/平移/选择/对齐分布/网格与页面边框/吸附、Sugiyama 自动布局与参数弹窗、17 种 ER 形状面板、图层/组合/锁定/Z 序/重排连接件/剪贴板/右键菜单、10 MiB 图像放置、就地文本编辑与方言字段类型推断、244pt 概览导航条 |
+| F-MDL-003 物理模型 | 部分 | `naviduck-er` 单测、`er_ui`、`m7-model-editor-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 已完成物理模型库/模式/表/视图/函数三栏设计器、维度与数据仓库表角色及右键菜单、离线 DDL 预览与删表清理图表；逆/正向工程、同步比较与物理→低抽象转换留待切片 2/3 |
+| F-MDL-004 概念与逻辑模型 | 部分 | `naviduck-er` 单测、`er_ui`、`m7-new-model-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 已完成概念/逻辑模型创建、实体/属性/关系/继承编辑与级联清理；模型转换向导与类型映射留待切片 3 |
 
 ### M14 Oracle 驱动技术验证
 
@@ -400,6 +409,15 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-IO-002 导出向导 | 完成 | `naviduck-transfer` 编解码与流式导出单测、`fixtures_import` 8 格式往返与 10 万行 CSV/XLSX 基准、`dialogs` headless UI（含 `800×500` 窄窗、查询跳过第 3 步与配置文件读写）、`m6-export-wizard-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md)、[三库 10 万行 CSV 逐字节往返与 SQLite 导出向导 CSV/XLSX 帧耗时、峰值内存](pr/acceptance-m6-live.md) | 五步导出向导（`720×620`）覆盖全部 8 种内置格式、表/视图/已保存查询（排除无标题查询，全为查询时自动跳过第 3 步）、无损 `read_export_batch` + `constant_memory` 流式 `.xlsx`、批边界暂停/恢复不占库锁、时间戳与同文件多对象、`.transfer/export/<name>.json` 配置文件及「文件」菜单/导航器/对象栏/表查看器/命令面板入口；分页导出在批边界停止后保留原文件 |
 | F-IO-001 导入向导 | 完成 | `naviduck-transfer::pipeline` 类型推导/智能匹配/SQLite 6 模式回归、`naviduck-sql` Dialect import SQL 测试、`dialogs` 8 步 UI（含嵌套 XML 告警、`441×222` 高级选项、`DatabaseChanged` 联动刷新）、`m6-import-wizard-*`/`m6-import-wizard-adv-*` 浅深色截图、[验收记录](pr/acceptance-m6-batch-c.md)、[三库六模式与 10 万行 CSV](pr/acceptance-m6-live.md) | 八步导入向导（`754×506` + `441×222` 高级弹窗）覆盖 CSV/TXT/XLSX/JSON/XML、交互式固定宽度标尺/分隔符、XML 嵌套告警、实时日期预览、1000 行类型推导与智能匹配、20 行预览、`is_new` 建表、全部 6 种导入模式（`Append`/`Update`/`AppendOrUpdate`/`AppendWithoutUpdate`/`Delete`/`Copy`，MySQL/PG/SQLite 走原生批量 DDL/Upsert，其他方言走 `KeyProbe` 回退，无主键禁用键匹配模式）、`WorkspaceEvent::DatabaseChanged`、外部文件拖放与导航器/对象栏/表查看器入口；有界分批读取，Copy 中止及源读取失败时回滚表内写入 |
 
+### M7 模型和 ER 图
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-MDL-001 模型工作区与列表 | 完成 | `naviduck-er` 文档/搜索单测、`er_ui` headless UI、`command_catalog`、`m7-model-list-*`/`m7-workspace-*`/`m7-new-model-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 模型列表管理、`.nmodel` v1 持久化与打开/另存/外存、三种模型创建向导、详细/图标双视图、类别筛选与搜索过滤、属性栏、内部项目选项卡与脏关闭守卫 |
+| F-MDL-002 图表画布 | 完成 | `naviduck-util::diagram`、`naviduck-ui` `--test diagram`、`er_ui`、`m7-diagram-editor-*`/`m7-auto-layout-dialog-light` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 缩放/平移/选择/对齐分布/网格与页面边框/吸附、Sugiyama 自动布局与参数弹窗、17 种 ER 形状面板、图层/组合/锁定/Z 序/重排连接件/剪贴板/右键菜单、10 MiB 图像放置、就地文本编辑与方言字段类型推断、244pt 概览导航条 |
+| F-MDL-003 物理模型 | 部分 | `naviduck-er` 单测、`er_ui`、`m7-model-editor-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 已完成物理模型库/模式/表/视图/函数三栏设计器、维度与数据仓库表角色及右键菜单、离线 DDL 预览与删表清理图表；逆/正向工程、同步比较与物理→低抽象转换留待切片 2/3 |
+| F-MDL-004 概念与逻辑模型 | 部分 | `naviduck-er` 单测、`er_ui`、`m7-new-model-dialog-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-1.md) | 已完成概念/逻辑模型创建、实体/属性/关系/继承编辑与级联清理；模型转换向导与类型映射留待切片 3 |
+
 ### M14 Oracle
 
 | 功能 | 状态 | 验证 | 说明 |
@@ -426,6 +444,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
+| 数据字典内部编辑器选项卡为切片 4 占位视图，模型转换向导归属切片 3 | M7 切片 1 | 分别在 M7 切片 3（`F-MDL-006~008` 与转换向导）与切片 4（`F-MDL-010` 数据字典生成器）补齐；[验收记录](pr/acceptance-m7-slice-1.md) |
 | 根 `Cargo.toml` 暂以 `vendor/quickjs-jit-stdlib` 补丁覆盖 `quickjs-jit-stdlib 0.14.1`（应用上游 PR #46 将 `rsa` 升至 `0.10.0`），配合 `naviduck-db` 升级 `russh 0.66`，解决 `gpui-shell 0.8.1` 与 `russh` 间的 `rsa 0.10.0-rc.*` 冲突 | M5 切片 1 | 待 `quickjs-jit-stdlib` 发布包含 `rsa 0.10.0` 正式版且 `gpui-shell` 更新依赖后，删除 `vendor/quickjs-jit-stdlib` 与根 `Cargo.toml` 中对应 `[patch.crates-io]` 行；[本地依赖审计已通过](pr/acceptance-m6-live.md) |
 | 中文 `.ncx` 导入预览仍展示英文的缺失路径、HTTP 隧道和未知驱动诊断 | M6 批次 B | 将解析器诊断与界面文案分离，补齐中英文映射和预览回归；见[截图复核](pr/acceptance-m6-live.md#未覆盖范围) |
 | `reference/` 无真实 Navicat `.ncx` 样本，部分版本的嵌套分组 XML 变体待实测 | M6 批次 B | 当前仅用脱敏 fixture 验证。拿到授权的脱敏样本后核对分组与多配置映射；[三库实测与审计已完成](pr/acceptance-m6-live.md) |
