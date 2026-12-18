@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, Bounds, Empty, Entity, Font, FontId, FontMetrics, FontRun, GlyphId,
-    LineLayout, Pixels, PlatformTextSystem, RenderGlyphParams, Size, TestAppContext,
+    AppContext as _, AssetSource as _, Bounds, Empty, Entity, Font, FontId, FontMetrics, FontRun,
+    GlyphId, LineLayout, Pixels, PlatformTextSystem, RenderGlyphParams, Size, TestAppContext,
     TestDispatcher, TextRenderingMode, WindowBounds, WindowOptions, point, size,
 };
 use image::ImageEncoder as _;
@@ -504,4 +504,134 @@ fn sample_scene_contains_all_primitives_and_both_modes_render(cx: &mut TestAppCo
         })
         .unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn diagram_view_supports_shapes_selection_snap_resize_and_overview(cx: &mut TestAppContext) {
+    use naviduck_ui::diagram::{
+        ConnectorCap, DiagramCard, DiagramCardRow, DiagramConnector, DiagramItem, DiagramOverview,
+        DiagramShape, DiagramView, ShapeKind,
+    };
+    use naviduck_util::diagram::ConnectorStyle;
+
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        naviduck_ui::theme::init(cx);
+    });
+    assert_eq!(ShapeKind::ALL.len(), 17);
+    for shape in ShapeKind::ALL {
+        assert!(
+            naviduck_ui::NaviduckAssets
+                .load(shape.icon_path())
+                .unwrap()
+                .is_some(),
+            "missing shape icon {}",
+            shape.icon_path()
+        );
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        let bounds = Bounds {
+            origin: Default::default(),
+            size: size(pixels(900.), pixels(600.)),
+        };
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            cx,
+            |window, cx| {
+                let diag = cx.new(|cx| {
+                    let mut d = DiagramView::new(cx);
+                    d.items.push(DiagramItem::Card(DiagramCard {
+                        id: 1,
+                        rect: Rect::new(40.0, 40.0, 180.0, 80.0),
+                        title: "orders".into(),
+                        badge: Some("Fact".into()),
+                        header_color: None,
+                        bold_border: false,
+                        compact: false,
+                        icon: None,
+                        rows: vec![DiagramCardRow {
+                            text: "id".into(),
+                            detail: Some("INT".into()),
+                            is_pk: true,
+                            is_fk: false,
+                            is_index: false,
+                            highlighted: false,
+                        }],
+                        locked: false,
+                        constrain_proportions: false,
+                        z_index: 0,
+                    }));
+                    d.items.push(DiagramItem::Shape(DiagramShape {
+                        id: 2,
+                        rect: Rect::new(300.0, 60.0, 80.0, 64.0),
+                        kind: ShapeKind::Cloud,
+                        fill: None,
+                        stroke: None,
+                        stroke_width: 1.5,
+                        dash: None,
+                        points: Vec::new(),
+                        from_item: None,
+                        to_item: None,
+                        act_as_connector: false,
+                        constrain_proportions: false,
+                        locked: false,
+                        z_index: 1,
+                    }));
+                    d.connectors.push(DiagramConnector {
+                        id: 3,
+                        from_item: 1,
+                        to_item: 2,
+                        style: ConnectorStyle::Orthogonal,
+                        waypoints: Vec::new(),
+                        start_offset: 0.0,
+                        end_offset: 0.0,
+                        color: None,
+                        width: 1.0,
+                        dash: None,
+                        label: Some("fk".into()),
+                        start_label: Some("1".into()),
+                        end_label: Some("0..N".into()),
+                        bold: false,
+                        italic: false,
+                        font_size: 11.0,
+                        start_cap: ConnectorCap::CrowOne,
+                        end_cap: ConnectorCap::CrowZeroOrMany,
+                        locked: false,
+                        z_index: 0,
+                    });
+                    d
+                });
+                let _overview = cx.new(|cx| DiagramOverview::new(diag.clone(), window, cx));
+                diag
+            },
+        )
+        .unwrap()
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click_at("diagram-view", pixel_point(100., 60.), cx);
+        let selected = view.read(cx).selected.clone();
+        assert_eq!(selected, vec![1]);
+
+        window.drag(pixel_point(100., 60.), pixel_point(133., 94.), cx);
+        let origin = view.read(cx).item(1).unwrap().rect().origin();
+        // Snapped to 10pt grid: (40+33=73 -> 70, 40+34=74 -> 70).
+        assert_eq!(origin, Point::new(70.0, 70.0));
+
+        window.press("shift-right", cx);
+        let origin = view.read(cx).item(1).unwrap().rect().origin();
+        assert_eq!(origin, Point::new(80.0, 70.0));
+
+        let scene = view
+            .read(cx)
+            .to_scene(window, &naviduck_ui::diagram::sample::SceneTheme::export());
+        let svg = to_svg(&scene);
+        assert!(svg.contains("orders"), "{svg}");
+    })
+    .unwrap();
 }

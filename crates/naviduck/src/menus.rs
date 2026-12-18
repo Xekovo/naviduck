@@ -4,12 +4,14 @@ use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
     CloseConnection, ExportConnections, ImportConnections, ManageConnections, NewConnection,
-    NewConnectionOf, NewGroup, NewQuery, OpenConsole, OpenExportWizard, OpenExternalQuery,
-    OpenHistoryLog, OpenImportWizard, OpenTool, Refresh, RunSqlFile, ToggleFocusMode,
-    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    NewConnectionOf, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExportWizard,
+    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh,
+    RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
+    ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
+use naviduck_er::actions as er;
 use naviduck_query as query;
 use naviduck_ui::tabs::{CloseTab, NextTab, PrevTab};
 use rust_i18n::t;
@@ -59,6 +61,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-cmd-.", CloseConnection, None),
         KeyBinding::new("cmd-u", OpenUri, None),
         KeyBinding::new("cmd-y", NewQuery, None),
+        KeyBinding::new("cmd-s", er::SaveWorkspace, Some("ModelWorkspace")),
+        KeyBinding::new("shift-cmd-s", er::SaveWorkspaceAs, Some("ModelWorkspace")),
+        KeyBinding::new("cmd-0", er::ResetZoom, Some("DiagramView")),
+        KeyBinding::new("cmd-=", er::ZoomIn, Some("DiagramView")),
+        KeyBinding::new("cmd--", er::ZoomOut, Some("DiagramView")),
         KeyBinding::new("shift-cmd-c", OpenConsole, None),
         KeyBinding::new("shift-cmd-h", OpenHistoryLog, None),
         KeyBinding::new(
@@ -238,6 +245,50 @@ fn query_menu(continue_on_error: bool, keep_results: bool) -> Menu {
     ])
 }
 
+fn model_menu(show_properties: bool) -> Menu {
+    Menu::new(t!("menu.model").to_string()).items([
+        MenuItem::action(t!("menu.new_model").to_string(), er::NewModelItem),
+        MenuItem::action(t!("menu.new_diagram").to_string(), er::NewDiagramItem),
+        MenuItem::action(t!("menu.new_dictionary").to_string(), er::NewDictionaryItem),
+        MenuItem::separator(),
+        checked(
+            t!("menu.show_properties").to_string(),
+            Box::new(er::ToggleProperties),
+            show_properties,
+        ),
+    ])
+}
+
+fn diagram_menu(model: naviduck_ui::tabs::ModelMenu) -> Menu {
+    Menu::new(t!("menu.diagram").to_string()).items([
+        MenuItem::action(t!("menu.auto_layout").to_string(), er::AutoLayout),
+        MenuItem::action(
+            t!("menu.auto_layout_options").to_string(),
+            er::AutoLayoutOptionsDialog,
+        ),
+        MenuItem::separator(),
+        checked(
+            t!("menu.show_grid").to_string(),
+            Box::new(er::ToggleGrid),
+            model.show_grid,
+        ),
+        checked(
+            t!("menu.show_page_borders").to_string(),
+            Box::new(er::TogglePageBorders),
+            model.show_page_borders,
+        ),
+        checked(
+            t!("menu.snap_to_grid").to_string(),
+            Box::new(er::ToggleSnapGrid),
+            model.snap_to_grid,
+        ),
+        MenuItem::separator(),
+        MenuItem::action(t!("menu.zoom_in").to_string(), er::ZoomIn),
+        MenuItem::action(t!("menu.zoom_out").to_string(), er::ZoomOut),
+        MenuItem::action(t!("menu.actual_size").to_string(), er::ResetZoom),
+    ])
+}
+
 /// Table menu (21 §6). Shown only while a table viewer is the active tab.
 fn table_menu(in_transaction: bool, filter_open: bool) -> Menu {
     let mut items = Vec::new();
@@ -353,6 +404,10 @@ pub fn set_menus(cx: &mut App) {
                     MenuItem::action(t!("menu.connection").to_string() + "…", NewConnection),
                     MenuItem::separator(),
                     MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
+                    MenuItem::action(
+                        t!("menu.new_model_workspace").to_string(),
+                        NewModelWorkspace,
+                    ),
                     MenuItem::separator(),
                     MenuItem::action(t!("menu.group").to_string(), NewGroup),
                 ])),
@@ -360,6 +415,10 @@ pub fn set_menus(cx: &mut App) {
                     MenuItem::action(
                         t!("menu.open_external_query").to_string(),
                         OpenExternalQuery,
+                    ),
+                    MenuItem::action(
+                        t!("menu.open_external_model").to_string(),
+                        OpenExternalModel,
                     ),
                 ])),
                 MenuItem::submenu(recent_menu(cx)),
@@ -374,12 +433,27 @@ pub fn set_menus(cx: &mut App) {
                     OpenExportWizard::default(),
                 ),
                 MenuItem::separator(),
-                MenuItem::action(t!("menu.save").to_string(), query::SaveQuery),
-                MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs),
-                MenuItem::action(
-                    t!("menu.save_as_external").to_string(),
-                    query::SaveAsExternal,
-                ),
+                if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                    MenuItem::action(t!("menu.save").to_string(), er::SaveWorkspace)
+                } else {
+                    MenuItem::action(t!("menu.save").to_string(), query::SaveQuery)
+                },
+                if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                    MenuItem::action(t!("menu.save_as").to_string(), er::SaveWorkspaceAs)
+                } else {
+                    MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs)
+                },
+                if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                    MenuItem::action(
+                        t!("menu.save_as_external").to_string(),
+                        er::SaveWorkspaceAsExternal,
+                    )
+                } else {
+                    MenuItem::action(
+                        t!("menu.save_as_external").to_string(),
+                        query::SaveAsExternal,
+                    )
+                },
                 MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
                 MenuItem::separator(),
                 MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
@@ -632,6 +706,12 @@ pub fn set_menus(cx: &mut App) {
                 4,
                 table_menu(surface.table_in_transaction, surface.filter_open),
             );
+        }
+        naviduck_ui::tabs::MenuSurface::ModelWorkspace => {
+            menus.insert(4, model_menu(surface.model.show_properties));
+            if surface.model.active_diagram {
+                menus.insert(5, diagram_menu(surface.model));
+            }
         }
         naviduck_ui::tabs::MenuSurface::Other => {}
     }

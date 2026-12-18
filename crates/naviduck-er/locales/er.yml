@@ -1,0 +1,802 @@
+_version: 2
+er:
+  list:
+    tab_title:
+      en: Models
+      zh-CN: 模型
+    new_workspace:
+      en: New Model Workspace
+      zh-CN: 新建模型工作区
+    open_external:
+      en: Open External Model…
+      zh-CN: 打开外部模型…
+    rename:
+      en: Rename
+      zh-CN: 重命名
+    delete:
+      en: Delete
+      zh-CN: 删除
+    reveal:
+      en: Reveal in Finder
+      zh-CN: 在访达中显示
+    empty_title:
+      en: No Model Workspaces
+      zh-CN: 暂无模型工作区
+    empty_hint:
+      en: Create a new model workspace or open an existing .nmodel file to start designing ER diagrams.
+      zh-CN: 创建新的模型工作区或打开现有的 .nmodel 文件，开始设计 ER 图表。
+    col_name:
+      en: Name
+      zh-CN: 名称
+    col_modified:
+      en: Modified
+      zh-CN: 修改时间
+    delete_title:
+      en: Delete Model Workspace?
+      zh-CN: 删除模型工作区？
+    delete_body:
+      en: Delete model workspace "%{name}"? This cannot be undone.
+      zh-CN: 确定要删除模型工作区“%{name}”吗？此操作无法撤销。
+    rename_title:
+      en: Rename Model Workspace
+      zh-CN: 重命名模型工作区
+    untitled_workspace:
+      en: Untitled Workspace
+      zh-CN: 未命名工作区
+  workspace:
+    new_model:
+      en: New Model
+      zh-CN: 新建模型
+    new_diagram:
+      en: New Diagram
+      zh-CN: 新建图表
+    new_dictionary:
+      en: New Data Dictionary
+      zh-CN: 新建数据字典
+    filter_all:
+      en: All
+      zh-CN: 全部
+    filter_model:
+      en: Model
+      zh-CN: 模型
+    filter_diagram:
+      en: Diagram
+      zh-CN: 图表
+    filter_dictionary:
+      en: Data Dictionary
+      zh-CN: 数据字典
+    view_detail:
+      en: Detail View
+      zh-CN: 详细信息视图
+    view_icon:
+      en: Icon View
+      zh-CN: 图标视图
+    search_placeholder:
+      en: Search…
+      zh-CN: 搜索…
+    search_ignore_case:
+      en: Ignore Case
+      zh-CN: 忽略大小写
+    search_contains:
+      en: Contains
+      zh-CN: 包含
+    search_starts_with:
+      en: Starts With
+      zh-CN: 开头是
+    search_whole_word:
+      en: Whole Word
+      zh-CN: 完整单词
+    search_ends_with:
+      en: Ends With
+      zh-CN: 结尾是
+    col_name:
+      en: Name
+      zh-CN: 名称
+    col_kind:
+      en: Type
+      zh-CN: 类型
+    col_modified:
+      en: Modified
+      zh-CN: 修改时间
+    empty_guide_title:
+      en: Empty Model Workspace
+      zh-CN: 空模型工作区
+    empty_guide_1:
+      en: Create a conceptual, logical, or physical model, or reverse-engineer a database
+      zh-CN: 创建概念、逻辑或物理模型，或从现有数据库逆向工程生成
+    empty_guide_2:
+      en: Design ER diagrams with tables, entities, relationships, notes, layers, and shapes
+      zh-CN: 设计包含表、实体、关系、笔记、图层与形状的 ER 图表
+    empty_guide_3:
+      en: Export SQL scripts, synchronize with databases, and generate data dictionaries
+      zh-CN: 导出 SQL 脚本、同步到数据库并生成数据字典
+    overview_tab:
+      en: Overview
+      zh-CN: 工作区概览
+    prop_title:
+      en: Properties
+      zh-CN: 属性
+    prop_name:
+      en: Name
+      zh-CN: 名称
+    prop_kind:
+      en: Type
+      zh-CN: 类型
+    prop_path:
+      en: Path
+      zh-CN: 路径
+    prop_model:
+      en: Model
+      zh-CN: 所属模型
+    prop_target:
+      en: Target Database
+      zh-CN: 目标数据库
+    prop_method:
+      en: Method
+      zh-CN: 建模方法
+    save_title:
+      en: Save Model Workspace
+      zh-CN: 保存模型工作区
+    close_title:
+      en: Save changes to the model workspace?
+      zh-CN: 是否保存对模型工作区的更改？
+    close_body:
+      en: Your changes in "%{name}" will be lost if you do not save them.
+      zh-CN: 如果不保存，“%{name}”中的更改将会丢失。
+    save:
+      en: Save
+      zh-CN: 保存
+    dont_save:
+      en: Don't Save
+      zh-CN: 不保存
+    cancel:
+      en: Cancel
+      zh-CN: 取消
+    ok:
+      en: OK
+      zh-CN: 确定
+    default_btn:
+      en: Default
+      zh-CN: 默认值
+    delete_btn:
+      en: Delete
+      zh-CN: 删除
+    name_required:
+      en: Name cannot be empty.
+      zh-CN: 名称不能为空。
+    name_duplicate:
+      en: An item with that name already exists in this category.
+      zh-CN: 同类别下已存在同名项目。
+    workspace_name_duplicate:
+      en: A workspace with that name already exists.
+      zh-CN: 已存在同名工作区。
+    open_failed:
+      en: 'Failed to open "%{path}": %{error}'
+      zh-CN: 无法打开“%{path}”：%{error}
+    save_failed:
+      en: 'Failed to save "%{path}": %{error}'
+      zh-CN: 无法保存“%{path}”：%{error}
+    saved:
+      en: Saved model workspace
+      zh-CN: 已保存模型工作区
+    dictionary_stub:
+      en: Data Dictionary configuration "%{name}" (editor and HTML generation will be available in Slice 4).
+      zh-CN: 数据字典配置“%{name}”（完整编辑器与 HTML 生成将在切片 4 提供）。
+  new_model:
+    title:
+      en: New Model
+      zh-CN: 新建模型
+    name:
+      en: Model Name
+      zh-CN: 模型名称
+    type:
+      en: Model Type
+      zh-CN: 模型类型
+    physical:
+      en: Physical
+      zh-CN: 物理
+    physical_desc:
+      en: Tables, views, and routines for a target database
+      zh-CN: 面向目标数据库的表、视图与函数
+    logical:
+      en: Logical
+      zh-CN: 逻辑
+    logical_desc:
+      en: Entities, attributes, and cardinality relationships
+      zh-CN: 实体、属性与基数关系
+    conceptual:
+      en: Conceptual
+      zh-CN: 概念
+    conceptual_desc:
+      en: High-level domain entities and associations
+      zh-CN: 高层业务实体与关联
+    method:
+      en: Modeling Method
+      zh-CN: 建模方法
+    method_relational:
+      en: Relational
+      zh-CN: 关系型
+    method_dimensional:
+      en: Dimensional
+      zh-CN: 维度
+    method_data_vault:
+      en: Data Vault
+      zh-CN: 数据仓库
+    database:
+      en: Target Database
+      zh-CN: 目标数据库
+    version:
+      en: Version
+      zh-CN: 版本
+    database_required:
+      en: Select a target database.
+      zh-CN: 请选择目标数据库。
+    new_diagram_title:
+      en: New Diagram
+      zh-CN: 新建图表
+    diagram_name:
+      en: Diagram Name
+      zh-CN: 图表名称
+    new_dictionary_title:
+      en: New Data Dictionary
+      zh-CN: 新建数据字典
+    dictionary_name:
+      en: Data Dictionary Name
+      zh-CN: 数据字典名称
+    default_diagram_name:
+      en: Diagram 1
+      zh-CN: 图表 1
+    default_model_name:
+      en: Model 1
+      zh-CN: 模型 1
+    default_dictionary_name:
+      en: Data Dictionary 1
+      zh-CN: 数据字典 1
+  model:
+    pane_title:
+      en: Model
+      zh-CN: 模型
+    new_table:
+      en: New Table
+      zh-CN: 新建表
+    new_entity:
+      en: New Entity
+      zh-CN: 新建实体
+    new_relationship:
+      en: New Relationship
+      zh-CN: 新建关系
+    new_view:
+      en: New View
+      zh-CN: 新建视图
+    new_function:
+      en: New Function
+      zh-CN: 新建函数
+    new_database:
+      en: New Database
+      zh-CN: 新建数据库
+    new_schema:
+      en: New Schema
+      zh-CN: 新建模式
+    design:
+      en: Design
+      zh-CN: 设计
+    delete_object:
+      en: Delete
+      zh-CN: 删除
+    cat_tables:
+      en: Tables
+      zh-CN: 表
+    cat_entities:
+      en: Entities
+      zh-CN: 实体
+    cat_relationships:
+      en: Relationships
+      zh-CN: 关系
+    cat_views:
+      en: Views
+      zh-CN: 视图
+    cat_functions:
+      en: Functions
+      zh-CN: 函数
+    tab_general:
+      en: General
+      zh-CN: 常规
+    tab_ddl:
+      en: DDL
+      zh-CN: DDL
+    empty_editor:
+      en: Select an object on the left to design it, or create a new one from the toolbar.
+      zh-CN: 在左侧选择对象进行设计，或通过工具栏新建对象。
+    delete_object_title:
+      en: Delete Object?
+      zh-CN: 删除对象？
+    delete_object_body:
+      en: Delete "%{name}" from the model?
+      zh-CN: 确定从模型中删除“%{name}”吗？
+    delete_object_diagrams:
+      en: "It will also be removed from diagrams: %{diagrams}"
+      zh-CN: 同时将从以下图表中移除：%{diagrams}
+    identifier_warning:
+      en: Identifier contains characters that may need quoting in SQL.
+      zh-CN: 标识符包含在 SQL 中可能需要加引号的字符。
+    role_normal:
+      en: Normal
+      zh-CN: 普通表
+    role_fact:
+      en: Fact
+      zh-CN: 事实表
+    role_dimension:
+      en: Dimension
+      zh-CN: 维度表
+    role_bridge:
+      en: Bridge
+      zh-CN: 桥接表
+    role_outrigger:
+      en: Outrigger
+      zh-CN: 外展表
+    role_hub:
+      en: Hub
+      zh-CN: 中心表
+    role_link:
+      en: Link
+      zh-CN: 链接表
+    role_satellite:
+      en: Satellite
+      zh-CN: 附属表
+    role_point_in_time:
+      en: Point-in-time
+      zh-CN: 时间点表
+    role_reference:
+      en: Reference
+      zh-CN: 参考表
+    table_role:
+      en: Table Role
+      zh-CN: 表角色
+    table_name:
+      en: Table Name
+      zh-CN: 表名
+    table_comment:
+      en: Comment
+      zh-CN: 注释
+    fields:
+      en: Fields
+      zh-CN: 字段
+    indexes:
+      en: Indexes
+      zh-CN: 索引
+    foreign_keys:
+      en: Foreign Keys
+      zh-CN: 外键
+    checks:
+      en: Checks
+      zh-CN: 检查
+    add_field:
+      en: Add Field
+      zh-CN: 添加字段
+    insert_field:
+      en: Insert Field
+      zh-CN: 插入字段
+    delete_field:
+      en: Delete Field
+      zh-CN: 删除字段
+    move_up:
+      en: Move Up
+      zh-CN: 上移
+    move_down:
+      en: Move Down
+      zh-CN: 下移
+    col_field_name:
+      en: Name
+      zh-CN: 名称
+    col_field_type:
+      en: Type
+      zh-CN: 类型
+    col_field_length:
+      en: Length
+      zh-CN: 长度
+    col_field_scale:
+      en: Scale
+      zh-CN: 小数点
+    col_field_not_null:
+      en: Not Null
+      zh-CN: 不是 Null
+    col_field_pk:
+      en: Primary Key
+      zh-CN: 主键
+    col_field_index:
+      en: Index
+      zh-CN: 索引
+    col_field_comment:
+      en: Comment
+      zh-CN: 注释
+    entity_name:
+      en: Entity Name
+      zh-CN: 实体名
+    entity_display_name:
+      en: Display Name
+      zh-CN: 显示名
+    entity_attributes:
+      en: Attributes
+      zh-CN: 属性
+    entity_relationships:
+      en: Relationships
+      zh-CN: 关系
+    rel_name:
+      en: Relationship Name
+      zh-CN: 关系名
+    rel_source:
+      en: Source Entity
+      zh-CN: 源实体
+    rel_target:
+      en: Target Entity
+      zh-CN: 目标实体
+    rel_source_card:
+      en: Source Cardinality
+      zh-CN: 源基数
+    rel_target_card:
+      en: Target Cardinality
+      zh-CN: 目标基数
+    rel_optional:
+      en: Optional
+      zh-CN: 可选
+    rel_identifying:
+      en: Identifying
+      zh-CN: 标识关系
+    view_name:
+      en: View Name
+      zh-CN: 视图名
+    routine_name:
+      en: Function / Procedure Name
+      zh-CN: 函数/过程名
+    definition_sql:
+      en: Definition SQL
+      zh-CN: 定义 SQL
+    syntax_balance_err:
+      en: Unclosed quotes or parentheses in SQL definition.
+      zh-CN: SQL 定义中存在未闭合的引号或括号。
+    syntax_ok:
+      en: Syntax check passed
+      zh-CN: 语法闭合检查通过
+    add_fk:
+      en: Add Foreign Key
+      zh-CN: 添加外键
+    fk_ref_table:
+      en: Referenced Table
+      zh-CN: 被引用表
+    fk_fields:
+      en: Fields
+      zh-CN: 字段
+    fk_ref_fields:
+      en: Referenced Fields
+      zh-CN: 被引用字段
+    add_index:
+      en: Add Index
+      zh-CN: 添加索引
+    unique:
+      en: Unique
+      zh-CN: 唯一
+    add_check:
+      en: Add Check
+      zh-CN: 添加检查
+    expression:
+      en: Expression
+      zh-CN: 表达式
+  diagram:
+    objects_pane:
+      en: Diagram Objects
+      zh-CN: 图表对象
+    no_items:
+      en: No Items
+      zh-CN: 无项目
+    select_tool:
+      en: Select
+      zh-CN: 选择
+    pan_tool:
+      en: Hand
+      zh-CN: 手型
+    add_table:
+      en: Table
+      zh-CN: 表
+    add_view:
+      en: View
+      zh-CN: 视图
+    add_function:
+      en: Function
+      zh-CN: 函数
+    add_entity:
+      en: Entity
+      zh-CN: 实体
+    add_relationship:
+      en: Relationship
+      zh-CN: 关系
+    add_note:
+      en: Note
+      zh-CN: 笔记
+    add_label:
+      en: Label
+      zh-CN: 标签
+    add_image:
+      en: Image
+      zh-CN: 图像
+    add_layer:
+      en: Layer
+      zh-CN: 图层
+    shapes_btn:
+      en: Shapes
+      zh-CN: 形状
+    auto_layout:
+      en: Auto Layout
+      zh-CN: 自动布局
+    auto_layout_title:
+      en: Auto Layout
+      zh-CN: 自动布局
+    layout_quality:
+      en: Layout Quality
+      zh-CN: 布局质量
+    object_distance:
+      en: Object Distance
+      zh-CN: 对象距离
+    auto_dimension:
+      en: Auto diagram dimension
+      zh-CN: 自动调整图表尺寸
+    auto_size_tables:
+      en: Auto size tables to fit
+      zh-CN: 自动调整表大小以适应内容
+    grid_toggle:
+      en: Show Grid
+      zh-CN: 显示网格
+    page_borders_toggle:
+      en: Show Page Borders
+      zh-CN: 显示页面边框
+    snap_grid_toggle:
+      en: Snap to Grid
+      zh-CN: 对齐网格
+    overview_title:
+      en: Overview
+      zh-CN: 概览
+    prop_diagram_section:
+      en: Diagram Properties
+      zh-CN: 图表属性
+    prop_default_model:
+      en: Default Model
+      zh-CN: 默认模型
+    prop_symbol_style:
+      en: Style
+      zh-CN: 样式
+    style_auto:
+      en: Auto
+      zh-CN: 自动
+    style_standard:
+      en: Standard
+      zh-CN: 标准
+    style_compact:
+      en: Compact
+      zh-CN: 紧凑
+    prop_monochrome:
+      en: Black & White
+      zh-CN: 黑白
+    prop_show_obj_comments:
+      en: Show Object Comments
+      zh-CN: 显示数据库对象注释
+    prop_show_col_comments:
+      en: Show Field Comments
+      zh-CN: 显示表字段注释
+    prop_show_db_name:
+      en: Show Database Name
+      zh-CN: 显示数据库名称
+    prop_paper_size:
+      en: Paper Size
+      zh-CN: 纸张大小
+    prop_orientation:
+      en: Orientation
+      zh-CN: 方向
+    orient_portrait:
+      en: Portrait
+      zh-CN: 纵向
+    orient_landscape:
+      en: Landscape
+      zh-CN: 横向
+    prop_pages:
+      en: Pages (W × H)
+      zh-CN: 页数（宽 × 高）
+    prop_item_section:
+      en: Selection Properties
+      zh-CN: 选中项属性
+    prop_color:
+      en: Color
+      zh-CN: 颜色
+    prop_bold_border:
+      en: Bold Border
+      zh-CN: 粗体边框
+    prop_locked:
+      en: Locked
+      zh-CN: 锁定
+    prop_constrain:
+      en: Constrain Proportions
+      zh-CN: 约束比例
+    prop_text:
+      en: Text
+      zh-CN: 文本
+    prop_url:
+      en: URL
+      zh-CN: URL
+    prop_opacity:
+      en: Opacity
+      zh-CN: 不透明度
+    prop_font_size:
+      en: Font Size
+      zh-CN: 字体大小
+    prop_bold:
+      en: Bold
+      zh-CN: 粗体
+    prop_italic:
+      en: Italic
+      zh-CN: 斜体
+    prop_act_as_connector:
+      en: Act as Connector
+      zh-CN: 作为连接组件
+    prop_dashed:
+      en: Dashed
+      zh-CN: 虚线
+    prop_line_style:
+      en: Line Style
+      zh-CN: 线型
+    line_straight:
+      en: Straight
+      zh-CN: 直线
+    line_orthogonal:
+      en: Orthogonal
+      zh-CN: 折线
+    line_curved:
+      en: Curved
+      zh-CN: 曲线
+    prop_show_name:
+      en: Show Name
+      zh-CN: 显示名称
+    prop_layer_title_pos:
+      en: Title on Top
+      zh-CN: 标题置顶
+    image_too_large:
+      en: Image exceeds the 10 MiB limit.
+      zh-CN: 图像超过 10 MiB 上限。
+    image_invalid:
+      en: Unsupported or unreadable image file.
+      zh-CN: 不支持或无法读取的图像文件。
+    ctx_cut:
+      en: Cut
+      zh-CN: 剪切
+    ctx_copy:
+      en: Copy
+      zh-CN: 复制
+    ctx_paste:
+      en: Paste
+      zh-CN: 粘贴
+    ctx_remove_diagram:
+      en: Remove from Diagram
+      zh-CN: 从图表中删除
+    ctx_delete_model:
+      en: Delete from Diagram and Model
+      zh-CN: 从图表和模型中删除
+    ctx_align:
+      en: Align
+      zh-CN: 对齐
+    ctx_align_left:
+      en: Align Left
+      zh-CN: 左对齐
+    ctx_align_center_x:
+      en: Align Center
+      zh-CN: 水平居中对齐
+    ctx_align_right:
+      en: Align Right
+      zh-CN: 右对齐
+    ctx_align_top:
+      en: Align Top
+      zh-CN: 顶部对齐
+    ctx_align_center_y:
+      en: Align Middle
+      zh-CN: 垂直居中对齐
+    ctx_align_bottom:
+      en: Align Bottom
+      zh-CN: 底部对齐
+    ctx_distribute:
+      en: Distribute
+      zh-CN: 分布
+    ctx_distribute_h:
+      en: Distribute Horizontally
+      zh-CN: 水平分布
+    ctx_distribute_v:
+      en: Distribute Vertically
+      zh-CN: 垂直分布
+    ctx_bring_front:
+      en: Bring to Front
+      zh-CN: 置于顶层
+    ctx_send_back:
+      en: Send to Back
+      zh-CN: 置于底层
+    ctx_group:
+      en: Group
+      zh-CN: 组合
+    ctx_ungroup:
+      en: Ungroup
+      zh-CN: 取消组合
+    ctx_lock:
+      en: Lock
+      zh-CN: 锁定
+    ctx_unlock:
+      en: Unlock
+      zh-CN: 解除锁定
+    ctx_size_to_fit:
+      en: Size to Fit
+      zh-CN: 调整适合大小
+    ctx_goto:
+      en: Go To Referenced Table
+      zh-CN: 前往被引用表
+    ctx_reroute:
+      en: Reroute Connector
+      zh-CN: 重路由连接组件
+    ctx_select_connected:
+      en: Select All Connected Objects
+      zh-CN: 选择所有已连接对象
+    ctx_select_relationships:
+      en: Select All Relationships
+      zh-CN: 选择所有关系
+    ctx_select_layers:
+      en: Select All Layers
+      zh-CN: 选择所有图层
+    ctx_add_to_diagram:
+      en: Add to Diagram
+      zh-CN: 添加到图表
+    ctx_find_in_diagram:
+      en: Locate in Diagram
+      zh-CN: 在图表中定位
+    shape_line:
+      en: Line
+      zh-CN: 线段
+    shape_arrow:
+      en: Arrow
+      zh-CN: 箭头
+    shape_curve:
+      en: Curve
+      zh-CN: 曲线
+    shape_polyline_connector:
+      en: Polyline Connector
+      zh-CN: 折线连接件
+    shape_curve_connector:
+      en: Curve Connector
+      zh-CN: 曲线连接件
+    shape_rectangle:
+      en: Rectangle
+      zh-CN: 矩形
+    shape_ellipse:
+      en: Ellipse
+      zh-CN: 椭圆
+    shape_user:
+      en: User
+      zh-CN: 用户
+    shape_database:
+      en: Database
+      zh-CN: 数据库
+    shape_cloud:
+      en: Cloud
+      zh-CN: 云
+    shape_trigger:
+      en: Trigger
+      zh-CN: 触发器
+    shape_server:
+      en: Server
+      zh-CN: 服务器
+    shape_desktop:
+      en: Desktop
+      zh-CN: 台式机
+    shape_laptop:
+      en: Laptop
+      zh-CN: 笔记本电脑
+    shape_mobile:
+      en: Mobile
+      zh-CN: 移动设备
+    shape_male:
+      en: Male
+      zh-CN: 男
+    shape_female:
+      en: Female
+      zh-CN: 女

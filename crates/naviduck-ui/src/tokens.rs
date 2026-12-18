@@ -237,12 +237,68 @@ pub mod diagram {
     // Provisional until compared side by side
     pub const GRID_SIZE: Pt = Pt(10.);
     pub const NODE_WIDTH: Pt = Pt(180.);
+    pub const NODE_MIN_WIDTH: Pt = Pt(100.);
+    pub const NODE_MIN_HEIGHT: Pt = Pt(42.);
     pub const NODE_HEADER_HEIGHT: Pt = Pt(24.);
     pub const NODE_ROW_HEIGHT: Pt = Pt(18.);
     pub const CONNECTOR_WIDTH: Pt = Pt(1.);
+    pub const HANDLE_SIZE: Pt = Pt(6.);
+    pub const OVERVIEW_ZOOM_BAR_HEIGHT: Pt = Pt(28.);
     // Common A4 portrait page (pt); Letter 612×792, A3 842×1191, A5 420×595
     pub const PAGE_A4_WIDTH: Pt = Pt(595.);
     pub const PAGE_A4_HEIGHT: Pt = Pt(842.);
+    pub const PAGE_LETTER_WIDTH: Pt = Pt(612.);
+    pub const PAGE_LETTER_HEIGHT: Pt = Pt(792.);
+    pub const PAGE_A3_WIDTH: Pt = Pt(842.);
+    pub const PAGE_A3_HEIGHT: Pt = Pt(1191.);
+    pub const PAGE_A5_WIDTH: Pt = Pt(420.);
+    pub const PAGE_A5_HEIGHT: Pt = Pt(595.);
+}
+
+/// Model workspace, model editor, diagram editor and dialogs (70-models-er.md §16).
+pub mod model {
+    use super::Pt;
+    // nib:ModelWorkspaceDesignViewController/NAVBaseView (855×32)
+    pub const WORKSPACE_TOPBAR_HEIGHT: Pt = Pt(32.);
+    // nib:ModelWorkspaceDesignViewController/NSSearchField (200×24)
+    pub const WORKSPACE_SEARCH_WIDTH: Pt = Pt(200.);
+    // nib:ModelWorkspaceDesignViewController right tool button (20×20)
+    pub const WORKSPACE_TOOL_BUTTON: Pt = Pt(20.);
+    // nib:ModelWorkspaceDesignViewController/NSScrollView header (28)
+    pub const WORKSPACE_LIST_HEADER_HEIGHT: Pt = Pt(28.);
+    // nib:ModelWorkspaceDesignViewController/NAVTableView rowHeight (19)
+    pub const WORKSPACE_LIST_ROW_HEIGHT: Pt = Pt(19.);
+    // Provisional until compared side by side: workspace icon view tile size
+    pub const WORKSPACE_ICON_TILE_WIDTH: Pt = Pt(128.);
+    pub const WORKSPACE_ICON_TILE_HEIGHT: Pt = Pt(96.);
+    // nib:ModelWorkspaceModelDesignViewController/NSSplitView col 1 & col 3
+    pub const MODEL_PANE_WIDTH: Pt = Pt(150.);
+    pub const PROPERTY_PANE_WIDTH: Pt = Pt(213.);
+    // nib:ModelAdvancedSearchBar (235×28) / NSSearchField (24)
+    pub const SEARCH_BAR_HEIGHT: Pt = Pt(28.);
+    pub const SEARCH_FIELD_HEIGHT: Pt = Pt(24.);
+    // nib:ModelWorkspaceDiagramDesignViewController/NSSplitView col 1 & col 3
+    pub const DIAGRAM_SIDEBAR_WIDTH: Pt = Pt(163.);
+    pub const DIAGRAM_PROPERTY_WIDTH: Pt = Pt(289.);
+    // nib:ModelWorkspaceDiagramDesignViewController/VFNavigationTools (244)
+    pub const DIAGRAM_OVERVIEW_HEIGHT: Pt = Pt(244.);
+    // nib:ModelWorkspaceDiagramDesignViewController/NSClassSwapper #58 (835×66)
+    pub const DIAGRAM_TOOLBAR_HEIGHT: Pt = Pt(66.);
+    // nib:ModelWorkspaceDiagramDesignViewController palettes
+    pub const DIAGRAM_OBJECT_PALETTE_WIDTH: Pt = Pt(134.);
+    pub const DIAGRAM_OBJECT_PALETTE_HEIGHT: Pt = Pt(92.);
+    pub const DIAGRAM_PALETTE_BUTTON: Pt = Pt(32.);
+    pub const DIAGRAM_SHAPE_PALETTE_WIDTH: Pt = Pt(142.);
+    pub const DIAGRAM_SHAPE_PALETTE_HEIGHT: Pt = Pt(271.);
+    // nib:ModelAutoLayoutPanel/NSWindowRect (500×220)
+    pub const AUTO_LAYOUT_WIDTH: Pt = Pt(500.);
+    pub const AUTO_LAYOUT_HEIGHT: Pt = Pt(220.);
+    // nib:ModelLevelSelectScreen/NSWindowRect (659×483)
+    pub const NEW_MODEL_WIDTH: Pt = Pt(659.);
+    pub const NEW_MODEL_HEIGHT: Pt = Pt(483.);
+    // nib:ModelDatabaseSelectScreen/NSWindowRect (415×240)
+    pub const NEW_DATABASE_MODEL_WIDTH: Pt = Pt(415.);
+    pub const NEW_DATABASE_MODEL_HEIGHT: Pt = Pt(240.);
 }
 
 pub mod explain {

@@ -2166,6 +2166,257 @@ mod macos {
                 .unwrap();
 
             cx.update(naviduck_plugin::shutdown_all);
+
+            // M7 Slice 1: Model workspace list, overview, new model dialog, model editor, diagram editor & auto-layout.
+            {
+                use naviduck_er::document::diagram::{DiagramDoc, DiagramItemDoc, DiagramLayerDoc};
+                use naviduck_er::document::model::{
+                    Model, ModelRoutineKind, ModelTable, ModelingMethod, PhysicalSpec, TableRole,
+                };
+                use naviduck_er::document::store::{internal_workspace_path, save_workspace};
+                use naviduck_er::document::{DataDictionaryDoc, WorkspaceDoc};
+                use naviduck_schema::table_design::{DesignColumn, TableDesign};
+                use naviduck_ui::diagram::ShapeKind;
+                use naviduck_util::diagram::Rect;
+
+                let mut ws = WorkspaceDoc::new("电商业务模型工作区");
+                let mut model = Model::new_physical(
+                    "核心交易库",
+                    PhysicalSpec {
+                        method: ModelingMethod::Relational,
+                        target_driver: "mysql".into(),
+                        target_version: "8.4".into(),
+                    },
+                    None,
+                );
+                let mut users = ModelTable::new("users", TableRole::Normal, TableDesign::new());
+                users
+                    .design
+                    .columns
+                    .push(DesignColumn::new(2, "username", "VARCHAR(64) NOT NULL"));
+                users
+                    .design
+                    .columns
+                    .push(DesignColumn::new(3, "email", "VARCHAR(255)"));
+                let users_id = users.id;
+
+                let mut orders = ModelTable::new("orders", TableRole::Normal, TableDesign::new());
+                orders
+                    .design
+                    .columns
+                    .push(DesignColumn::new(2, "user_id", "INTEGER NOT NULL"));
+                orders
+                    .design
+                    .columns
+                    .push(DesignColumn::new(3, "total_amount", "DECIMAL(10,2)"));
+                orders.design.constraints.push(
+                    "CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users (id)".into(),
+                );
+                let orders_id = orders.id;
+
+                let mut items =
+                    ModelTable::new("order_items", TableRole::Normal, TableDesign::new());
+                items
+                    .design
+                    .columns
+                    .push(DesignColumn::new(2, "order_id", "INTEGER NOT NULL"));
+                items
+                    .design
+                    .columns
+                    .push(DesignColumn::new(3, "sku", "VARCHAR(32)"));
+                items.design.constraints.push(
+                    "CONSTRAINT fk_items_order FOREIGN KEY (order_id) REFERENCES orders (id)"
+                        .into(),
+                );
+                let items_id = items.id;
+
+                model.databases[0].schemas[0].tables.push(users);
+                model.databases[0].schemas[0].tables.push(orders);
+                model.databases[0].schemas[0].tables.push(items);
+                model.databases[0].schemas[0].views.push(
+                    naviduck_er::document::model::ModelDefinition::new(
+                        ModelRoutineKind::View,
+                        "active_orders",
+                    ),
+                );
+                let model_id = model.id;
+                ws.models.push(model);
+
+                let mut diag = DiagramDoc::new("交易域 ER 图", Some(model_id));
+                let l_id = diag.alloc_id();
+                diag.layers.push(DiagramLayerDoc {
+                    id: l_id,
+                    rect: Rect::new(24.0, 24.0, 520.0, 320.0),
+                    title: "订单核心域".into(),
+                    title_top: true,
+                    color: Some("blue".into()),
+                    font_size: 12.0,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: -1,
+                });
+                let u_item = diag.alloc_id();
+                diag.items.push(DiagramItemDoc::Table {
+                    id: u_item,
+                    model_id,
+                    table_id: users_id,
+                    rect: Rect::new(48.0, 72.0, 180.0, 96.0),
+                    color: Some("blue".into()),
+                    bold_border: false,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                let o_item = diag.alloc_id();
+                diag.items.push(DiagramItemDoc::Table {
+                    id: o_item,
+                    model_id,
+                    table_id: orders_id,
+                    rect: Rect::new(310.0, 72.0, 180.0, 96.0),
+                    color: Some("green".into()),
+                    bold_border: true,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                let i_item = diag.alloc_id();
+                diag.items.push(DiagramItemDoc::Table {
+                    id: i_item,
+                    model_id,
+                    table_id: items_id,
+                    rect: Rect::new(310.0, 210.0, 180.0, 96.0),
+                    color: Some("purple".into()),
+                    bold_border: false,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                let note_id = diag.alloc_id();
+                diag.items.push(DiagramItemDoc::Note {
+                    id: note_id,
+                    rect: Rect::new(48.0, 210.0, 170.0, 76.0),
+                    is_label: false,
+                    text: "订单拆单与结算流程说明".into(),
+                    url: None,
+                    font_size: 12.0,
+                    bold: false,
+                    italic: false,
+                    color: Some("yellow".into()),
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 1,
+                });
+                let shape_id = diag.alloc_id();
+                diag.items.push(DiagramItemDoc::Shape {
+                    id: shape_id,
+                    rect: Rect::new(560.0, 120.0, 80.0, 64.0),
+                    shape: ShapeKind::Database,
+                    fill_color: Some("orange".into()),
+                    stroke_color: None,
+                    stroke_width: 1.0,
+                    dashed: false,
+                    points: Vec::new(),
+                    from_item: None,
+                    to_item: None,
+                    act_as_connector: false,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                ws.diagrams.push(diag);
+                ws.dictionaries.push(DataDictionaryDoc::new("交易数据字典"));
+
+                let ws_path = internal_workspace_path(ws.id);
+                save_workspace(&ws_path, &mut ws).unwrap();
+
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_app_state::actions::OpenModelList),
+                );
+                cx.run_until_parked();
+                shot(&mut cx, "m7-model-list-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-model-list-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_er::OpenWorkspaceFile { path: ws_path }),
+                );
+                cx.run_until_parked();
+                shot(&mut cx, "m7-workspace-detail-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-workspace-detail-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-ws-view-icon", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-workspace-icon-light.png");
+
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-ws-view-detail", cx);
+                    window.click("er-ws-new-model", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-new-model-dialog-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-new-model-dialog-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+
+                // Open the Model editor tab
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-ws-cat-model", cx);
+                    window.render_frame(cx);
+                    window.click(("er-ws-detail-row", 0usize), cx);
+                    window.press("enter", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-model-editor-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-model-editor-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Switch back to Overview and open the Diagram editor tab
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click(("er-ws-inner-tab", 0usize), cx);
+                    window.render_frame(cx);
+                    window.click("er-ws-cat-diagram", cx);
+                    window.render_frame(cx);
+                    window.click(("er-ws-detail-row", 0usize), cx);
+                    window.press("enter", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-diagram-editor-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-diagram-editor-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Auto Layout dialog over diagram
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-tool-auto-layout-options", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-auto-layout-dialog-light.png");
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+            }
         }
 
         let _ = std::fs::remove_dir_all(home);

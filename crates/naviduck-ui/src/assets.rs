@@ -82,6 +82,10 @@ icon_assets!(pub ExtraIcons, [
     Hash, Binary, Braces, Key, Blocks, FileClock, Pin, ScrollText, ZoomIn, ZoomOut,
     ListTree, WandSparkles, PanelBottom, PanelRight,
     Download, Upload, FileSpreadsheet, Pause, FileUp, FileDown, SlidersHorizontal, ArrowRight,
+    LayoutGrid, Grid3x3, Magnet, Hand, MousePointer, StickyNote, Tag, Image, Lock, LockOpen,
+    Group, Ungroup, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+    AlignStartVertical, AlignCenterVertical, AlignEndVertical, FilePlus, BringToFront,
+    SendToBack, GitBranch, Sparkles, SquareDashed, Box, Boxes, TextAlignStart, TextAlignCenter, TextAlignEnd,
 ]);
 
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).
@@ -127,6 +131,74 @@ const OWN: &[(&str, &[u8])] = &[
     (
         "icons/db/plugin.svg",
         include_bytes!("../assets/icons/db/plugin.svg"),
+    ),
+    (
+        "icons/er/line.svg",
+        include_bytes!("../assets/icons/er/line.svg"),
+    ),
+    (
+        "icons/er/arrow.svg",
+        include_bytes!("../assets/icons/er/arrow.svg"),
+    ),
+    (
+        "icons/er/curve.svg",
+        include_bytes!("../assets/icons/er/curve.svg"),
+    ),
+    (
+        "icons/er/polyline-connector.svg",
+        include_bytes!("../assets/icons/er/polyline-connector.svg"),
+    ),
+    (
+        "icons/er/curve-connector.svg",
+        include_bytes!("../assets/icons/er/curve-connector.svg"),
+    ),
+    (
+        "icons/er/rectangle.svg",
+        include_bytes!("../assets/icons/er/rectangle.svg"),
+    ),
+    (
+        "icons/er/ellipse.svg",
+        include_bytes!("../assets/icons/er/ellipse.svg"),
+    ),
+    (
+        "icons/er/user.svg",
+        include_bytes!("../assets/icons/er/user.svg"),
+    ),
+    (
+        "icons/er/database.svg",
+        include_bytes!("../assets/icons/er/database.svg"),
+    ),
+    (
+        "icons/er/cloud.svg",
+        include_bytes!("../assets/icons/er/cloud.svg"),
+    ),
+    (
+        "icons/er/trigger.svg",
+        include_bytes!("../assets/icons/er/trigger.svg"),
+    ),
+    (
+        "icons/er/server.svg",
+        include_bytes!("../assets/icons/er/server.svg"),
+    ),
+    (
+        "icons/er/desktop.svg",
+        include_bytes!("../assets/icons/er/desktop.svg"),
+    ),
+    (
+        "icons/er/laptop.svg",
+        include_bytes!("../assets/icons/er/laptop.svg"),
+    ),
+    (
+        "icons/er/mobile.svg",
+        include_bytes!("../assets/icons/er/mobile.svg"),
+    ),
+    (
+        "icons/er/male.svg",
+        include_bytes!("../assets/icons/er/male.svg"),
+    ),
+    (
+        "icons/er/female.svg",
+        include_bytes!("../assets/icons/er/female.svg"),
     ),
 ];
 

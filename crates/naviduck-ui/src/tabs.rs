@@ -166,14 +166,15 @@ pub fn active(cx: &App) -> Option<PanelId> {
     cx.try_global::<Tabs>()?.active
 }
 
-/// Which editor the menu bar follows. Query and table insert their own menu; everything else
-/// keeps the base menus (10-shell.md §9).
+/// Which editor the menu bar follows. Query, table and model workspace insert their own menus;
+/// everything else keeps the base menus (10-shell.md §9).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MenuSurface {
     #[default]
     Other,
     Query,
     Table,
+    ModelWorkspace,
 }
 
 /// Table-menu checks that only a table viewer fills in. Query editors pass [`TableMenu::default`].
@@ -183,6 +184,16 @@ pub struct TableMenu {
     pub filter_open: bool,
 }
 
+/// Model-workspace menu checks (active diagram options and property pane visibility).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ModelMenu {
+    pub active_diagram: bool,
+    pub show_grid: bool,
+    pub show_page_borders: bool,
+    pub snap_to_grid: bool,
+    pub show_properties: bool,
+}
+
 /// The object pane's active editor, observed by the shell when it rebuilds the menu bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct ActiveMenu {
@@ -190,6 +201,7 @@ pub struct ActiveMenu {
     panel: Option<PanelId>,
     pub table_in_transaction: bool,
     pub filter_open: bool,
+    pub model: ModelMenu,
 }
 
 impl Global for ActiveMenu {}
@@ -214,6 +226,28 @@ pub fn set_surface(
             panel: Some(panel),
             table_in_transaction: table.in_transaction,
             filter_open: table.filter_open,
+            model: ModelMenu::default(),
+        }
+    } else if current.panel == Some(panel) {
+        ActiveMenu::default()
+    } else {
+        return;
+    };
+    if current != next {
+        cx.set_global(next);
+    }
+}
+
+/// Model-workspace surface activation and menu checkmark state.
+pub fn set_model_surface(panel: PanelId, active: bool, model: ModelMenu, cx: &mut App) {
+    let current = active_menu(cx);
+    let next = if active {
+        ActiveMenu {
+            surface: MenuSurface::ModelWorkspace,
+            panel: Some(panel),
+            table_in_transaction: false,
+            filter_open: false,
+            model,
         }
     } else if current.panel == Some(panel) {
         ActiveMenu::default()

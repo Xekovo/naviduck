@@ -23,6 +23,7 @@ naviduck-query.workspace = true
 naviduck-designer.workspace = true
 naviduck-keyval.workspace = true
 naviduck-doc.workspace = true
+naviduck-er.workspace = true
 naviduck-transfer.workspace = true
 naviduck-plugin.workspace = true
 naviduck-util.workspace = true
@@ -41,6 +42,7 @@ mimalloc = ["dep:mimalloc"]
 
 [dev-dependencies]
 naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-schema = { path = "../naviduck-schema" }
 naviduck-test-support = { path = "../naviduck-test-support" }
 gpui-kit = { workspace = true, features = ["test-support"] }
 

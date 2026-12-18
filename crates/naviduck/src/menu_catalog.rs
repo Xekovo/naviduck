@@ -10,9 +10,9 @@ use crate::actions::{
 };
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
-    ManageConnections, NewGroup, NewQuery, OpenConsole, OpenExternalQuery, OpenHistoryLog,
-    OpenTool, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    ManageConnections, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExternalModel,
+    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ToggleFocusMode,
+    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -170,6 +170,101 @@ fn commands() -> Vec<Spec> {
             "menu.open_external_query",
             || Box::new(OpenExternalQuery),
         ),
+        Spec::new(
+            "file.new_model_workspace",
+            G::File,
+            "menu.new_model_workspace",
+            || Box::new(NewModelWorkspace),
+        ),
+        Spec::new(
+            "file.open_external_model",
+            G::File,
+            "menu.open_external_model",
+            || Box::new(OpenExternalModel),
+        ),
+        Spec::new("objects.models", G::Tools, "toolbar.model", || {
+            Box::new(OpenModelList)
+        })
+        .icon("icons/workflow.svg")
+        .keywords(&["model", "er", "diagram", "workspace"]),
+        Spec::new("model.save", G::File, "menu.save", || {
+            Box::new(naviduck_er::actions::SaveWorkspace)
+        })
+        .target(Target::Panel),
+        Spec::new("model.save_as", G::File, "menu.save_as", || {
+            Box::new(naviduck_er::actions::SaveWorkspaceAs)
+        })
+        .target(Target::Panel),
+        Spec::new(
+            "model.save_as_external",
+            G::File,
+            "menu.save_as_external",
+            || Box::new(naviduck_er::actions::SaveWorkspaceAsExternal),
+        )
+        .target(Target::Panel),
+        Spec::new("model.new_model", G::Tools, "menu.new_model", || {
+            Box::new(naviduck_er::actions::NewModelItem)
+        })
+        .target(Target::Panel),
+        Spec::new("model.new_diagram", G::Tools, "menu.new_diagram", || {
+            Box::new(naviduck_er::actions::NewDiagramItem)
+        })
+        .target(Target::Panel),
+        Spec::new(
+            "model.new_dictionary",
+            G::Tools,
+            "menu.new_dictionary",
+            || Box::new(naviduck_er::actions::NewDictionaryItem),
+        )
+        .target(Target::Panel),
+        Spec::new(
+            "model.show_properties",
+            G::View,
+            "menu.show_properties",
+            || Box::new(naviduck_er::actions::ToggleProperties),
+        )
+        .target(Target::Panel),
+        Spec::new("diagram.auto_layout", G::Tools, "menu.auto_layout", || {
+            Box::new(naviduck_er::actions::AutoLayout)
+        })
+        .target(Target::Panel),
+        Spec::new(
+            "diagram.auto_layout_options",
+            G::Tools,
+            "menu.auto_layout_options",
+            || Box::new(naviduck_er::actions::AutoLayoutOptionsDialog),
+        )
+        .target(Target::Panel),
+        Spec::new("diagram.toggle_grid", G::View, "menu.show_grid", || {
+            Box::new(naviduck_er::actions::ToggleGrid)
+        })
+        .target(Target::Panel),
+        Spec::new(
+            "diagram.toggle_page_borders",
+            G::View,
+            "menu.show_page_borders",
+            || Box::new(naviduck_er::actions::TogglePageBorders),
+        )
+        .target(Target::Panel),
+        Spec::new(
+            "diagram.toggle_snap_grid",
+            G::View,
+            "menu.snap_to_grid",
+            || Box::new(naviduck_er::actions::ToggleSnapGrid),
+        )
+        .target(Target::Panel),
+        Spec::new("diagram.zoom_in", G::View, "menu.zoom_in", || {
+            Box::new(naviduck_er::actions::ZoomIn)
+        })
+        .target(Target::Panel),
+        Spec::new("diagram.zoom_out", G::View, "menu.zoom_out", || {
+            Box::new(naviduck_er::actions::ZoomOut)
+        })
+        .target(Target::Panel),
+        Spec::new("diagram.reset_zoom", G::View, "menu.actual_size", || {
+            Box::new(naviduck_er::actions::ResetZoom)
+        })
+        .target(Target::Panel),
         Spec::new("file.open_uri", G::File, "menu.open_uri", || {
             Box::new(OpenUri)
         })
