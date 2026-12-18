@@ -1357,6 +1357,21 @@ impl Render for MainWindow {
                     })
                     .detach();
                 },
+            ))
+            .on_action(cx.listener(
+                |_, a: &naviduck_app_state::actions::ReverseDatabaseToModel, window, cx| {
+                    let window_entity = cx.entity().downgrade();
+                    naviduck_er::open_reverse_database_dialog(
+                        a.scope.clone(),
+                        move |ws, window, cx| {
+                            let _ = window_entity.update(cx, |this, cx| {
+                                this.add_editor(panel_handle(ws), window, cx);
+                            });
+                        },
+                        window,
+                        cx,
+                    );
+                },
             ));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;

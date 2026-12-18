@@ -16,6 +16,7 @@ naviduck-app-state.workspace = true
 futures.workspace = true
 naviduck-db.workspace = true
 naviduck-util.workspace = true
+naviduck-schema = { path = "../naviduck-schema" }
 gpui-kit = { workspace = true, features = ["tree-sitter-sql"] }
 anyhow.workspace = true
 lsp-types = "0.97"

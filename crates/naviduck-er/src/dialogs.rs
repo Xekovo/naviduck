@@ -34,13 +34,13 @@ enum SelectedLevel {
 }
 
 #[derive(Clone)]
-struct DriverChoice {
-    id: String,
-    name: SharedString,
-    versions: Vec<String>,
+pub(crate) struct DriverChoice {
+    pub id: String,
+    pub name: SharedString,
+    pub versions: Vec<String>,
 }
 
-fn versions_for_driver(driver_id: &str) -> Vec<String> {
+pub(crate) fn versions_for_driver(driver_id: &str) -> Vec<String> {
     match driver_id {
         "mysql" => vec!["8.4".into(), "8.0".into(), "5.7".into()],
         "mariadb" => vec!["11.4".into(), "10.11".into()],
@@ -53,7 +53,7 @@ fn versions_for_driver(driver_id: &str) -> Vec<String> {
     }
 }
 
-fn relational_drivers(cx: &App) -> Vec<DriverChoice> {
+pub(crate) fn relational_drivers(cx: &App) -> Vec<DriverChoice> {
     DriverRegistry::all(cx)
         .into_iter()
         .filter(|d| d.info().family == Family::Relational)

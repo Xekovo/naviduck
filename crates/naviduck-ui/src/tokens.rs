@@ -299,6 +299,28 @@ pub mod model {
     // nib:ModelDatabaseSelectScreen/NSWindowRect (415×240)
     pub const NEW_DATABASE_MODEL_WIDTH: Pt = Pt(415.);
     pub const NEW_DATABASE_MODEL_HEIGHT: Pt = Pt(240.);
+    // nib:ModelImportWindowController/NSWindowRect (800×600)
+    pub const IMPORT_WIDTH: Pt = Pt(800.);
+    pub const IMPORT_HEIGHT: Pt = Pt(600.);
+    // nib:ModelImportWindowController/header (800×72)
+    pub const WIZARD_HEADER_HEIGHT: Pt = Pt(72.);
+    // nib:ModelSynchronizationWindowController footer start (63)
+    pub const WIZARD_FOOTER_HEIGHT: Pt = Pt(63.);
+    // nib:ModelImportObjectSelectionModule/NAVOutlineView (header 28, rowHeight 18)
+    pub const IMPORT_TREE_HEADER_HEIGHT: Pt = Pt(28.);
+    pub const IMPORT_TREE_ROW_HEIGHT: Pt = Pt(18.);
+    // Provisional scrollable body/tree/log height inside reverse-engineering wizard
+    pub const IMPORT_BODY_HEIGHT: Pt = Pt(360.);
+    pub const IMPORT_TREE_HEIGHT: Pt = Pt(280.);
+}
+
+/// Objects tab ER diagram view (70-models-er.md §13, §16).
+pub mod er {
+    use super::Pt;
+    // nib:ERDiagramViewController/NSClassSwapper (738×32)
+    pub const TOOLBAR_HEIGHT: Pt = Pt(32.);
+    // Provisional until measured with AX: minimum height for confirmation SQL preview
+    pub const SQL_PREVIEW_HEIGHT: Pt = Pt(120.);
 }
 
 pub mod explain {

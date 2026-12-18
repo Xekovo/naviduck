@@ -201,6 +201,8 @@ pub struct ModelDefinition {
     #[serde(default)]
     pub body: String,
     #[serde(default)]
+    pub raw: bool,
+    #[serde(default)]
     pub options: BTreeMap<String, String>,
 }
 
@@ -218,6 +220,22 @@ impl ModelDefinition {
             kind,
             name,
             body,
+            raw: false,
+            options: BTreeMap::new(),
+        }
+    }
+
+    pub fn from_ddl(
+        kind: ModelRoutineKind,
+        name: impl Into<String>,
+        ddl: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            kind,
+            name: name.into(),
+            body: ddl.into(),
+            raw: true,
             options: BTreeMap::new(),
         }
     }

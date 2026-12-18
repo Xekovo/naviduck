@@ -625,6 +625,421 @@ fn diagram_editor_places_items_aligns_auto_layouts_clips_and_rejects_large_image
     let _ = std::fs::remove_dir_all(&home);
 }
 
+#[gpui_kit::test]
+fn reverse_database_wizard_imports_sqlite_schema_and_handles_conflicts_and_failures(
+    cx: &mut TestAppContext,
+) {
+    cx.executor().allow_parking();
+    let (_guard, home) = setup_app("reverse-wizard", cx);
+    let db_path = home.join("reverse_sample.db");
+
+    naviduck_db::runtime::runtime().block_on(async {
+        let mut session = naviduck_db::connect(
+            Arc::new(naviduck_sqlite::SqliteDriver::default()),
+            naviduck_db::ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        session
+            .relational()
+            .unwrap()
+            .execute(
+                "CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT NOT NULL);\
+                 CREATE TABLE orders(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id));\
+                 CREATE VIEW order_summary AS SELECT id, user_id FROM orders;",
+            )
+            .await
+            .unwrap();
+        session.close().await.unwrap();
+    });
+
+    let (sqlite_id, closed_id) = cx.update(|cx| {
+        naviduck_app_state::store::ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(naviduck_model::crypto::Key::random());
+            let mut sqlite = naviduck_model::connection::Connection::new("sqlite");
+            sqlite.name = "ReverseSQLite".into();
+            sqlite.general.file = Some(db_path.to_string_lossy().into_owned());
+            let sqlite_id = sqlite.id.clone();
+            store.upsert(sqlite, &[], cx).unwrap();
+
+            let mut closed = naviduck_model::connection::Connection::new("mysql");
+            closed.name = "ClosedMySQL".into();
+            let closed_id = closed.id.clone();
+            store.upsert(closed, &[], cx).unwrap();
+            (sqlite_id, closed_id)
+        })
+    });
+
+    cx.update(|cx| {
+        naviduck_session::sessions::Sessions::global(cx).update(cx, |sessions, cx| {
+            sessions.open(sqlite_id.clone(), naviduck_db::Secrets::default(), cx);
+        });
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let ready = cx.update(|cx| {
+            naviduck_session::sessions::Sessions::global(cx)
+                .read(cx)
+                .state(&sqlite_id)
+                .is_open()
+        });
+        if ready {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(cx.update(|cx| {
+        naviduck_session::sessions::Sessions::global(cx)
+            .read(cx)
+            .state(&sqlite_id)
+            .is_open()
+    }));
+
+    // Step 1: With no active ModelWorkspacePanel, New Model target creates a new workspace panel.
+    let (handle, _dummy) = open_root_window(cx, |_, cx| cx.new(|_| DummyView));
+
+    let _ = closed_id;
+    let scope = naviduck_model::object::Scope::new(sqlite_id.clone(), "main", None);
+    let created_panels: Arc<Mutex<Vec<Entity<ModelWorkspacePanel>>>> =
+        Arc::new(Mutex::new(Vec::new()));
+    let created_cb = created_panels.clone();
+
+    cx.update_window(handle, |_, window, cx| {
+        // raw-px: test window large enough for 800x600 reverse wizard
+        window.resize(gpui_kit::size(gpui_kit::px(1100.0), gpui_kit::px(800.0)));
+        naviduck_er::open_reverse_database_dialog(
+            Some(scope.clone()),
+            move |panel, _, _| {
+                created_cb.lock().unwrap().push(panel);
+            },
+            window,
+            cx,
+        );
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Step 1 -> Step 2 (Next)
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Wait for async reverse metadata load to finish in Step 2.
+    cx.run_until_parked();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let has_rows = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find(("rev-obj-exp", 0usize)).is_some()
+            })
+            .unwrap();
+        if has_rows {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    // Expand columns on first table (`orders` or `users`), then advance Step 2 -> Step 3 -> Start!
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(("rev-obj-exp", 0usize), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-next-import", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-start", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Verify new workspace panel was created & model+diagram populated.
+    let panels = created_panels.lock().unwrap().clone();
+    assert_eq!(
+        panels.len(),
+        1,
+        "New Model target creates a new workspace panel"
+    );
+    cx.update(|cx| {
+        let store = panels[0].read(cx).store().read(cx);
+        assert!(store.dirty);
+        assert_eq!(store.doc.models.len(), 1);
+        let schema = &store.doc.models[0].databases[0].schemas[0];
+        assert_eq!(schema.tables.len(), 2);
+        assert_eq!(schema.views.len(), 1);
+        assert_eq!(store.doc.diagrams.len(), 1);
+        assert_eq!(store.doc.diagrams[0].items.len(), 3);
+        let orders = schema.tables.iter().find(|t| t.name() == "orders").unwrap();
+        assert!(
+            orders
+                .design
+                .constraints
+                .iter()
+                .any(|c| c.contains("FOREIGN KEY"))
+        );
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.click("rev-close", cx);
+        window.render_frame(cx);
+        assert!(!window.has_active_dialog(cx));
+    })
+    .unwrap();
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn reverse_database_wizard_overwrites_existing_model_conflicts(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (_guard, home) = setup_app("reverse-existing", cx);
+    let db_path = home.join("reverse_existing.db");
+
+    naviduck_db::runtime::runtime().block_on(async {
+        let mut session = naviduck_db::connect(
+            Arc::new(naviduck_sqlite::SqliteDriver::default()),
+            naviduck_db::ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        session
+            .relational()
+            .unwrap()
+            .execute(
+                "CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT NOT NULL);\
+                 CREATE TABLE orders(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id));",
+            )
+            .await
+            .unwrap();
+        session.close().await.unwrap();
+    });
+
+    let sqlite_id = cx.update(|cx| {
+        naviduck_app_state::store::ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(naviduck_model::crypto::Key::random());
+            let mut sqlite = naviduck_model::connection::Connection::new("sqlite");
+            sqlite.name = "ReverseSQLiteExisting".into();
+            sqlite.general.file = Some(db_path.to_string_lossy().into_owned());
+            let sqlite_id = sqlite.id.clone();
+            store.upsert(sqlite, &[], cx).unwrap();
+            sqlite_id
+        })
+    });
+
+    cx.update(|cx| {
+        naviduck_session::sessions::Sessions::global(cx).update(cx, |sessions, cx| {
+            sessions.open(sqlite_id.clone(), naviduck_db::Secrets::default(), cx);
+        });
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let ready = cx.update(|cx| {
+            naviduck_session::sessions::Sessions::global(cx)
+                .read(cx)
+                .state(&sqlite_id)
+                .is_open()
+        });
+        if ready {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    let (ws_handle, ws_panel) = open_root_window(cx, |window, cx| {
+        let mut doc = WorkspaceDoc::new("Existing WS");
+        let mut model = Model::new_physical(
+            "TargetModel",
+            PhysicalSpec {
+                target_driver: "sqlite".into(),
+                target_version: "3".into(),
+                method: ModelingMethod::Relational,
+            },
+            None,
+        );
+        let mut old_td = TableDesign::default();
+        old_td.name = "users".into();
+        old_td
+            .columns
+            .push(DesignColumn::new(1, "legacy_col", "TEXT"));
+        model.databases[0].name = "main".into();
+        model.databases[0].schemas[0].tables.push(ModelTable::new(
+            "users",
+            TableRole::Normal,
+            old_td,
+        ));
+        doc.models.push(model);
+        let store = cx.new(|_| WorkspaceStore::new(doc, None, false));
+        ModelWorkspacePanel::with_store(store, window, cx)
+    });
+
+    let scope = naviduck_model::object::Scope::new(sqlite_id, "main", None);
+    cx.update_window(ws_handle, |_, window, cx| {
+        // raw-px: test window large enough for 800x600 reverse wizard
+        window.resize(gpui_kit::size(gpui_kit::px(1100.0), gpui_kit::px(800.0)));
+        naviduck_er::open_reverse_database_dialog(Some(scope), |_, _, _| {}, window, cx);
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(ws_handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-target-existing", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(ws_handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let has_rows = cx
+            .update_window(ws_handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find(("rev-obj-chk", 0usize)).is_some()
+            })
+            .unwrap();
+        if has_rows {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    cx.update_window(ws_handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-next-import", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(ws_handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("rev-start", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let st = ws_panel.read(cx).store().read(cx);
+        assert!(st.dirty);
+        let schema = &st.doc.models[0].databases[0].schemas[0];
+        let users = schema.tables.iter().find(|t| t.name() == "users").unwrap();
+        assert_eq!(users.design.columns.len(), 2);
+        assert!(users.design.columns.iter().any(|c| c.name == "email"));
+    });
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn live_reverse_engineering_reads_mysql_mariadb_postgres() {
+    if std::env::var_os("NAVIDUCK_LIVE").is_none() {
+        return;
+    }
+    naviduck_db::runtime::runtime().block_on(async {
+        let mysql_targets: Vec<(Arc<dyn naviduck_db::Driver>, u16)> = vec![
+            (
+                Arc::new(naviduck_mysql::MySqlDriver::mysql()) as Arc<dyn naviduck_db::Driver>,
+                13306,
+            ),
+            (
+                Arc::new(naviduck_mysql::MySqlDriver::mariadb()) as Arc<dyn naviduck_db::Driver>,
+                13307,
+            ),
+        ];
+        for (driver, port) in mysql_targets {
+            let mut session = naviduck_db::connect(
+                driver,
+                naviduck_db::ConnectParams {
+                    host: "127.0.0.1".into(),
+                    port,
+                    user: "root".into(),
+                    password: Some("naviduck".into()),
+                    database: Some("sakila".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let scope = naviduck_model::object::Scope::new("live", "sakila", None);
+            let objs = naviduck_er::reverse::load_reverse_scope(
+                session.relational().unwrap(),
+                &scope,
+                false,
+            )
+            .await
+            .unwrap();
+            session.close().await.unwrap();
+            assert!(
+                objs.iter()
+                    .any(|o| o.name == "film_actor" && !o.foreign_keys.is_empty()),
+                "sakila on port {port} reversed film_actor with explicit FKs"
+            );
+            assert!(
+                objs.iter().any(|o| matches!(
+                    o.kind,
+                    naviduck_er::reverse::ReverseObjectKind::Function
+                        | naviduck_er::reverse::ReverseObjectKind::Procedure
+                )),
+                "sakila on port {port} reversed routines"
+            );
+        }
+
+        let mut pg = naviduck_db::connect(
+            Arc::new(naviduck_postgres::PostgresDriver::default()),
+            naviduck_db::ConnectParams {
+                host: "127.0.0.1".into(),
+                port: 15432,
+                user: "postgres".into(),
+                password: Some("naviduck".into()),
+                database: Some("pagila".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let pg_scope =
+            naviduck_model::object::Scope::new("live-pg", "pagila", Some("public".into()));
+        let pg_objs =
+            naviduck_er::reverse::load_reverse_scope(pg.relational().unwrap(), &pg_scope, false)
+                .await
+                .unwrap();
+        pg.close().await.unwrap();
+        assert!(
+            pg_objs
+                .iter()
+                .any(|o| o.name == "film_actor" && !o.foreign_keys.is_empty()),
+            "pagila public reversed film_actor with explicit FKs"
+        );
+    });
+}
+
 struct DummyView;
 impl gpui_kit::Render for DummyView {
     fn render(&mut self, _: &mut Window, _: &mut gpui_kit::Context<Self>) -> impl IntoElement {

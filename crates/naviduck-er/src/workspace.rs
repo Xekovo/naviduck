@@ -47,6 +47,47 @@ use crate::workspace_store::{WorkspaceStore, WorkspaceStoreEvent};
 pub const MODEL_WORKSPACE_PANEL: &str = "ModelWorkspacePanel";
 type AfterSaveCb = Rc<dyn Fn(&mut Window, &mut App)>;
 
+#[derive(Default)]
+struct OpenWorkspaces {
+    panels: Vec<WeakEntity<ModelWorkspacePanel>>,
+    active: Option<WeakEntity<ModelWorkspacePanel>>,
+}
+
+impl gpui_kit::Global for OpenWorkspaces {}
+
+pub(crate) fn register_open_workspace(panel: &Entity<ModelWorkspacePanel>, cx: &mut App) {
+    if !cx.has_global::<OpenWorkspaces>() {
+        cx.set_global(OpenWorkspaces::default());
+    }
+    let reg = cx.global_mut::<OpenWorkspaces>();
+    reg.panels.retain(|w| w.upgrade().is_some());
+    let weak = panel.downgrade();
+    if !reg.panels.iter().any(|w| w.entity_id() == weak.entity_id()) {
+        reg.panels.push(weak);
+    }
+}
+
+pub(crate) fn set_active_workspace(panel: Option<&Entity<ModelWorkspacePanel>>, cx: &mut App) {
+    if !cx.has_global::<OpenWorkspaces>() {
+        cx.set_global(OpenWorkspaces::default());
+    }
+    let reg = cx.global_mut::<OpenWorkspaces>();
+    reg.panels.retain(|w| w.upgrade().is_some());
+    reg.active = panel.map(Entity::downgrade);
+}
+
+pub fn open_workspace_panels(cx: &App) -> Vec<Entity<ModelWorkspacePanel>> {
+    cx.try_global::<OpenWorkspaces>()
+        .map(|reg| reg.panels.iter().filter_map(WeakEntity::upgrade).collect())
+        .unwrap_or_default()
+}
+
+pub fn active_workspace_panel(cx: &App) -> Option<Entity<ModelWorkspacePanel>> {
+    cx.try_global::<OpenWorkspaces>()
+        .and_then(|reg| reg.active.as_ref().and_then(WeakEntity::upgrade))
+        .or_else(|| open_workspace_panels(cx).into_iter().next())
+}
+
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = er_ws, no_json)]
 struct WsSetSearchMode {
@@ -184,8 +225,12 @@ impl BasePanel for ModelWorkspacePanel {
         let id = PanelId::from(cx.entity_id());
         tabs::set_active(id, active, cx);
         if active {
+            set_active_workspace(Some(&cx.entity()), cx);
             self.sync_menu_surface(cx);
         } else {
+            if active_workspace_panel(cx).is_some_and(|p| p.entity_id() == cx.entity_id()) {
+                set_active_workspace(None, cx);
+            }
             tabs::set_model_surface(id, false, tabs::ModelMenu::default(), cx);
         }
     }
@@ -234,7 +279,7 @@ impl ModelWorkspacePanel {
         window: &mut Window,
         cx: &mut App,
     ) -> Entity<Self> {
-        cx.new(|cx| {
+        let panel = cx.new(|cx| {
             let search_input = cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder(t!("er.workspace.search_placeholder").to_string())
@@ -288,7 +333,9 @@ impl ModelWorkspacePanel {
                 closing_confirmed: false,
                 _subs: subs,
             }
-        })
+        });
+        register_open_workspace(&panel, cx);
+        panel
     }
 
     pub fn store(&self) -> &Entity<WorkspaceStore> {

@@ -8,6 +8,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 pub mod catalog;
 mod ddl;
 pub mod docspace;
+pub mod er_view;
 mod errors;
 mod identifiers;
 mod info;
@@ -43,6 +44,7 @@ use naviduck_model::object::ObjectKind;
 use rust_i18n::t;
 
 pub use ddl::DdlPanel;
+pub use er_view::{ErDiagramView, ErDisabledReason, er_scope_status};
 pub use info::InfoPanel;
 pub use navigator::{NavigatorPanel, ViewOptions, bind_actions, set_view_options};
 pub use objects::ObjectsPanel;

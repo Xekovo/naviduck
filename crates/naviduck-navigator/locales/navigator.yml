@@ -240,6 +240,9 @@ nav:
   edit_schema:
     en: Edit Schema…
     zh-CN: 编辑模式…
+  reverse_database:
+    en: Reverse Database to Model…
+    zh-CN: 将数据库逆向到模型…
 kind:
   table:
     en: Tables
@@ -449,6 +452,87 @@ obj:
   definition_unavailable:
     en: The table definition could not be read.
     zh-CN: 无法读取表定义。
+  retry:
+    en: Retry
+    zh-CN: 重试
+  er_view:
+    en: ER Diagram
+    zh-CN: ER 图表
+  er_disabled_no_connection:
+    en: Select a connection database or schema first.
+    zh-CN: 请先选择一个连接的数据库或模式。
+  er_disabled_non_relational:
+    en: Only available for relational databases.
+    zh-CN: 仅适用于关系型数据库。
+  er_disabled_not_connected:
+    en: Open the connection first.
+    zh-CN: 请先打开连接。
+  er_disabled_no_scope:
+    en: Select a database or schema to view its ER diagram.
+    zh-CN: 请选择一个数据库或模式以查看其 ER 图表。
+  er_loading:
+    en: Loading ER diagram…
+    zh-CN: 正在加载 ER 图表…
+  er_tool_select:
+    en: Select & Drag
+    zh-CN: 选择与拖动
+  er_tool_pan:
+    en: Pan Canvas
+    zh-CN: 平移画布
+  er_zoom_out:
+    en: Zoom Out
+    zh-CN: 缩小
+  er_zoom_reset:
+    en: Reset Zoom (100%)
+    zh-CN: 重置缩放 (100%)
+  er_zoom_in:
+    en: Zoom In
+    zh-CN: 放大
+  er_auto_layout:
+    en: Auto Layout
+    zh-CN: 自动布局
+  er_paper_size:
+    en: Paper Size
+    zh-CN: 纸张大小
+  er_paper_portrait:
+    en: Portrait
+    zh-CN: 纵向
+  er_paper_landscape:
+    en: Landscape
+    zh-CN: 横向
+  er_show_types:
+    en: Field Types
+    zh-CN: 字段类型
+  er_show_comments:
+    en: Comments
+    zh-CN: 注释
+  er_export_png:
+    en: Export PNG
+    zh-CN: 导出 PNG
+  er_delete_fk:
+    en: Delete Foreign Key
+    zh-CN: 删除外键
+  er_delete_fk_title:
+    en: Confirm Delete Foreign Key
+    zh-CN: 确认删除外键
+  er_add_fk_title:
+    en: Confirm Create Foreign Key
+    zh-CN: 确认创建外键
+  er_continue_fk_confirm:
+    en: Continue creating foreign keys after confirmation
+    zh-CN: 确认后继续创建外键
+  er_fk_unsupported_title:
+    en: Foreign Key Edit Not Supported
+    zh-CN: 不支持外键编辑
+  er_sqlite_fk_disabled:
+    en: Creating or deleting foreign keys in ER Diagram view is disabled on SQLite because SQLite requires rebuilding the table.
+    zh-CN: SQLite 修改外键需要重建表结构，因此 ER 图表视图暂不支持在 SQLite 上直接创建或删除外键。
+  er_fk_no_sql:
+    en: No SQL statements were generated for this foreign key change.
+    zh-CN: 未能为此外键变更生成 SQL 语句。
+  er_fk_not_found:
+    en: The foreign key constraint could not be located in the table definition.
+    zh-CN: 无法在表定义中定位此外键约束。
 col:
   name:
     en: Name

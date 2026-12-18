@@ -397,3 +397,11 @@ pub struct OpenPluginsPreferences;
 
 // Model workspaces and ER diagrams (M7).
 gpui_kit::actions!(er, [OpenModelList, NewModelWorkspace, OpenExternalModel,]);
+
+/// Opens the "Reverse Database to Model…" wizard (`F-MDL-005`). When `scope` is `Some`,
+/// pre-selects that connection/database/schema as the source and "New Model" as the target.
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = er, no_json)]
+pub struct ReverseDatabaseToModel {
+    pub scope: Option<naviduck_model::object::Scope>,
+}

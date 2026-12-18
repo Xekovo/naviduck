@@ -800,3 +800,163 @@ er:
     shape_female:
       en: Female
       zh-CN: 女
+  reverse:
+    title:
+      en: Reverse Database to Model
+      zh-CN: 将数据库逆向到模型
+    step1_title:
+      en: Choose Source & Target
+      zh-CN: 选择源和目标
+    step2_title:
+      en: Select Objects
+      zh-CN: 选择对象
+    step3_title:
+      en: Import
+      zh-CN: 导入
+    source_header:
+      en: Source
+      zh-CN: 源
+    target_header:
+      en: Target
+      zh-CN: 目标
+    source_section:
+      en: Source
+      zh-CN: 源
+    target_section:
+      en: Target
+      zh-CN: 目标
+    connection:
+      en: Connection
+      zh-CN: 连接
+    database:
+      en: Database
+      zh-CN: 数据库
+    schema:
+      en: Schema
+      zh-CN: 模式
+    information:
+      en: Information
+      zh-CN: 信息
+    connecting:
+      en: Connecting…
+      zh-CN: 正在连接…
+    loading_schemas:
+      en: Loading schemas…
+      zh-CN: 正在加载模式…
+    no_source:
+      en: Not selected
+      zh-CN: 未选择
+    new_model:
+      en: New Model
+      zh-CN: 新建模型
+    existing_model:
+      en: Existing Model
+      zh-CN: 现有模型
+    target_model:
+      en: Model
+      zh-CN: 模型
+    target_database:
+      en: Target Database
+      zh-CN: 目标数据库
+    target_schema:
+      en: Target Schema
+      zh-CN: 目标模式
+    err_no_connection:
+      en: Select a relational connection first.
+      zh-CN: 请先选择一个关系型连接。
+    err_not_open:
+      en: Connection is not open yet. Wait for it to connect or manage connections.
+      zh-CN: 连接尚未打开，请等待连接完成或前往管理连接。
+    err_no_database:
+      en: Select a source database first.
+      zh-CN: 请先选择源数据库。
+    err_no_schema:
+      en: Select a source schema first.
+      zh-CN: 请先选择源模式。
+    err_no_target_model:
+      en: Select an existing target model.
+      zh-CN: 请选择一个现有目标模型。
+    loading_objects:
+      en: Loading database objects…
+      zh-CN: 正在加载数据库对象…
+    retry:
+      en: Retry
+      zh-CN: 重试
+    select_all:
+      en: Select All
+      zh-CN: 全选
+    deselect_all:
+      en: Deselect All
+      zh-CN: 取消全选
+    selected_count:
+      en: "%{selected} / %{total} selected"
+      zh-CN: "已选 %{selected} / %{total}"
+    col_name:
+      en: Name
+      zh-CN: 名称
+    col_conflict:
+      en: Conflict
+      zh-CN: 冲突
+    no_objects:
+      en: No database objects match the filter.
+      zh-CN: 没有匹配过滤条件的数据库对象。
+    functions:
+      en: Functions
+      zh-CN: 函数
+    procedures:
+      en: Procedures
+      zh-CN: 存储过程
+    parse_failed:
+      en: "Parse failed: %{error}"
+      zh-CN: "解析失败：%{error}"
+    conflict_overwrite:
+      en: Overwrite
+      zh-CN: 覆盖
+    import_to_diagram:
+      en: Import to Diagram
+      zh-CN: 导入到图表
+    new_diagram_choice:
+      en: New Diagram
+      zh-CN: 新建图表
+    message_log:
+      en: Message Log
+      zh-CN: 消息日志
+    ready_summary:
+      en: "Ready to import %{count} objects"
+      zh-CN: "准备导入 %{count} 个对象"
+    running:
+      en: Importing…
+      zh-CN: 正在导入…
+    done_summary:
+      en: "Imported %{imported}, Skipped %{skipped}, Failed %{failed}"
+      zh-CN: "已导入 %{imported}，已跳过 %{skipped}，失败 %{failed}"
+    click_start_hint:
+      en: Click Start to begin importing selected objects into the target model.
+      zh-CN: 点击“开始”将所选对象导入目标模型。
+    status_imported:
+      en: Imported
+      zh-CN: 已导入
+    status_skipped:
+      en: Skipped
+      zh-CN: 已跳过
+    status_failed:
+      en: Failed
+      zh-CN: 失败
+    confirm_close_running:
+      en: Import is currently running. Close anyway?
+      zh-CN: 正在执行导入，确定要关闭吗？
+    manage_connections:
+      en: Manage Connections…
+      zh-CN: 管理连接…
+    back:
+      en: Back
+      zh-CN: 上一步
+    next:
+      en: Next
+      zh-CN: 下一步
+    start:
+      en: Start
+      zh-CN: 开始
+    close:
+      en: Close
+      zh-CN: 关闭

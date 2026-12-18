@@ -11,8 +11,9 @@ use crate::actions::{
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
     ManageConnections, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExternalModel,
-    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ToggleFocusMode,
-    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ReverseDatabaseToModel,
+    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
+    ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -671,6 +672,15 @@ fn commands() -> Vec<Spec> {
             tool("find"),
         )
         .target(Target::Workspace),
+        Spec::new(
+            "er.reverse_database",
+            G::Tools,
+            "menu.reverse_database",
+            || Box::new(ReverseDatabaseToModel::default()),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .target(Target::Workspace)
+        .keywords(&["reverse", "engineering", "model", "database", "er"]),
         // Window
         Spec::new("window.minimize", G::Window, "menu.minimize", || {
             Box::new(Minimize)

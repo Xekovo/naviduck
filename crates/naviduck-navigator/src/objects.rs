@@ -33,6 +33,7 @@ use naviduck_ui::{palette, tabs, tokens};
 use rust_i18n::t;
 
 use crate::catalog::{Catalog, Load, listed_kind};
+use crate::er_view::{ErDiagramView, er_scope_status};
 use crate::navigator::kind_icon;
 
 const PANEL: &str = "ObjectsPanel";
@@ -57,6 +58,7 @@ struct ToggleObjectColumn {
 enum ViewMode {
     List,
     Detail,
+    ErDiagram,
 }
 
 pub struct ObjectsPanel {
@@ -65,6 +67,7 @@ pub struct ObjectsPanel {
     /// Detail view sort: (column key, ascending)
     sort: Option<(String, bool)>,
     scroll: UniformListScrollHandle,
+    er_view: Option<Entity<ErDiagramView>>,
     /// Selection and row count from the last render. The status bar reads this
     /// instead of rebuilding every row (and cloning every property) on each
     /// frame, but only while the selection still matches.
@@ -195,7 +198,10 @@ impl ObjectsPanel {
                     cx.notify();
                 }),
                 cx.subscribe(&Workspace::global(cx), |_, _, e: &WorkspaceEvent, cx| {
-                    if !matches!(e, WorkspaceEvent::SelectionChanged) {
+                    if !matches!(
+                        e,
+                        WorkspaceEvent::SelectionChanged | WorkspaceEvent::DatabaseChanged(_)
+                    ) {
                         return;
                     }
                     Self::defer_recount(cx);
@@ -207,6 +213,7 @@ impl ObjectsPanel {
                 view: ViewMode::Detail,
                 sort: None,
                 scroll: UniformListScrollHandle::new(),
+                er_view: None,
                 last_rows: None,
                 _subscriptions: subs,
             }
@@ -224,6 +231,9 @@ impl ObjectsPanel {
             if let Some(panel) = panel.upgrade() {
                 panel.update(cx, |this, cx| {
                     this.recount(cx);
+                    if this.view == ViewMode::ErDiagram {
+                        this.sync_er_view(None, cx);
+                    }
                     cx.notify();
                 });
             }
@@ -241,6 +251,27 @@ impl ObjectsPanel {
             }
             _ => None,
         };
+    }
+
+    pub fn er_view(&self) -> Option<&Entity<ErDiagramView>> {
+        self.er_view.as_ref()
+    }
+
+    fn sync_er_view(&mut self, window: Option<&Window>, cx: &mut Context<Self>) {
+        let Ok(scope) = er_scope_status(cx) else {
+            return;
+        };
+        if let Some(view) = &self.er_view {
+            view.update(cx, |v, cx| {
+                if v.scope() != &scope {
+                    v.set_scope(scope, cx);
+                } else {
+                    v.ensure_loaded(cx);
+                }
+            });
+        } else if let Some(window) = window {
+            self.er_view = Some(cx.new(|cx| ErDiagramView::new(scope, window, cx)));
+        }
     }
 
     /// Recomputes the status-bar count after a setting change that does not move the selection.
@@ -773,7 +804,13 @@ impl ObjectsPanel {
                         })),
                 )
             })
-            .child(
+            .child({
+                let er_status = er_scope_status(cx);
+                let er_enabled = er_status.is_ok();
+                let er_tooltip = match &er_status {
+                    Ok(_) => t!("obj.er_view").to_string(),
+                    Err(reason) => format!("{} — {}", t!("obj.er_view"), reason.tooltip()),
+                };
                 h_flex()
                     .child(
                         Button::new("view-list")
@@ -800,8 +837,26 @@ impl ObjectsPanel {
                                 this.recount(cx);
                                 cx.notify();
                             })),
-                    ),
-            )
+                    )
+                    .child(
+                        Button::new("view-er")
+                            .ghost()
+                            .small()
+                            .icon(lucide("network"))
+                            .tooltip(er_tooltip)
+                            .disabled(!er_enabled)
+                            .selected(view == ViewMode::ErDiagram && er_enabled)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if er_scope_status(cx).is_err() {
+                                    return;
+                                }
+                                this.view = ViewMode::ErDiagram;
+                                this.sync_er_view(Some(window), cx);
+                                this.recount(cx);
+                                cx.notify();
+                            })),
+                    )
+            })
     }
 
     fn hidden_columns(kind: ObjectKind, cx: &App) -> Vec<String> {
@@ -1029,70 +1084,87 @@ impl ObjectsPanel {
 impl Render for ObjectsPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let content = Self::content(cx);
-        let selection = Workspace::global(cx).read(cx).selection().clone();
-        let show_profile = crate::navigator::view_options(cx).show_table_profile;
-        let mut profile = None;
-        let (body, listed) = match content {
-            Content::Empty => (
-                v_flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .text_color(p.label_secondary)
-                    .child(lucide("plug").size(tokens::conn_type::TILE_ICON.rems()))
-                    .child(t!("obj.empty_hint").to_string())
+        let showing_er = self.view == ViewMode::ErDiagram
+            && er_scope_status(cx).is_ok()
+            && self.er_view.is_some();
+        let (body, listed, show_profile, profile) = if showing_er {
+            (
+                self.er_view
+                    .clone()
+                    .expect("checked is_some")
                     .into_any_element(),
                 None,
-            ),
-            Content::Loading => (
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(tokens::navigator::ROW_INSET_X.rems())
-                    .py_1()
-                    .child(skeleton_rows(8, tokens::list::ROW_HEIGHT.rems(), None))
-                    .into_any_element(),
+                false,
                 None,
-            ),
-            Content::Message(m) => (
-                v_flex()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .text_color(p.label_secondary)
-                    .child(m)
-                    .into_any_element(),
-                None,
-            ),
-            Content::Rows(mut rows, listed) => {
-                let detail = listed
-                    .as_ref()
-                    .filter(|_| self.view == ViewMode::Detail)
-                    .map(|(_, kind)| {
-                        let hidden = Self::hidden_columns(*kind, cx);
-                        Self::detail_columns(&rows)
-                            .into_iter()
-                            .filter(|c| !hidden.contains(c))
-                            .collect::<Vec<_>>()
-                    });
-                let rows = if detail.is_some() {
-                    // The detail view is a flat, sortable list without virtual group headers
-                    rows.retain(|r| r.target != Selection::None);
-                    rows.iter_mut().for_each(|r| r.depth = 0);
-                    self.sorted(rows)
-                } else {
-                    rows
-                };
-                if show_profile {
-                    profile = rows.iter().find(|r| r.target == selection).and_then(|r| {
-                        (!r.properties.is_empty()).then(|| profile_line(&r.properties))
-                    });
+            )
+        } else {
+            let content = Self::content(cx);
+            let selection = Workspace::global(cx).read(cx).selection().clone();
+            let show_profile = crate::navigator::view_options(cx).show_table_profile;
+            let mut profile = None;
+            let (body, listed) = match content {
+                Content::Empty => (
+                    v_flex()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .text_color(p.label_secondary)
+                        .child(lucide("plug").size(tokens::conn_type::TILE_ICON.rems()))
+                        .child(t!("obj.empty_hint").to_string())
+                        .into_any_element(),
+                    None,
+                ),
+                Content::Loading => (
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .px(tokens::navigator::ROW_INSET_X.rems())
+                        .py_1()
+                        .child(skeleton_rows(8, tokens::list::ROW_HEIGHT.rems(), None))
+                        .into_any_element(),
+                    None,
+                ),
+                Content::Message(m) => (
+                    v_flex()
+                        .flex_1()
+                        .items_center()
+                        .justify_center()
+                        .text_color(p.label_secondary)
+                        .child(m)
+                        .into_any_element(),
+                    None,
+                ),
+                Content::Rows(mut rows, listed) => {
+                    let detail = listed
+                        .as_ref()
+                        .filter(|_| self.view == ViewMode::Detail)
+                        .map(|(_, kind)| {
+                            let hidden = Self::hidden_columns(*kind, cx);
+                            Self::detail_columns(&rows)
+                                .into_iter()
+                                .filter(|c| !hidden.contains(c))
+                                .collect::<Vec<_>>()
+                        });
+                    let rows = if detail.is_some() {
+                        // The detail view is a flat, sortable list without virtual group headers
+                        rows.retain(|r| r.target != Selection::None);
+                        rows.iter_mut().for_each(|r| r.depth = 0);
+                        self.sorted(rows)
+                    } else {
+                        rows
+                    };
+                    if show_profile {
+                        profile = rows.iter().find(|r| r.target == selection).and_then(|r| {
+                            (!r.properties.is_empty()).then(|| profile_line(&r.properties))
+                        });
+                    }
+                    (self.render_rows(rows, detail, cx), listed)
                 }
-                (self.render_rows(rows, detail, cx), listed)
-            }
+            };
+            (body, listed, show_profile, profile)
         };
+        let _ = show_profile;
         let drop_target = listed.as_ref().and_then(|(scope, _)| {
             let s = Sessions::global(cx).read(cx);
             (s.state(&scope.connection).is_open() && s.dialect(&scope.connection).is_some())
@@ -1147,6 +1219,9 @@ impl Render for ObjectsPanel {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                    if showing_er {
+                        return;
+                    }
                     // Blank area: the category's menu (rows show their own and stop propagation)
                     let Some((scope, kind)) = &listed else { return };
                     window.focus(&this.focus_handle, cx);
