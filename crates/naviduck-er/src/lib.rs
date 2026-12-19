@@ -11,8 +11,11 @@ pub mod dialogs;
 pub mod document;
 pub mod list;
 pub mod model_editor;
+pub mod reverse;
 pub mod workspace;
 pub mod workspace_store;
+
+pub use reverse::open_reverse_database_dialog;
 
 use std::sync::Arc;
 

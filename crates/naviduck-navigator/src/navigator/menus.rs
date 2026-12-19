@@ -136,6 +136,12 @@ impl NavigatorPanel {
                                     path: None,
                                 }),
                             )
+                            .menu(
+                                t!("nav.reverse_database").to_string(),
+                                Box::new(ReverseDatabaseToModel {
+                                    scope: Some(Scope::new(id.clone(), String::new(), None)),
+                                }),
+                            )
                     }
                 } else {
                     menu.submenu(t!("nav.new_connection").to_string(), new_conn)
@@ -323,6 +329,16 @@ impl NavigatorPanel {
                     dialect.is_some(),
                     dialect.is_some(),
                 );
+                let menu = if dialect.is_some() {
+                    menu.separator().menu(
+                        t!("nav.reverse_database").to_string(),
+                        Box::new(ReverseDatabaseToModel {
+                            scope: Some(scope.clone()),
+                        }),
+                    )
+                } else {
+                    menu
+                };
                 refresh(append_plugin_menus(menu, "navigator.database", cx))
             }
             Some(Node::Schema(scope)) => {
@@ -361,7 +377,7 @@ impl NavigatorPanel {
                         }),
                     );
                 let menu = with_dump_sql(menu, scope, Vec::new(), dialect.is_some());
-                refresh(with_transfer_wizards(
+                let menu = with_transfer_wizards(
                     menu,
                     scope,
                     None,
@@ -370,7 +386,18 @@ impl NavigatorPanel {
                     Vec::new(),
                     dialect.is_some(),
                     dialect.is_some(),
-                ))
+                );
+                let menu = if dialect.is_some() {
+                    menu.separator().menu(
+                        t!("nav.reverse_database").to_string(),
+                        Box::new(ReverseDatabaseToModel {
+                            scope: Some(scope.clone()),
+                        }),
+                    )
+                } else {
+                    menu
+                };
+                refresh(menu)
             }
             Some(Node::Category(scope, k)) => {
                 let is_rel = Sessions::global(cx)

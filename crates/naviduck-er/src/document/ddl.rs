@@ -62,6 +62,11 @@ pub fn definition_ddl_preview(
         database,
         schema.filter(|s| !s.is_empty()).map(str::to_string),
     );
+    let raw = def.raw
+        || naviduck_sql::span::spans(&def.body, dialect.lex())
+            .into_iter()
+            .find(|sp| !sp.kind.is_comment() && !sp.text(&def.body).trim().is_empty())
+            .is_some_and(|sp| sp.text(&def.body).eq_ignore_ascii_case("CREATE"));
     let draft = DefinitionDraft {
         kind: def.kind.into(),
         name: if def.name.trim().is_empty() {
@@ -71,7 +76,7 @@ pub fn definition_ddl_preview(
         },
         previous: None,
         body: def.body.clone(),
-        raw: false,
+        raw,
         loaded: String::new(),
         server_ddl: String::new(),
         options: def.options.clone(),

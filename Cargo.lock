@@ -7026,6 +7026,7 @@ dependencies = [
  "naviduck-model",
  "naviduck-mysql",
  "naviduck-postgres",
+ "naviduck-schema",
  "naviduck-session",
  "naviduck-sql",
  "naviduck-sqlite",

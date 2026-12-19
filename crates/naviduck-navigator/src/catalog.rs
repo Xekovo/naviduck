@@ -8,7 +8,7 @@ use std::hash::Hash;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global};
 use naviduck_app_state::store::{ConnectionStore, StoreEvent};
 use naviduck_app_state::workspace::{Selection, Workspace, WorkspaceEvent};
-use naviduck_db::{ColumnInfo, DbResult, ObjectInfo, TableChildren};
+use naviduck_db::{ColumnInfo, DbResult, ForeignKey, ObjectInfo, TableChildren};
 use naviduck_model::object::{ObjectKind, ObjectRef, Scope};
 use naviduck_session::scope_cache::ScopeCache;
 use naviduck_session::sessions::{Sessions, SessionsEvent};
@@ -46,6 +46,7 @@ enum LoadId {
     Ddl(ObjectRef),
     Columns(TableKey),
     Children(TableKey),
+    ForeignKeys(TableKey),
 }
 
 impl LoadId {
@@ -54,7 +55,9 @@ impl LoadId {
             Self::Schemas(key) => &key.connection,
             Self::Objects(key) => &key.scope.connection,
             Self::Ddl(object) => &object.scope.connection,
-            Self::Columns(key) | Self::Children(key) => &key.scope.connection,
+            Self::Columns(key) | Self::Children(key) | Self::ForeignKeys(key) => {
+                &key.scope.connection
+            }
         }
     }
 
@@ -63,7 +66,7 @@ impl LoadId {
             Self::Schemas(_) => None,
             Self::Objects(key) => Some(&key.scope),
             Self::Ddl(object) => Some(&object.scope),
-            Self::Columns(key) | Self::Children(key) => Some(&key.scope),
+            Self::Columns(key) | Self::Children(key) | Self::ForeignKeys(key) => Some(&key.scope),
         }
     }
 }
@@ -89,6 +92,10 @@ pub enum Requirement {
         scope: Scope,
         table: String,
     },
+    ForeignKeys {
+        scope: Scope,
+        table: String,
+    },
 }
 
 #[derive(Default)]
@@ -98,6 +105,7 @@ pub struct Catalog {
     ddl: ScopeCache<ObjectRef, String>,
     columns: ScopeCache<TableKey, Vec<ColumnInfo>>,
     children: ScopeCache<TableKey, TableChildren>,
+    foreign_keys: ScopeCache<TableKey, Vec<ForeignKey>>,
     /// One token per in-flight load, so a result from a load that an invalidation already
     /// replaced cannot overwrite the new one.
     generation: HashMap<LoadId, u64>,
@@ -150,6 +158,13 @@ impl Catalog {
 
     pub fn table_children(&self, scope: &Scope, table: &str) -> Option<&Load<TableChildren>> {
         self.children.get(&TableKey {
+            scope: scope.clone(),
+            table: table.to_string(),
+        })
+    }
+
+    pub fn foreign_keys(&self, scope: &Scope, table: &str) -> Option<&Load<Vec<ForeignKey>>> {
+        self.foreign_keys.get(&TableKey {
             scope: scope.clone(),
             table: table.to_string(),
         })
@@ -286,6 +301,20 @@ impl Catalog {
                 };
                 self.start(id, key, |c| &mut c.children, job, force, cx);
             }
+            Requirement::ForeignKeys { scope, table } => {
+                let key = TableKey { scope, table };
+                let id = LoadId::ForeignKeys(key.clone());
+                let (conn, db) = (key.scope.connection.clone(), key.scope.database.clone());
+                let (job_scope, job_table) = (key.scope.clone(), key.table.clone());
+                let job = move |cx: &App| {
+                    Sessions::global(cx)
+                        .read(cx)
+                        .run_rel(&conn, Some(&db), move |r| {
+                            Box::pin(async move { r.foreign_keys(&job_scope, &job_table).await })
+                        })
+                };
+                self.start(id, key, |c| &mut c.foreign_keys, job, force, cx);
+            }
         }
     }
 
@@ -378,6 +407,9 @@ impl Catalog {
         changed |= self
             .children
             .retain(|key| live.contains(&key.scope.connection));
+        changed |= self
+            .foreign_keys
+            .retain(|key| live.contains(&key.scope.connection));
         changed |= self.retain_generations(|id| live.contains(id.connection()));
         if changed {
             self.bump();
@@ -393,6 +425,7 @@ impl Catalog {
         changed |= self.ddl.retain(|key| key.scope.connection != conn);
         changed |= self.columns.retain(|key| key.scope.connection != conn);
         changed |= self.children.retain(|key| key.scope.connection != conn);
+        changed |= self.foreign_keys.retain(|key| key.scope.connection != conn);
         changed |= self.retain_generations(|id| id.connection() != conn);
         if changed {
             self.bump();
@@ -427,6 +460,12 @@ impl Catalog {
             .filter(|key| &key.scope == scope)
             .map(|key| key.table.clone())
             .collect();
+        let foreign_keys: Vec<String> = self
+            .foreign_keys
+            .keys()
+            .filter(|key| &key.scope == scope)
+            .map(|key| key.table.clone())
+            .collect();
         // Open DDL views read the cache, so a scope refresh must reload them instead of only
         // dropping their entries.
         let ddl: Vec<ObjectRef> = self
@@ -439,6 +478,7 @@ impl Catalog {
         changed |= self.ddl.retain(|key| &key.scope != scope);
         changed |= self.columns.retain(|key| &key.scope != scope);
         changed |= self.children.retain(|key| &key.scope != scope);
+        changed |= self.foreign_keys.retain(|key| &key.scope != scope);
         changed |= self.retain_generations(|id| id.scope() != Some(scope));
         if changed {
             self.bump();
@@ -469,6 +509,16 @@ impl Catalog {
         for table in children {
             self.require_with(
                 Requirement::Children {
+                    scope: scope.clone(),
+                    table,
+                },
+                true,
+                cx,
+            );
+        }
+        for table in foreign_keys {
+            self.require_with(
+                Requirement::ForeignKeys {
                     scope: scope.clone(),
                     table,
                 },
@@ -522,6 +572,12 @@ impl Catalog {
             .filter(|key| key.scope.connection == conn)
             .map(|key| (key.scope.clone(), key.table.clone()))
             .collect();
+        let foreign_keys: Vec<(Scope, String)> = self
+            .foreign_keys
+            .keys()
+            .filter(|key| key.scope.connection == conn)
+            .map(|key| (key.scope.clone(), key.table.clone()))
+            .collect();
         for (connection, database) in schemas {
             self.require_with(
                 Requirement::Schemas {
@@ -543,6 +599,9 @@ impl Catalog {
         }
         for (scope, table) in children {
             self.require_with(Requirement::Children { scope, table }, true, cx);
+        }
+        for (scope, table) in foreign_keys {
+            self.require_with(Requirement::ForeignKeys { scope, table }, true, cx);
         }
     }
 }

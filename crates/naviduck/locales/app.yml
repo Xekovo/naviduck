@@ -303,6 +303,12 @@ menu:
   find_in_database:
     en: Find in Database
     zh-CN: 在库中查找
+  reverse_engineering:
+    en: Reverse Engineering
+    zh-CN: 逆向工程
+  reverse_database:
+    en: Reverse Database to Model…
+    zh-CN: 将数据库逆向到模型…
   history_date:
     en: Show Date
     zh-CN: 显示日期

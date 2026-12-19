@@ -6,8 +6,8 @@ use naviduck_app_state::actions::{
     CloseConnection, ExportConnections, ImportConnections, ManageConnections, NewConnection,
     NewConnectionOf, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExportWizard,
     OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh,
-    RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    ReverseDatabaseToModel, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -674,6 +674,15 @@ pub fn set_menus(cx: &mut App) {
                         tool: "find".into(),
                         target: None,
                     },
+                ),
+                MenuItem::separator(),
+                MenuItem::submenu(
+                    Menu::new(t!("menu.reverse_engineering").to_string()).items([
+                        MenuItem::action(
+                            t!("menu.reverse_database").to_string(),
+                            ReverseDatabaseToModel::default(),
+                        ),
+                    ]),
                 ),
             ],
             cx,

@@ -320,6 +320,12 @@ pub enum DiagramViewEvent {
     HoverChanged(Option<u64>),
     UrlClicked(String),
     ViewportChanged(Viewport),
+    RowDragConnected {
+        from_item: u64,
+        from_row: usize,
+        to_item: u64,
+        to_row: usize,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -388,6 +394,13 @@ enum DragKind {
         id: u64,
         waypoint_ix: usize,
     },
+    RowConnect {
+        from_item: u64,
+        from_row: usize,
+        start_world: Point,
+        current_world: Point,
+        target: Option<(u64, usize)>,
+    },
 }
 
 struct ActiveDrag {
@@ -415,6 +428,7 @@ pub struct DiagramView {
     pub hovered: Option<u64>,
     pub snap_highlight: Option<u64>,
     pub placement_active: bool,
+    pub row_drag_connect: bool,
     marquee: Option<Rect>,
     inline_overlay: Option<AnyElement>,
     focus_handle: FocusHandle,
@@ -582,6 +596,7 @@ impl DiagramView {
             hovered: None,
             snap_highlight: None,
             placement_active: false,
+            row_drag_connect: false,
             marquee: None,
             inline_overlay: None,
             focus_handle: cx.focus_handle().tab_stop(true),
@@ -1035,6 +1050,49 @@ impl DiagramView {
         hit_test(&layer_rects, world)
     }
 
+    pub fn card_row_world_rect(&self, item_id: u64, row_ix: usize) -> Option<Rect> {
+        let DiagramItem::Card(card) = self.item(item_id)? else {
+            return None;
+        };
+        if card.compact || row_ix >= card.rows.len() {
+            return None;
+        }
+        let header_h = tokens::diagram::NODE_HEADER_HEIGHT.value();
+        let row_h = tokens::diagram::NODE_ROW_HEIGHT.value();
+        let y = card.rect.y + header_h + row_ix as f32 * row_h;
+        if y + row_h > card.rect.bottom() + 0.5 {
+            return None;
+        }
+        Some(Rect::new(card.rect.x, y, card.rect.width, row_h))
+    }
+
+    pub fn hit_card_row(&self, world: Point) -> Option<(u64, usize)> {
+        let mut sorted: Vec<&DiagramItem> = self.items.iter().collect();
+        sorted.sort_by_key(|i| (if i.is_layer() { 0 } else { 1 }, i.z_index()));
+        let header_h = tokens::diagram::NODE_HEADER_HEIGHT.value();
+        let row_h = tokens::diagram::NODE_ROW_HEIGHT.value();
+        for item in sorted.iter().rev() {
+            let DiagramItem::Card(card) = item else {
+                continue;
+            };
+            if card.compact || !card.rect.contains(world) {
+                continue;
+            }
+            let rel_y = world.y - card.rect.y - header_h;
+            if rel_y < 0.0 {
+                continue;
+            }
+            let row_ix = (rel_y / row_h).floor() as usize;
+            if row_ix < card.rows.len()
+                && card.rect.y + header_h + (row_ix as f32 + 1.0) * row_h
+                    <= card.rect.bottom() + 0.5
+            {
+                return Some((card.id, row_ix));
+            }
+        }
+        None
+    }
+
     fn hit_resize_handle(&self, world: Point) -> Option<(u64, HandleKind, Rect, bool)> {
         if self.selected.len() != 1 {
             return None;
@@ -1441,6 +1499,26 @@ impl DiagramView {
                     cx.emit(DiagramViewEvent::UrlClicked(url.clone()));
                 }
 
+                if self.row_drag_connect
+                    && !toggle
+                    && let Some((from_item, from_row)) = self.hit_card_row(world)
+                    && from_item == id
+                    && self.item(from_item).is_some_and(|i| !i.locked())
+                {
+                    self.drag = Some(ActiveDrag {
+                        kind: DragKind::RowConnect {
+                            from_item,
+                            from_row,
+                            start_world: world,
+                            current_world: world,
+                            target: None,
+                        },
+                        moved: false,
+                    });
+                    cx.notify();
+                    return;
+                }
+
                 let move_ids = self.expand_move_ids(&self.selected);
                 let origins: Vec<(u64, Point)> = move_ids
                     .into_iter()
@@ -1704,6 +1782,23 @@ impl DiagramView {
                     *wp = snapped;
                 }
             }
+            DragKind::RowConnect {
+                from_item,
+                start_world,
+                current_world,
+                target,
+                ..
+            } => {
+                if start_world.distance_to(world) > 2.0 {
+                    drag.moved = true;
+                }
+                *current_world = world;
+                let hit = self
+                    .hit_card_row(world)
+                    .filter(|(to_item, _)| to_item != from_item);
+                *target = hit;
+                self.snap_highlight = hit.map(|(to_item, _)| to_item);
+            }
         }
         self.drag = Some(drag);
         cx.notify();
@@ -1759,6 +1854,22 @@ impl DiagramView {
                         waypoints: conn.waypoints.clone(),
                     });
                 }
+            }
+            DragKind::RowConnect {
+                from_item,
+                from_row,
+                target,
+                ..
+            } if drag.moved => {
+                if let Some((to_item, to_row)) = target {
+                    cx.emit(DiagramViewEvent::RowDragConnected {
+                        from_item,
+                        from_row,
+                        to_item,
+                        to_row,
+                    });
+                }
+                cx.notify();
             }
             _ => {}
         }
@@ -2092,6 +2203,39 @@ impl Render for DiagramView {
         };
         let monochrome = self.monochrome;
         let canvas_bounds = self.canvas_bounds.clone();
+        let row_connect_preview = match self.drag.as_ref().map(|d| (&d.kind, d.moved)) {
+            Some((
+                DragKind::RowConnect {
+                    from_item,
+                    from_row,
+                    current_world,
+                    target,
+                    ..
+                },
+                true,
+            )) => self
+                .card_row_world_rect(*from_item, *from_row)
+                .map(|src_rect| {
+                    let dst_rect = target
+                        .and_then(|(to_item, to_row)| self.card_row_world_rect(to_item, to_row));
+                    let end_pt = dst_rect
+                        .map(|r| {
+                            if r.center().x >= src_rect.center().x {
+                                Point::new(r.x, r.center().y)
+                            } else {
+                                Point::new(r.right(), r.center().y)
+                            }
+                        })
+                        .unwrap_or(*current_world);
+                    let start_pt = if end_pt.x >= src_rect.center().x {
+                        Point::new(src_rect.right(), src_rect.center().y)
+                    } else {
+                        Point::new(src_rect.x, src_rect.center().y)
+                    };
+                    (start_pt, end_pt, src_rect, dst_rect)
+                }),
+            _ => None,
+        };
 
         // Precompute connector polyline points so paint closure stays pure and fast.
         let conn_paths: Vec<(DiagramConnector, Vec<Point>)> = connectors
@@ -2520,6 +2664,44 @@ impl Render for DiagramView {
                         p.accent,
                         BorderStyle::Dashed,
                     ));
+                }
+
+                // 10. Row-to-row drag connection preview
+                if let Some((start_pt, end_pt, src_rect, dst_rect)) = row_connect_preview {
+                    ops.quads.push(quad(
+                        gpui_bounds(rect_to_win(src_rect)),
+                        Corners::default(),
+                        p.row_selected.alpha(0.45),
+                        gpui_kit::Edges::all(pixels(1.0)),
+                        p.accent,
+                        BorderStyle::Solid,
+                    ));
+                    if let Some(dr) = dst_rect {
+                        ops.quads.push(quad(
+                            gpui_bounds(rect_to_win(dr)),
+                            Corners::default(),
+                            p.row_selected.alpha(0.55),
+                            gpui_kit::Edges::all(pixels(1.5)),
+                            p.accent,
+                            BorderStyle::Solid,
+                        ));
+                    }
+                    let mut pb = PathBuilder::stroke(pixels((2.0 * zoom).max(1.5)));
+                    pb = pb.dash_array(&[pixels(5.0 * zoom), pixels(3.0 * zoom)]);
+                    pb.move_to(gpui_point(to_win(start_pt)));
+                    pb.line_to(gpui_point(to_win(end_pt)));
+                    if let Ok(path) = pb.build() {
+                        ops.paths.push((path, p.accent));
+                    }
+                    let arrow = arrowhead_points(start_pt, end_pt, 8.0);
+                    let mut ab = PathBuilder::stroke(pixels((2.0 * zoom).max(1.5)));
+                    ab.move_to(gpui_point(to_win(arrow[0])));
+                    for pt in &arrow[1..] {
+                        ab.line_to(gpui_point(to_win(*pt)));
+                    }
+                    if let Ok(path) = ab.build() {
+                        ops.paths.push((path, p.accent));
+                    }
                 }
 
                 ops

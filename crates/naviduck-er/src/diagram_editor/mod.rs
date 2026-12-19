@@ -708,7 +708,9 @@ impl DiagramEditorView {
             DiagramViewEvent::PasteRequested(world) => {
                 self.paste_at(Some(world), cx);
             }
-            DiagramViewEvent::HoverChanged(_) | DiagramViewEvent::ViewportChanged(_) => {}
+            DiagramViewEvent::HoverChanged(_)
+            | DiagramViewEvent::ViewportChanged(_)
+            | DiagramViewEvent::RowDragConnected { .. } => {}
             DiagramViewEvent::UrlClicked(url) => {
                 cx.open_url(&url);
             }

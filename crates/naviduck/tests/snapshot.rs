@@ -284,6 +284,36 @@ mod macos {
             window.click("view-detail", cx);
         })
         .unwrap();
+        // M7 Slice 2: Objects tab ER Diagram View on `app.db`
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("view-er", cx);
+        })
+        .unwrap();
+        wait(&mut cx, |cx| {
+            let catalog = naviduck_navigator::catalog::Catalog::global(cx).read(cx);
+            matches!(
+                catalog.objects(&scope, ObjectKind::Table),
+                Some(naviduck_navigator::catalog::Load::Ready(_))
+            ) && matches!(
+                catalog.columns(&scope, "film_actor"),
+                Some(naviduck_navigator::catalog::Load::Ready(_))
+            ) && matches!(
+                catalog.foreign_keys(&scope, "film_actor"),
+                Some(naviduck_navigator::catalog::Load::Ready(_))
+            )
+        });
+        cx.run_until_parked();
+        shot(&mut cx, "m7-er-diagram-view-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot(&mut cx, "m7-er-diagram-view-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("view-detail", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
         let view = ObjectRef {
             scope,
             kind: ObjectKind::View,
@@ -2417,6 +2447,52 @@ mod macos {
                 cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
                     .unwrap();
             }
+
+            // M7 Slice 2: Reverse Database to Model wizard (Step 2 objects tree).
+            {
+                let lite_id = cx.update(|cx| {
+                    ConnectionStore::global(cx)
+                        .read(cx)
+                        .connections()
+                        .iter()
+                        .find(|c| c.driver == "sqlite")
+                        .map(|c| c.id.clone())
+                        .expect("sqlite connection in seed")
+                });
+                let scope = naviduck_model::object::Scope::new(lite_id, "main", None);
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_app_state::actions::ReverseDatabaseToModel {
+                        scope: Some(scope),
+                    }),
+                );
+                cx.run_until_parked();
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("rev-next", cx);
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(handle, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find(("rev-obj-chk", 0usize)).is_some()
+                        })
+                        .unwrap();
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                shot(&mut cx, "m7-reverse-wizard-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-reverse-wizard-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+            }
         }
 
         let _ = std::fs::remove_dir_all(home);
@@ -2534,7 +2610,7 @@ mod macos {
                 .execute(&format!(
                     "CREATE TABLE actor(id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, last_name TEXT NOT NULL);\
                      CREATE TABLE film(id INTEGER PRIMARY KEY, title TEXT, release_year INTEGER, rating TEXT);\
-                     CREATE TABLE film_actor(actor_id INTEGER, film_id INTEGER, PRIMARY KEY(actor_id, film_id));\
+                     CREATE TABLE film_actor(actor_id INTEGER REFERENCES actor(id), film_id INTEGER REFERENCES film(id), PRIMARY KEY(actor_id, film_id));\
                      CREATE VIEW actor_names AS SELECT first_name || ' ' || last_name AS name FROM actor;\
                      CREATE INDEX idx_actor_last ON actor(last_name);\
                      INSERT INTO actor(first_name, last_name) VALUES ('PENELOPE','GUINESS'),('NICK','WAHLBERG');{logs}",
