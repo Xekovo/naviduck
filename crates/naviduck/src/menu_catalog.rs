@@ -10,8 +10,9 @@ use crate::actions::{
 };
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
-    ManageConnections, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExternalModel,
-    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ReverseDatabaseToModel,
+    CompareModelWorkspaces, ConvertModel, ExportModelSql, ManageConnections, NewGroup,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenExternalModel, OpenExternalQuery, OpenHistoryLog,
+    OpenModelList, OpenTool, ReverseDatabaseToModel, SyncDatabaseToModel, SyncModelToDatabase,
     ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
     ToggleShowTableProfile,
 };
@@ -681,6 +682,45 @@ fn commands() -> Vec<Spec> {
         .icon("icons/arrow-left-right.svg")
         .target(Target::Workspace)
         .keywords(&["reverse", "engineering", "model", "database", "er"]),
+        Spec::new("er.export_sql", G::Tools, "menu.export_model_sql", || {
+            Box::new(ExportModelSql)
+        })
+        .icon("icons/file-code.svg")
+        .target(Target::Panel)
+        .keywords(&["forward", "export", "sql", "script", "model"]),
+        Spec::new(
+            "er.sync_model_to_db",
+            G::Tools,
+            "menu.sync_model_to_db",
+            || Box::new(SyncModelToDatabase),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .target(Target::Panel)
+        .keywords(&["sync", "forward", "model", "database"]),
+        Spec::new(
+            "er.sync_db_to_model",
+            G::Tools,
+            "menu.sync_db_to_model",
+            || Box::new(SyncDatabaseToModel),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .target(Target::Panel)
+        .keywords(&["sync", "reverse", "database", "model"]),
+        Spec::new(
+            "er.compare_workspaces",
+            G::Tools,
+            "menu.compare_model_workspaces",
+            || Box::new(CompareModelWorkspaces),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .target(Target::Panel)
+        .keywords(&["compare", "diff", "workspace", "model"]),
+        Spec::new("er.convert_model", G::Tools, "menu.convert_model", || {
+            Box::new(ConvertModel)
+        })
+        .icon("icons/workflow.svg")
+        .target(Target::Panel)
+        .keywords(&["convert", "model", "conceptual", "logical", "physical"]),
         // Window
         Spec::new("window.minimize", G::Window, "menu.minimize", || {
             Box::new(Minimize)

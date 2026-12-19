@@ -134,7 +134,7 @@ enum RightTab {
 
 pub struct ModelEditorView {
     store: Entity<WorkspaceStore>,
-    model_id: Uuid,
+    pub model_id: Uuid,
     selected_tree: Option<TreeNodeKey>,
     selected_db: Option<Uuid>,
     selected_schema: Option<Uuid>,

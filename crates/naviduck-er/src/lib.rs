@@ -6,16 +6,22 @@ extern crate gpui_kit as gpui;
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod actions;
+pub mod convert;
 pub mod diagram_editor;
 pub mod dialogs;
 pub mod document;
+pub mod forward;
 pub mod list;
 pub mod model_editor;
 pub mod reverse;
+pub mod sync;
 pub mod workspace;
 pub mod workspace_store;
 
+pub use convert::open_convert_model_dialog;
+pub use forward::open_export_model_sql_dialog;
 pub use reverse::open_reverse_database_dialog;
+pub use sync::{SyncMode, open_sync_compare_dialog};
 
 use std::sync::Arc;
 

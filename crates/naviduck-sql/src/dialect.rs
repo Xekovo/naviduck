@@ -224,6 +224,8 @@ pub struct DialectFeatures {
     pub supports_extended_insert: bool,
     /// Maximum raw byte length representable as a single SQL binary literal (e.g. Oracle `HEXTORAW` 2000 bytes).
     pub max_blob_literal_bytes: Option<usize>,
+    /// `DROP <KIND> ... CASCADE` is supported.
+    pub supports_drop_cascade: bool,
 }
 
 impl Default for DialectFeatures {
@@ -280,6 +282,7 @@ impl Default for DialectFeatures {
             needs_delimiter_for_routines: false,
             supports_extended_insert: true,
             max_blob_literal_bytes: None,
+            supports_drop_cascade: false,
         }
     }
 }
@@ -327,6 +330,27 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
             self.quote_ident(name)
         };
         Some(format!("DROP {kw} IF EXISTS {target}"))
+    }
+    /// `DROP <KIND> [IF EXISTS] <target> [CASCADE]` for model export and synchronization.
+    fn drop_object_sql(
+        &self,
+        scope: &Scope,
+        kind: ObjectKind,
+        name: &str,
+        if_exists: bool,
+        cascade: bool,
+    ) -> Option<String> {
+        let kw = self.drop_keyword(kind)?;
+        let target = self.qualified(scope, name);
+        let mut sql = if if_exists {
+            format!("DROP {kw} IF EXISTS {target}")
+        } else {
+            format!("DROP {kw} {target}")
+        };
+        if cascade && self.features().supports_drop_cascade {
+            sql.push_str(" CASCADE");
+        }
+        Some(sql)
     }
     /// Statements emitted at the start of a SQL dump file (for example disabling foreign key checks).
     fn dump_prologue_sql(&self, _disable_fk: bool) -> Vec<String> {
@@ -752,7 +776,7 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     }
 
     fn qualified(&self, scope: &Scope, name: &str) -> String {
-        match self.qualify_prefix(scope) {
+        match self.qualify_prefix(scope).filter(|p| !p.is_empty()) {
             Some(p) => format!("{}.{}", self.quote_ident(p), self.quote_ident(name)),
             None => self.quote_ident(name),
         }

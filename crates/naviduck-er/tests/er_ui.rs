@@ -957,6 +957,566 @@ fn reverse_database_wizard_overwrites_existing_model_conflicts(cx: &mut TestAppC
     let _ = std::fs::remove_dir_all(&home);
 }
 
+#[gpui_kit::test]
+fn convert_model_dialog_converts_physical_to_logical_and_remaps_diagrams(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("convert-dlg", cx);
+
+    let mut ws = WorkspaceDoc::new("ConvertWS");
+    let sqlite = naviduck_sqlite::SqliteDialect;
+    let mut model = Model::new_physical(
+        "CoreDB",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "sqlite".into(),
+            target_version: "3".into(),
+        },
+        None,
+    );
+    let mut t1 = TableDesign::blank(&sqlite);
+    t1.name = "customers".into();
+    let tbl = ModelTable::new("customers", TableRole::Normal, t1);
+    let tbl_id = tbl.id;
+    let view =
+        naviduck_er::document::model::ModelDefinition::new(ModelRoutineKind::View, "vip_customers");
+    model.databases[0].schemas[0].tables.push(tbl);
+    model.databases[0].schemas[0].views.push(view);
+    let model_id = model.id;
+    ws.models.push(model);
+
+    let mut diag = DiagramDoc::new("ER", Some(model_id));
+    diag.items.push(DiagramItemDoc::Table {
+        id: 1,
+        model_id,
+        table_id: tbl_id,
+        rect: Rect::new(20.0, 20.0, 180.0, 90.0),
+        color: None,
+        bold_border: false,
+        style_override: None,
+        constrain_proportions: false,
+        locked: false,
+        z_index: 0,
+    });
+    ws.diagrams.push(diag);
+
+    let (handle, ws_panel) = open_root_window(cx, |window, cx| {
+        let store = cx.new(|_| WorkspaceStore::new(ws, None, false));
+        ModelWorkspacePanel::with_store(store, window, cx)
+    });
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        // raw-px: wide test window for 1020x615 convert dialog
+        window.resize(gpui_kit::size(gpui_kit::px(1200.0), gpui_kit::px(800.0)));
+        naviduck_er::open_convert_model_dialog(Some(ws_panel.clone()), Some(model_id), window, cx);
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        window.click("convert-level-logical", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("convert-run", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update(|cx| {
+        let doc = &ws_panel.read(cx).store().read(cx).doc;
+        assert_eq!(doc.models.len(), 2);
+        assert!(doc.models[1].kind.is_logical());
+        assert_eq!(doc.models[1].entities.len(), 2);
+        assert_eq!(doc.diagrams.len(), 2);
+        assert!(matches!(
+            doc.diagrams[1].items[0],
+            DiagramItemDoc::Entity { .. }
+        ));
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("convert-close", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn export_model_sql_dialog_writes_utf8_sql_file(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("export-sql-dlg", cx);
+
+    let mut ws = WorkspaceDoc::new("ExportWS");
+    let sqlite = naviduck_sqlite::SqliteDialect;
+    let mut model = Model::new_physical(
+        "ExportModel",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "sqlite".into(),
+            target_version: "3".into(),
+        },
+        None,
+    );
+    let mut t1 = TableDesign::blank(&sqlite);
+    t1.name = "ExportedWidget".into();
+    model.databases[0].schemas[0].tables.push(ModelTable::new(
+        "ExportedWidget",
+        TableRole::Normal,
+        t1,
+    ));
+    ws.models.push(model);
+
+    let default_temp_sql = std::env::temp_dir().join("ExportModel.sql");
+    let _ = std::fs::remove_file(&default_temp_sql);
+
+    let (handle, ws_panel) = open_root_window(cx, |window, cx| {
+        let store = cx.new(|_| WorkspaceStore::new(ws, None, false));
+        ModelWorkspacePanel::with_store(store, window, cx)
+    });
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        // raw-px: window sized for 579x453 export dialog
+        window.resize(gpui_kit::size(gpui_kit::px(900.0), gpui_kit::px(700.0)));
+        naviduck_er::open_export_model_sql_dialog(Some(ws_panel.clone()), window, cx);
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        window.click("export-sql-ok", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let contents = std::fs::read(&default_temp_sql).expect("exported SQL written");
+    assert!(!contents.starts_with(&[0xEF, 0xBB, 0xBF]), "no UTF-8 BOM");
+    let text = String::from_utf8(contents).unwrap();
+    assert!(text.contains("CREATE TABLE \"ExportedWidget\""), "{text}");
+
+    let _ = std::fs::remove_file(&default_temp_sql);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn sync_model_to_database_wizard_compares_and_deploys_to_sqlite(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (_guard, home) = setup_app("sync-m2db", cx);
+
+    let db_path = home.join("sync_target.sqlite");
+    naviduck_db::runtime::runtime().block_on(async {
+        let mut sess = naviduck_db::connect(
+            Arc::new(naviduck_sqlite::SqliteDriver::default()),
+            naviduck_db::ConnectParams {
+                file: Some(db_path.clone()),
+                create_new: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        sess.relational()
+            .unwrap()
+            .execute("CREATE TABLE existing_tbl (id INTEGER PRIMARY KEY)")
+            .await
+            .unwrap();
+        sess.close().await.unwrap();
+    });
+
+    let mut conn = naviduck_model::connection::Connection::new("sqlite");
+    conn.name = "SyncSQLite".into();
+    conn.general.file = Some(db_path.to_string_lossy().into_owned());
+    let conn_id = conn.id.clone();
+
+    cx.update(|cx| {
+        naviduck_app_state::store::ConnectionStore::global(cx).update(cx, |store, cx| {
+            store.set_key(naviduck_model::crypto::Key::random());
+            store.upsert(conn, &[], cx).unwrap();
+        });
+        naviduck_session::sessions::Sessions::global(cx).update(cx, |sessions, cx| {
+            sessions.open(conn_id.clone(), naviduck_db::Secrets::default(), cx);
+        });
+    });
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let open = cx.update(|cx| {
+            naviduck_session::sessions::Sessions::global(cx)
+                .read(cx)
+                .state(&conn_id)
+                .is_open()
+        });
+        if open {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    let sqlite = naviduck_sqlite::SqliteDialect;
+    let mut ws = WorkspaceDoc::new("SyncWS");
+    let mut model = Model::new_physical(
+        "SyncModel",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "sqlite".into(),
+            target_version: "3".into(),
+        },
+        None,
+    );
+    let mut t1 = TableDesign::blank(&sqlite);
+    t1.name = "existing_tbl".into();
+    let mut t2 = TableDesign::blank(&sqlite);
+    t2.name = "brand_new_tbl".into();
+    model.databases[0].schemas[0].tables.push(ModelTable::new(
+        "existing_tbl",
+        TableRole::Normal,
+        t1,
+    ));
+    model.databases[0].schemas[0].tables.push(ModelTable::new(
+        "brand_new_tbl",
+        TableRole::Normal,
+        t2,
+    ));
+    ws.models.push(model);
+
+    let (handle, ws_panel) = open_root_window(cx, |window, cx| {
+        let store = cx.new(|_| WorkspaceStore::new(ws, None, false));
+        ModelWorkspacePanel::with_store(store, window, cx)
+    });
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        // raw-px: wide test window for 816x690 sync wizard
+        window.resize(gpui_kit::size(gpui_kit::px(1100.0), gpui_kit::px(820.0)));
+        naviduck_er::open_sync_compare_dialog(
+            naviduck_er::SyncMode::ModelToDatabase,
+            Some(ws_panel.clone()),
+            window,
+            cx,
+        );
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        window.click("sync-compare", cx);
+    })
+    .unwrap();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let ready = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find("sync-next").is_some()
+            })
+            .unwrap();
+        if ready {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sync-next", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("sync-start", cx);
+    })
+    .unwrap();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        let done = cx
+            .update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.try_find("sync-close").is_some()
+            })
+            .unwrap();
+        if done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    naviduck_db::runtime::runtime().block_on(async {
+        let mut sess = naviduck_db::connect(
+            Arc::new(naviduck_sqlite::SqliteDriver::default()),
+            naviduck_db::ConnectParams {
+                file: Some(db_path.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let objs = sess
+            .relational()
+            .unwrap()
+            .list_objects(
+                &naviduck_model::object::Scope::new("v", "main", None),
+                naviduck_model::object::ObjectKind::Table,
+            )
+            .await
+            .unwrap();
+        sess.close().await.unwrap();
+        assert!(objs.iter().any(|o| o.name == "brand_new_tbl"), "{objs:?}");
+    });
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn compare_workspaces_wizard_applies_without_modifying_reference(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("compare-ws", cx);
+    let sqlite = naviduck_sqlite::SqliteDialect;
+
+    let mut ref_ws = WorkspaceDoc::new("RefWS");
+    let mut ref_model = Model::new_physical(
+        "App",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "sqlite".into(),
+            target_version: "3".into(),
+        },
+        None,
+    );
+    let mut rt1 = TableDesign::blank(&sqlite);
+    rt1.name = "invoices".into();
+    ref_model.databases[0].schemas[0]
+        .tables
+        .push(ModelTable::new("invoices", TableRole::Normal, rt1));
+    ref_ws.models.push(ref_model);
+    let ref_path = internal_workspace_path(ref_ws.id);
+    save_workspace(&ref_path, &mut ref_ws).unwrap();
+    let ref_bytes_before = std::fs::read(&ref_path).unwrap();
+
+    let cur_ws = WorkspaceDoc::new("CurWS");
+    let (handle, ws_panel) = open_root_window(cx, |window, cx| {
+        let store = cx.new(|_| WorkspaceStore::new(cur_ws, None, false));
+        ModelWorkspacePanel::with_store(store, window, cx)
+    });
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        // raw-px: wide test window for 816x690 compare wizard
+        window.resize(gpui_kit::size(gpui_kit::px(1100.0), gpui_kit::px(820.0)));
+        naviduck_er::open_sync_compare_dialog(
+            naviduck_er::SyncMode::CompareWorkspaces,
+            Some(ws_panel.clone()),
+            window,
+            cx,
+        );
+        window.render_frame(cx);
+        window.click("sync-compare", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("sync-apply").is_some());
+        window.click("sync-apply", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update(|cx| {
+        let st = ws_panel.read(cx).store().read(cx);
+        assert!(st.dirty);
+        assert_eq!(st.doc.models.len(), 1);
+        assert_eq!(st.doc.models[0].databases[0].schemas[0].tables.len(), 1);
+        assert_eq!(
+            st.doc.models[0].databases[0].schemas[0].tables[0].name(),
+            "invoices"
+        );
+    });
+    assert_eq!(std::fs::read(&ref_path).unwrap(), ref_bytes_before);
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn live_forward_and_sync_round_trip_mysql_mariadb_postgres() {
+    if std::env::var_os("NAVIDUCK_LIVE").is_none() {
+        return;
+    }
+    naviduck_db::runtime::runtime().block_on(async {
+        let mysql_targets: Vec<(Arc<dyn naviduck_db::Driver>, u16)> = vec![
+            (
+                Arc::new(naviduck_mysql::MySqlDriver::mysql()) as Arc<dyn naviduck_db::Driver>,
+                13306,
+            ),
+            (
+                Arc::new(naviduck_mysql::MySqlDriver::mariadb()) as Arc<dyn naviduck_db::Driver>,
+                13307,
+            ),
+        ];
+        for (driver, port) in mysql_targets {
+            let mut session = naviduck_db::connect(
+                driver,
+                naviduck_db::ConnectParams {
+                    host: "127.0.0.1".into(),
+                    port,
+                    user: "root".into(),
+                    password: Some("naviduck".into()),
+                    database: Some("sakila".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let r = session.relational().unwrap();
+            let test_db = format!("naviduck_m7s3_{port}");
+            r.execute(&format!("DROP DATABASE IF EXISTS `{test_db}`"))
+                .await
+                .unwrap();
+            r.execute(&format!("CREATE DATABASE `{test_db}`"))
+                .await
+                .unwrap();
+            let scope = naviduck_model::object::Scope::new("live", &test_db, None);
+            let d = r.dialect();
+
+            let mut model = Model::new_physical(
+                "LiveMy",
+                PhysicalSpec {
+                    method: ModelingMethod::Relational,
+                    target_driver: "mysql".into(),
+                    target_version: "8.4".into(),
+                },
+                None,
+            );
+            let mut p = TableDesign::blank(d.as_ref());
+            p.name = "parents".into();
+            let mut c = TableDesign::blank(d.as_ref());
+            c.name = "children".into();
+            c.columns
+                .push(DesignColumn::new(2, "parent_id", "int NOT NULL"));
+            c.constraints.push(
+                "CONSTRAINT `fk_child_parent` FOREIGN KEY (`parent_id`) REFERENCES `parents` (`id`)"
+                    .into(),
+            );
+            model.databases[0].schemas[0].tables.push(ModelTable::new(
+                "children",
+                TableRole::Normal,
+                c,
+            ));
+            model.databases[0].schemas[0].tables.push(ModelTable::new(
+                "parents",
+                TableRole::Normal,
+                p,
+            ));
+
+            let live_snap = naviduck_er::sync::CatalogSnapshot::load_live(r, &scope, false)
+                .await
+                .unwrap();
+            let model_snap = naviduck_er::sync::CatalogSnapshot::from_model(
+                &model,
+                "Database",
+                "",
+                Some(d.as_ref()),
+            );
+            let opts = naviduck_er::sync::CompareOptions::default();
+            let plan = naviduck_er::sync::diff_snapshots(
+                naviduck_er::SyncMode::ModelToDatabase,
+                &model_snap,
+                &live_snap,
+                &scope,
+                Some(d.as_ref()),
+                &opts,
+                &[],
+            );
+            let exec = naviduck_er::sync::verify_and_execute_deployment(
+                r,
+                &scope,
+                &plan.items,
+                &plan.steps,
+                &opts,
+                false,
+            )
+            .await
+            .unwrap();
+            assert!(
+                matches!(
+                    exec,
+                    naviduck_er::sync::ExecuteReport::Completed { failed: 0, .. }
+                ),
+                "{exec:?}"
+            );
+            r.execute(&format!("DROP DATABASE IF EXISTS `{test_db}`"))
+                .await
+                .unwrap();
+            session.close().await.unwrap();
+        }
+
+        let mut pg = naviduck_db::connect(
+            Arc::new(naviduck_postgres::PostgresDriver::default()),
+            naviduck_db::ConnectParams {
+                host: "127.0.0.1".into(),
+                port: 15432,
+                user: "postgres".into(),
+                password: Some("naviduck".into()),
+                database: Some("pagila".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let r = pg.relational().unwrap();
+        r.execute("DROP SCHEMA IF EXISTS naviduck_m7s3 CASCADE")
+            .await
+            .unwrap();
+        r.execute("CREATE SCHEMA naviduck_m7s3").await.unwrap();
+        let d = r.dialect();
+        let mut model = Model::new_physical(
+            "LivePG",
+            PhysicalSpec {
+                method: ModelingMethod::Relational,
+                target_driver: "postgres".into(),
+                target_version: "16".into(),
+            },
+            Some("naviduck_m7s3"),
+        );
+        let mut t = TableDesign::blank(d.as_ref());
+        t.name = "widgets".into();
+        model.databases[0].schemas[0]
+            .tables
+            .push(ModelTable::new("widgets", TableRole::Normal, t));
+        let exported = naviduck_er::forward::generate_model_sql(
+            &model,
+            d.as_ref(),
+            &naviduck_er::forward::ExportSqlOptions {
+                database: "Database".into(),
+                schema: "naviduck_m7s3".into(),
+                include_schema_name: true,
+                include_drop_sql: true,
+                drop_cascade: true,
+                ..Default::default()
+            },
+            &naviduck_er::forward::ExportObjectSelection::default(),
+        )
+        .unwrap();
+        for stmt in naviduck_db::sql::split_statements(&exported.sql, d.lex()) {
+            let trimmed = stmt.trim();
+            if !trimmed.is_empty() {
+                r.execute(trimmed).await.unwrap();
+            }
+        }
+        r.execute("DROP SCHEMA IF EXISTS naviduck_m7s3 CASCADE")
+            .await
+            .unwrap();
+        pg.close().await.unwrap();
+    });
+}
+
 #[test]
 fn live_reverse_engineering_reads_mysql_mariadb_postgres() {
     if std::env::var_os("NAVIDUCK_LIVE").is_none() {
@@ -995,19 +1555,58 @@ fn live_reverse_engineering_reads_mysql_mariadb_postgres() {
             )
             .await
             .unwrap();
-            session.close().await.unwrap();
             assert!(
                 objs.iter()
                     .any(|o| o.name == "film_actor" && !o.foreign_keys.is_empty()),
                 "sakila on port {port} reversed film_actor with explicit FKs"
             );
             assert!(
-                objs.iter().any(|o| matches!(
+                objs.iter()
+                    .any(|o| matches!(o.kind, naviduck_er::reverse::ReverseObjectKind::View)),
+                "sakila on port {port} reversed views"
+            );
+
+            // The slim sakila fixture contains no routines; verify live routine reversing
+            // against a disposable schema and drop it afterwards.
+            let routine_db = format!("naviduck_m7s2_routine_{port}");
+            let r = session.relational().unwrap();
+            r.execute(&format!("DROP DATABASE IF EXISTS `{routine_db}`"))
+                .await
+                .unwrap();
+            r.execute(&format!("CREATE DATABASE `{routine_db}`"))
+                .await
+                .unwrap();
+            r.execute(&format!(
+                "CREATE FUNCTION `{routine_db}`.`f_echo`(x INT) RETURNS INT DETERMINISTIC NO SQL RETURN x"
+            ))
+            .await
+            .unwrap();
+            r.execute(&format!(
+                "CREATE PROCEDURE `{routine_db}`.`p_ping`() SELECT 1"
+            ))
+            .await
+            .unwrap();
+            let routine_scope = naviduck_model::object::Scope::new("live", &routine_db, None);
+            let routine_objs = naviduck_er::reverse::load_reverse_scope(r, &routine_scope, false)
+                .await
+                .unwrap();
+            r.execute(&format!("DROP DATABASE IF EXISTS `{routine_db}`"))
+                .await
+                .unwrap();
+            session.close().await.unwrap();
+            assert!(
+                routine_objs.iter().any(|o| matches!(
                     o.kind,
                     naviduck_er::reverse::ReverseObjectKind::Function
-                        | naviduck_er::reverse::ReverseObjectKind::Procedure
-                )),
-                "sakila on port {port} reversed routines"
+                ) && o.name == "f_echo"),
+                "temp db on port {port} reversed function"
+            );
+            assert!(
+                routine_objs.iter().any(|o| matches!(
+                    o.kind,
+                    naviduck_er::reverse::ReverseObjectKind::Procedure
+                ) && o.name == "p_ping"),
+                "temp db on port {port} reversed procedure"
             );
         }
 
@@ -1030,12 +1629,67 @@ fn live_reverse_engineering_reads_mysql_mariadb_postgres() {
             naviduck_er::reverse::load_reverse_scope(pg.relational().unwrap(), &pg_scope, false)
                 .await
                 .unwrap();
+        assert!(
+            pg_objs.iter().any(|o| o.name == "actor") && pg_objs.iter().any(|o| o.name == "film"),
+            "pagila public reversed fixture tables"
+        );
+
+        let r = pg.relational().unwrap();
+        r.execute("DROP SCHEMA IF EXISTS naviduck_m7s2_pg_rev CASCADE")
+            .await
+            .unwrap();
+        r.execute("CREATE SCHEMA naviduck_m7s2_pg_rev")
+            .await
+            .unwrap();
+        r.execute("CREATE TABLE naviduck_m7s2_pg_rev.parents (id integer PRIMARY KEY)")
+            .await
+            .unwrap();
+        r.execute(
+            "CREATE TABLE naviduck_m7s2_pg_rev.children (id integer PRIMARY KEY, parent_id integer NOT NULL REFERENCES naviduck_m7s2_pg_rev.parents(id))",
+        )
+        .await
+        .unwrap();
+        r.execute(
+            "CREATE VIEW naviduck_m7s2_pg_rev.v_children AS SELECT id, parent_id FROM naviduck_m7s2_pg_rev.children",
+        )
+        .await
+        .unwrap();
+        r.execute(
+            "CREATE FUNCTION naviduck_m7s2_pg_rev.f_echo(x integer) RETURNS integer LANGUAGE SQL AS 'SELECT x'",
+        )
+        .await
+        .unwrap();
+        let rev_scope = naviduck_model::object::Scope::new(
+            "live-pg",
+            "pagila",
+            Some("naviduck_m7s2_pg_rev".into()),
+        );
+        let rev_objs = naviduck_er::reverse::load_reverse_scope(r, &rev_scope, false)
+            .await
+            .unwrap();
+        r.execute("DROP SCHEMA IF EXISTS naviduck_m7s2_pg_rev CASCADE")
+            .await
+            .unwrap();
         pg.close().await.unwrap();
         assert!(
-            pg_objs
+            rev_objs
                 .iter()
-                .any(|o| o.name == "film_actor" && !o.foreign_keys.is_empty()),
-            "pagila public reversed film_actor with explicit FKs"
+                .any(|o| o.name == "children" && !o.foreign_keys.is_empty()),
+            "pg disposable schema reversed children with explicit FKs"
+        );
+        assert!(
+            rev_objs.iter().any(|o| matches!(
+                o.kind,
+                naviduck_er::reverse::ReverseObjectKind::View
+            ) && o.name == "v_children"),
+            "pg disposable schema reversed view"
+        );
+        assert!(
+            rev_objs.iter().any(|o| matches!(
+                o.kind,
+                naviduck_er::reverse::ReverseObjectKind::Function
+            ) && o.name == "f_echo"),
+            "pg disposable schema reversed function"
         );
     });
 }

@@ -158,6 +158,7 @@ impl Dialect for PostgresDialect {
             supports_partitions: true,
             errors_abort_transaction: true,
             supports_multi_statement_batch: true,
+            supports_drop_cascade: true,
             ..DialectFeatures::default()
         }
     }

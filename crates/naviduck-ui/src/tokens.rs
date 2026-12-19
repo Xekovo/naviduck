@@ -312,6 +312,23 @@ pub mod model {
     // Provisional scrollable body/tree/log height inside reverse-engineering wizard
     pub const IMPORT_BODY_HEIGHT: Pt = Pt(360.);
     pub const IMPORT_TREE_HEIGHT: Pt = Pt(280.);
+    // nib:ModelConvertGeneralModule root (1020×615)
+    pub const CONVERT_WIDTH: Pt = Pt(1020.);
+    pub const CONVERT_HEIGHT: Pt = Pt(615.);
+    // nib:ModelExportWindowController/NSWindowRect (579×453)
+    pub const EXPORT_WIDTH: Pt = Pt(579.);
+    pub const EXPORT_HEIGHT: Pt = Pt(453.);
+    // nib:ModelSynchronizationWindowController/NSWindowRect (816×690)
+    pub const SYNC_WIDTH: Pt = Pt(816.);
+    pub const SYNC_HEIGHT: Pt = Pt(690.);
+    // nib:ModelSynchronizationCompareModule/NAVOutlineView (rowH 32)
+    pub const COMPARE_ROW_HEIGHT: Pt = Pt(32.);
+    // Provisional dialog scroll/preview heights for Slice 3 engineering & compare wizards
+    pub const CONVERT_BODY_HEIGHT: Pt = Pt(420.);
+    pub const EXPORT_BODY_HEIGHT: Pt = Pt(290.);
+    pub const SYNC_BODY_HEIGHT: Pt = Pt(460.);
+    pub const SYNC_DDL_HEIGHT: Pt = Pt(170.);
+    pub const SYNC_OPTIONS_WIDTH: Pt = Pt(520.);
 }
 
 /// Objects tab ER diagram view (70-models-er.md §13, §16).

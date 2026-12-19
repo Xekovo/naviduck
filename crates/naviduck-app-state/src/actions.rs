@@ -68,6 +68,16 @@ pub struct NewQueryText {
     pub sql: SharedString,
 }
 
+/// Opens a new query editor pre-filled with `sql` without running it immediately.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = query, no_json)]
+pub struct OpenQueryDraft {
+    pub connection: SharedString,
+    pub database: SharedString,
+    pub schema: Option<SharedString>,
+    pub sql: SharedString,
+}
+
 /// A saved query file was renamed; open editors follow it.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = query, no_json)]
@@ -396,7 +406,19 @@ pub struct OpenPluginPanel {
 pub struct OpenPluginsPreferences;
 
 // Model workspaces and ER diagrams (M7).
-gpui_kit::actions!(er, [OpenModelList, NewModelWorkspace, OpenExternalModel,]);
+gpui_kit::actions!(
+    er,
+    [
+        OpenModelList,
+        NewModelWorkspace,
+        OpenExternalModel,
+        ConvertModel,
+        ExportModelSql,
+        SyncModelToDatabase,
+        SyncDatabaseToModel,
+        CompareModelWorkspaces,
+    ]
+);
 
 /// Opens the "Reverse Database to Model…" wizard (`F-MDL-005`). When `scope` is `Some`,
 /// pre-selects that connection/database/schema as the source and "New Model" as the target.

@@ -2493,6 +2493,77 @@ mod macos {
                 cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
                     .unwrap();
             }
+
+            // M7 Slice 3: Convert Model, Export SQL, and Compare Workspaces dialogs.
+            {
+                let mut ref_ws = naviduck_er::document::WorkspaceDoc::new("Reference ER");
+                let sqlite = naviduck_sqlite::SqliteDialect;
+                let mut ref_model = naviduck_er::document::model::Model::new_physical(
+                    "Retail Physical",
+                    naviduck_er::document::model::PhysicalSpec {
+                        method: naviduck_er::document::model::ModelingMethod::Relational,
+                        target_driver: "sqlite".into(),
+                        target_version: "3".into(),
+                    },
+                    None,
+                );
+                let mut t_ref = naviduck_schema::table_design::TableDesign::blank(&sqlite);
+                t_ref.name = "orders".into();
+                t_ref
+                    .columns
+                    .push(naviduck_schema::table_design::DesignColumn::new(
+                        2, "status", "TEXT",
+                    ));
+                ref_model.databases[0].schemas[0].tables.push(
+                    naviduck_er::document::model::ModelTable::new(
+                        "orders",
+                        naviduck_er::document::model::TableRole::Normal,
+                        t_ref,
+                    ),
+                );
+                ref_ws.models.push(ref_model);
+                let ref_path = naviduck_er::document::store::internal_workspace_path(ref_ws.id);
+                naviduck_er::document::store::save_workspace(&ref_path, &mut ref_ws).unwrap();
+
+                dispatch(&mut cx, Box::new(naviduck_app_state::actions::ConvertModel));
+                cx.run_until_parked();
+                shot(&mut cx, "m7-convert-dialog-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-convert-dialog-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_app_state::actions::ExportModelSql),
+                );
+                cx.run_until_parked();
+                shot(&mut cx, "m7-export-sql-dialog-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-export-sql-dialog-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_app_state::actions::CompareModelWorkspaces),
+                );
+                cx.run_until_parked();
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("sync-compare", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-sync-compare-result-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-sync-compare-result-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+            }
         }
 
         let _ = std::fs::remove_dir_all(home);
