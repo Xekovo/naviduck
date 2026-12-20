@@ -922,6 +922,19 @@ mod macos {
         cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
         shot_of(&mut cx, prefs, "plugin-auth-dialog-dark.png");
 
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(prefs, |_, window, cx| {
+            window.close_all_dialogs(cx);
+            window.render_frame(cx);
+            window.click("prefs-page-auto-recovery", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot_of(&mut cx, prefs, "m7-prefs-autorecovery-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "m7-prefs-autorecovery-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
         cx.update_window(prefs, |_, window, cx| {
             window.close_all_dialogs(cx);
             window.remove_window();
@@ -2563,6 +2576,160 @@ mod macos {
                 cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
                 cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
                     .unwrap();
+
+                // M7 Slice 4: Dictionary editor (6 tabs), Generate Dictionary dialog, Dimensional ER diagram,
+                // Model recovery dialog, and Auto Recovery preferences.
+                use naviduck_er::document::WorkspaceDoc;
+                use naviduck_er::document::diagram::{DiagramDoc, DiagramItemDoc};
+                use naviduck_er::document::model::{
+                    Model, ModelTable, ModelingMethod, PhysicalSpec, TableRole,
+                };
+                use naviduck_er::document::store::{internal_workspace_path, save_workspace};
+                use naviduck_schema::table_design::{DesignColumn, TableDesign};
+                use naviduck_util::diagram::Rect;
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click(("er-ws-inner-tab", 0usize), cx);
+                    window.render_frame(cx);
+                    window.click("er-ws-cat-dict", cx);
+                    window.render_frame(cx);
+                    window.click(("er-ws-detail-row", 0usize), cx);
+                    window.press("enter", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-dictionary-editor-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-dictionary-editor-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-dict-generate", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-dictionary-generate-dialog-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-dictionary-generate-dialog-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+
+                // Dimensional ER diagram with role badges and tinting
+                let mut dim_ws = WorkspaceDoc::new("维度数仓模型");
+                let mut dim_model = Model::new_physical(
+                    "订单集市",
+                    PhysicalSpec {
+                        method: ModelingMethod::Dimensional,
+                        target_driver: "postgres".into(),
+                        target_version: "17".into(),
+                    },
+                    None,
+                );
+                let mut fact = ModelTable::new("fact_sales", TableRole::Fact, TableDesign::new());
+                fact.design
+                    .columns
+                    .push(DesignColumn::new(2, "order_amount", "DECIMAL(12,2)"));
+                let fact_id = fact.id;
+                let dim_t =
+                    ModelTable::new("dim_product", TableRole::Dimension, TableDesign::new());
+                let dim_t_id = dim_t.id;
+                let bridge = ModelTable::new("bridge_promo", TableRole::Bridge, TableDesign::new());
+                let bridge_id = bridge.id;
+                dim_model.databases[0].schemas[0].tables.push(fact);
+                dim_model.databases[0].schemas[0].tables.push(dim_t);
+                dim_model.databases[0].schemas[0].tables.push(bridge);
+                let dim_model_id = dim_model.id;
+                dim_ws.models.push(dim_model);
+                let mut dim_diag = DiagramDoc::new("星型模型图", Some(dim_model_id));
+                let f_item = dim_diag.alloc_id();
+                dim_diag.items.push(DiagramItemDoc::Table {
+                    id: f_item,
+                    model_id: dim_model_id,
+                    table_id: fact_id,
+                    rect: Rect::new(48.0, 72.0, 180.0, 96.0),
+                    color: None,
+                    bold_border: false,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                let d_item = dim_diag.alloc_id();
+                dim_diag.items.push(DiagramItemDoc::Table {
+                    id: d_item,
+                    model_id: dim_model_id,
+                    table_id: dim_t_id,
+                    rect: Rect::new(48.0, 184.0, 180.0, 96.0),
+                    color: None,
+                    bold_border: false,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                let b_item = dim_diag.alloc_id();
+                dim_diag.items.push(DiagramItemDoc::Table {
+                    id: b_item,
+                    model_id: dim_model_id,
+                    table_id: bridge_id,
+                    rect: Rect::new(48.0, 296.0, 180.0, 96.0),
+                    color: None,
+                    bold_border: false,
+                    style_override: None,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 0,
+                });
+                dim_ws.diagrams.push(dim_diag);
+                let mut dim_ws_disk = dim_ws.clone();
+                let dim_path = internal_workspace_path(dim_ws.id);
+                save_workspace(&dim_path, &mut dim_ws_disk).unwrap();
+                dispatch(
+                    &mut cx,
+                    Box::new(naviduck_er::OpenWorkspaceFile { path: dim_path }),
+                );
+                cx.run_until_parked();
+                cx.update_window(handle, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("er-ws-cat-diagram", cx);
+                    window.render_frame(cx);
+                    window.click(("er-ws-detail-row", 0usize), cx);
+                    window.press("enter", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-diagram-dimensional-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-diagram-dimensional-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Model Workspace recovery dialog snapshot
+                let mut rec_ws = WorkspaceDoc::new("崩溃前未保存模型");
+                rec_ws.autosave = Some(naviduck_er::document::AutosaveMeta {
+                    source_path: None,
+                    is_external: false,
+                    on_quit: false,
+                    saved_at: "2026-12-20 11:30:00".into(),
+                    saved_at_ms: i64::MAX / 2,
+                    open_tabs: Vec::new(),
+                    active_tab: 0,
+                    selected: None,
+                });
+                naviduck_er::recovery::write_snapshot(&rec_ws);
+                cx.update_window(handle, |_, window, cx| {
+                    naviduck_er::check_recovery(window, cx, |_, _, _| {});
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot(&mut cx, "m7-model-recovery-dialog-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot(&mut cx, "m7-model-recovery-dialog-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+                naviduck_er::recovery::forget(rec_ws.id);
             }
         }
 

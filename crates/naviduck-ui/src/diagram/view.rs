@@ -862,6 +862,24 @@ impl DiagramView {
                     line_height: conn.font_size + 3.0,
                 });
             }
+            if let Some(start_lbl) = conn.start_label.as_deref().filter(|s| !s.is_empty()) {
+                let p0 = pts[0];
+                scene.push(SceneItem::Text {
+                    origin: Point::new(p0.x + 4.0, p0.y - conn.font_size - 2.0),
+                    text: start_lbl.to_string(),
+                    style: TextStyle::new(conn.font_size, theme.text),
+                    line_height: conn.font_size + 3.0,
+                });
+            }
+            if let Some(end_lbl) = conn.end_label.as_deref().filter(|s| !s.is_empty()) {
+                let pn = pts[n - 1];
+                scene.push(SceneItem::Text {
+                    origin: Point::new(pn.x + 4.0, pn.y - conn.font_size - 2.0),
+                    text: end_lbl.to_string(),
+                    style: TextStyle::new(conn.font_size, theme.text),
+                    line_height: conn.font_size + 3.0,
+                });
+            }
         }
 
         // Draw remaining items (cards, notes, images, shapes).
@@ -877,6 +895,11 @@ impl DiagramView {
                     } else {
                         card.header_color.unwrap_or(theme.card_header)
                     };
+                    let header_fg = Rgba::from_hsla(contrasting_label(
+                        (!self.monochrome).then_some(header_bg),
+                        self.monochrome,
+                        theme.title.to_hsla(),
+                    ));
                     scene.push(SceneItem::Rect {
                         rect: card.rect,
                         fill: theme.card,
@@ -895,18 +918,23 @@ impl DiagramView {
                         radius: 4.0,
                     });
                     let title_style =
-                        TextStyle::new(tokens::font::SIZE_BODY.value(), theme.title).bold();
+                        TextStyle::new(tokens::font::SIZE_BODY.value(), header_fg).bold();
+                    let badge_reserve = if card.badge.is_some() { 42.0 } else { 0.0 };
                     let fitted = cache.fit(
                         window,
                         &card.title,
                         &title_style,
-                        (card.rect.width - pad * 2.0).max(16.0),
+                        (card.rect.width - pad * 2.0 - badge_reserve).max(16.0),
                         rem,
                         zoom,
                     );
+                    let title_text = match &card.badge {
+                        Some(b) if !b.is_empty() => format!("[{b}] {}", fitted.text),
+                        _ => fitted.text,
+                    };
                     scene.push(SceneItem::Text {
-                        origin: Point::new(card.rect.x + pad, card.rect.y + 4.0),
-                        text: fitted.text,
+                        origin: Point::new(card.rect.x + pad, card.rect.y + 3.0),
+                        text: title_text,
                         style: title_style,
                         line_height: header_h - 4.0,
                     });
@@ -918,9 +946,18 @@ impl DiagramView {
                             if y + row_h > card.rect.bottom() {
                                 break;
                             }
+                            let prefix = if row.is_pk {
+                                "PK "
+                            } else if row.is_fk {
+                                "FK "
+                            } else if row.is_index {
+                                "• "
+                            } else {
+                                ""
+                            };
                             let label = match &row.detail {
-                                Some(d) if !d.is_empty() => format!("{}  {d}", row.text),
-                                _ => row.text.clone(),
+                                Some(d) if !d.is_empty() => format!("{prefix}{}  {d}", row.text),
+                                _ => format!("{prefix}{}", row.text),
                             };
                             let fitted = cache.fit(
                                 window,
@@ -931,7 +968,7 @@ impl DiagramView {
                                 zoom,
                             );
                             scene.push(SceneItem::Text {
-                                origin: Point::new(card.rect.x + pad, y + 2.0),
+                                origin: Point::new(card.rect.x + pad, y),
                                 text: fitted.text,
                                 style: row_style,
                                 line_height: row_h,

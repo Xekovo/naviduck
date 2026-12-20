@@ -224,6 +224,8 @@ pub struct Settings {
 
     /// Auto recovery page (F-PREF-008): seconds between autosaves; `None` is "Never"
     pub autosave_secs: Option<u32>,
+    /// Auto recovery page (F-PREF-008): seconds between model workspace autosaves; `None` is "Never"
+    pub model_autosave_secs: Option<u32>,
 
     pub history_header: HistoryHeader,
 
@@ -290,6 +292,7 @@ impl Default for Settings {
             outline_system_objects: false,
             auto_select_first: true,
             autosave_secs: Some(30),
+            model_autosave_secs: Some(30),
             history_header: HistoryHeader::default(),
             log_dir: None,
             diagnostic_log: false,

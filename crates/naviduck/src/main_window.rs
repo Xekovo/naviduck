@@ -69,6 +69,8 @@ pub struct MainWindow {
     pending: Vec<ObjectRef>,
     /// What focus mode hid, restored when it ends
     focus_mode: Option<FocusRestore>,
+    /// What diagram presentation mode hid, restored when it ends
+    presentation_restore: Option<FocusRestore>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -197,6 +199,9 @@ impl MainWindow {
             cx.observe(&naviduck_navigator::snippet_form_entity(cx), |_, _, cx| {
                 cx.notify()
             }),
+            cx.observe_global_in::<naviduck_ui::tabs::ActiveMenu>(window, |this, window, cx| {
+                this.sync_presentation(window, cx);
+            }),
             cx.subscribe_in(
                 &Sessions::global(cx),
                 window,
@@ -260,6 +265,7 @@ impl MainWindow {
             closing_popped: Default::default(),
             pending: Vec::new(),
             focus_mode: None,
+            presentation_restore: None,
             _subscriptions: subs,
         }
     }
@@ -282,14 +288,62 @@ impl MainWindow {
         self.add_editor(panel_handle(log), window, cx);
     }
 
-    /// Auto recovery (F-APP-016): offers editors left unsaved by a crash.
+    /// Auto recovery (F-APP-016 / F-PREF-008): offers unsaved queries then model workspaces.
     pub fn check_recovery(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let main = cx.entity().downgrade();
-        naviduck_query::check_recovery(window, cx, move |editor, window, cx| {
-            let _ = main.update(cx, |this, cx| {
-                this.add_editor(panel_handle(editor), window, cx)
+        let main_er = cx.entity().downgrade();
+        let after = move |window: &mut Window, cx: &mut App| {
+            naviduck_er::check_recovery(window, cx, move |ws, window, cx| {
+                let _ =
+                    main_er.update(cx, |this, cx| this.add_editor(panel_handle(ws), window, cx));
             });
-        });
+        };
+        naviduck_query::check_recovery_then(
+            window,
+            cx,
+            move |editor, window, cx| {
+                let _ = main.update(cx, |this, cx| {
+                    this.add_editor(panel_handle(editor), window, cx)
+                });
+            },
+            after,
+        );
+    }
+
+    fn sync_presentation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let menu = naviduck_ui::tabs::active_menu(cx);
+        let active_in_main = menu.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace
+            && menu.model.presentation
+            && naviduck_ui::tabs::active(cx).is_some_and(|id| !self.popped.contains_key(&id));
+        let docks = [DockPlacement::Left, DockPlacement::Right];
+        if active_in_main && self.presentation_restore.is_none() {
+            let dock = self.dock.read(cx);
+            let r = FocusRestore {
+                navigator: dock.is_dock_open(DockPlacement::Left),
+                info: dock.is_dock_open(DockPlacement::Right),
+                fullscreen: window.is_fullscreen(),
+            };
+            for placement in docks {
+                if self.dock.read(cx).is_dock_open(placement) {
+                    self.toggle_dock(placement, window, cx);
+                }
+            }
+            if !r.fullscreen {
+                window.toggle_fullscreen();
+            }
+            self.presentation_restore = Some(r);
+            cx.notify();
+        } else if !active_in_main && let Some(r) = self.presentation_restore.take() {
+            for (placement, open) in docks.into_iter().zip([r.navigator, r.info]) {
+                if open && !self.dock.read(cx).is_dock_open(placement) {
+                    self.toggle_dock(placement, window, cx);
+                }
+            }
+            if !r.fullscreen && window.is_fullscreen() {
+                window.toggle_fullscreen();
+            }
+            cx.notify();
+        }
     }
 
     /// Startup screen (F-APP-012): reopens the configured tabs, connecting as needed.
@@ -1427,43 +1481,49 @@ impl Render for MainWindow {
             }));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;
-        root.child(
-            TitleBar::new().child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .justify_center()
-                    .text_color(p.label)
-                    .child("Naviduck"),
-            ),
-        )
-        .when_some(self.menu_bar.as_ref(), |r, menu_bar| {
-            r.child(
-                div()
-                    .w_full()
-                    .min_w_0()
-                    .h(tokens::menubar::HEIGHT.rems())
-                    .flex_none()
-                    .border_b_1()
-                    .border_color(p.separator)
-                    .child(menu_bar.clone()),
+        if self.presentation_restore.is_some()
+            && let Some(panel) = naviduck_er::workspace::active_workspace_panel(cx)
+        {
+            root.child(div().flex_1().min_h_0().size_full().child(panel))
+        } else {
+            root.child(
+                TitleBar::new().child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .justify_center()
+                        .text_color(p.label)
+                        .child("Naviduck"),
+                ),
             )
-        })
-        .when(self.state.show_toolbar, |r| {
-            r.child(self.render_toolbar(cx))
-        })
-        .child(div().flex_1().min_h_0().child(self.dock.clone()))
-        .when(self.state.show_status_bar, |r| {
-            r.child(
-                StatusBar::new()
-                    .h(tokens::statusbar::HEIGHT.rems())
-                    .pl(tokens::statusbar::TEXT_INSET_X.rems())
-                    .text_size(tokens::font::SIZE_SMALL.rems())
-                    .text_color(p.label_secondary)
-                    .left(status),
-            )
-        })
-        .child(naviduck_navigator::snippet_form(cx))
+            .when_some(self.menu_bar.as_ref(), |r, menu_bar| {
+                r.child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .h(tokens::menubar::HEIGHT.rems())
+                        .flex_none()
+                        .border_b_1()
+                        .border_color(p.separator)
+                        .child(menu_bar.clone()),
+                )
+            })
+            .when(self.state.show_toolbar, |r| {
+                r.child(self.render_toolbar(cx))
+            })
+            .child(div().flex_1().min_h_0().child(self.dock.clone()))
+            .when(self.state.show_status_bar, |r| {
+                r.child(
+                    StatusBar::new()
+                        .h(tokens::statusbar::HEIGHT.rems())
+                        .pl(tokens::statusbar::TEXT_INSET_X.rems())
+                        .text_size(tokens::font::SIZE_SMALL.rems())
+                        .text_color(p.label_secondary)
+                        .left(status),
+                )
+            })
+            .child(naviduck_navigator::snippet_form(cx))
+        }
     }
 }
 

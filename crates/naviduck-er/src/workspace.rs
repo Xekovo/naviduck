@@ -34,6 +34,7 @@ use crate::actions::{
 };
 use crate::diagram_editor::DiagramEditorView;
 use crate::dialogs::{NewModelDialog, ask_name};
+use crate::dictionary::DictionaryEditorView;
 use crate::document::diagram::DiagramDoc;
 use crate::document::search::{SearchFilter, SearchMatchMode};
 use crate::document::store::{
@@ -127,7 +128,7 @@ pub enum WorkspaceItemRef {
 enum OpenInnerTab {
     Model(Uuid, Entity<ModelEditorView>),
     Diagram(Uuid, Entity<DiagramEditorView>),
-    Dictionary(Uuid),
+    Dictionary(Uuid, Entity<DictionaryEditorView>),
 }
 
 impl OpenInnerTab {
@@ -135,7 +136,7 @@ impl OpenInnerTab {
         match self {
             Self::Model(id, _) => WorkspaceItemRef::Model(*id),
             Self::Diagram(id, _) => WorkspaceItemRef::Diagram(*id),
-            Self::Dictionary(id) => WorkspaceItemRef::Dictionary(*id),
+            Self::Dictionary(id, _) => WorkspaceItemRef::Dictionary(*id),
         }
     }
 }
@@ -274,6 +275,45 @@ impl ModelWorkspacePanel {
         Ok(Self::with_store(store, window, cx))
     }
 
+    pub fn restore_from_autosave(
+        mut doc: WorkspaceDoc,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        let meta = doc.autosave.take();
+        let (path, is_external) = meta
+            .as_ref()
+            .map(|m| (m.source_path.clone(), m.is_external))
+            .unwrap_or((None, false));
+        let store = cx.new(|_| {
+            let mut st = WorkspaceStore::new(doc, path, is_external);
+            st.dirty = true;
+            st
+        });
+        let panel = Self::with_store(store, window, cx);
+        if let Some(meta) = meta {
+            panel.update(cx, |this, cx| {
+                for tab in meta.open_tabs {
+                    this.open_item(crate::recovery::from_tab_ref(tab), window, cx);
+                }
+                if meta.active_tab <= this.inner_tabs.len() {
+                    this.active_tab = meta.active_tab;
+                }
+                this.selected = meta.selected.map(crate::recovery::from_tab_ref);
+                this.sync_menu_surface(cx);
+                cx.notify();
+            });
+        }
+        panel
+    }
+
+    pub(crate) fn autosave_view_state(
+        &self,
+    ) -> (Vec<WorkspaceItemRef>, usize, Option<WorkspaceItemRef>) {
+        let tabs = self.inner_tabs.iter().map(OpenInnerTab::item_ref).collect();
+        (tabs, self.active_tab, self.selected)
+    }
+
     pub fn with_store(
         store: Entity<WorkspaceStore>,
         window: &mut Window,
@@ -301,6 +341,10 @@ impl ModelWorkspacePanel {
                 |this: &mut Self, _, ev: &WorkspaceStoreEvent, window, cx| match ev {
                     WorkspaceStoreEvent::Changed => {
                         this.prune_closed_or_deleted_tabs(cx);
+                        this.sync_menu_surface(cx);
+                        cx.notify();
+                    }
+                    WorkspaceStoreEvent::PresentationChanged => {
                         this.sync_menu_surface(cx);
                         cx.notify();
                     }
@@ -372,6 +416,21 @@ impl ModelWorkspacePanel {
             })
     }
 
+    pub fn active_dictionary_editor(&self) -> Option<Entity<DictionaryEditorView>> {
+        self.active_tab
+            .checked_sub(1)
+            .and_then(|ix| self.inner_tabs.get(ix))
+            .and_then(|t| match t {
+                OpenInnerTab::Dictionary(_, view) => Some(view.clone()),
+                _ => None,
+            })
+    }
+
+    pub fn is_presentation_mode(&self, cx: &App) -> bool {
+        self.active_diagram_editor()
+            .is_some_and(|d| d.read(cx).presentation_mode)
+    }
+
     fn sync_menu_surface(&self, cx: &mut Context<Self>) {
         if !self.active_in_dock {
             return;
@@ -381,9 +440,11 @@ impl ModelWorkspacePanel {
         let model_menu = if let Some(diag_ent) = self.active_diagram_editor() {
             let did = diag_ent.read(cx).diagram_id;
             let show_props = diag_ent.read(cx).show_properties;
+            let presentation = diag_ent.read(cx).presentation_mode;
             let d = doc.diagram(did);
             tabs::ModelMenu {
                 active_diagram: true,
+                presentation,
                 show_grid: d.is_some_and(|x| x.show_grid),
                 show_page_borders: d.is_some_and(|x| x.show_page_borders),
                 snap_to_grid: d.is_some_and(|x| x.snap_to_grid),
@@ -397,6 +458,7 @@ impl ModelWorkspacePanel {
             };
             tabs::ModelMenu {
                 active_diagram: false,
+                presentation: false,
                 show_grid: false,
                 show_page_borders: false,
                 snap_to_grid: false,
@@ -411,7 +473,7 @@ impl ModelWorkspacePanel {
         self.inner_tabs.retain(|t| match t {
             OpenInnerTab::Model(id, _) => doc.model(*id).is_some(),
             OpenInnerTab::Diagram(id, _) => doc.diagram(*id).is_some(),
-            OpenInnerTab::Dictionary(id) => doc.dictionary(*id).is_some(),
+            OpenInnerTab::Dictionary(id, _) => doc.dictionary(*id).is_some(),
         });
         if self.active_tab > self.inner_tabs.len() {
             self.active_tab = self.inner_tabs.len();
@@ -451,7 +513,8 @@ impl ModelWorkspacePanel {
                 if self.store.read(cx).doc.dictionary(id).is_none() {
                     return;
                 }
-                OpenInnerTab::Dictionary(id)
+                let editor = cx.new(|cx| DictionaryEditorView::new(store, id, window, cx));
+                OpenInnerTab::Dictionary(id, editor)
             }
         };
         self.inner_tabs.push(new_tab);
@@ -745,6 +808,7 @@ impl ModelWorkspacePanel {
             let mut doc = self.store.read(cx).doc.clone();
             match save_workspace(&path, &mut doc) {
                 Ok(()) => {
+                    crate::recovery::forget(doc.id);
                     self.store.update(cx, |st, cx| {
                         st.mark_saved(path, is_external, cx);
                     });
@@ -801,6 +865,7 @@ impl ModelWorkspacePanel {
                 let path = internal_workspace_path(doc.id);
                 match save_workspace(&path, &mut doc) {
                     Ok(()) => {
+                        crate::recovery::forget(doc.id);
                         store.update(cx, |st, cx| {
                             st.doc.name = next_name;
                             st.mark_saved(path, false, cx);
@@ -845,6 +910,7 @@ impl ModelWorkspacePanel {
                 let mut doc = store.read(cx).doc.clone();
                 match save_workspace(&path, &mut doc) {
                     Ok(()) => {
+                        crate::recovery::forget(doc.id);
                         store.update(cx, |st, cx| st.mark_saved(path, true, cx));
                         window.push_notification(t!("er.workspace.saved").to_string(), cx);
                     }
@@ -884,6 +950,7 @@ impl ModelWorkspacePanel {
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
                             let _ = wd.update(cx, |this, cx| {
+                                crate::recovery::forget(this.store.read(cx).doc.id);
                                 this.closing_confirmed = true;
                                 cx.notify();
                             });
@@ -1593,7 +1660,7 @@ impl Render for ModelWorkspacePanel {
                         .unwrap_or_else(|| "Diagram".into()),
                     "workflow",
                 ),
-                OpenInnerTab::Dictionary(id) => (
+                OpenInnerTab::Dictionary(id, _) => (
                     doc.dictionary(*id)
                         .map(|d| d.name.clone())
                         .unwrap_or_else(|| "Dictionary".into()),
@@ -1612,32 +1679,9 @@ impl Render for ModelWorkspacePanel {
             None => self.render_overview(cx).into_any_element(),
             Some(OpenInnerTab::Model(_, view)) => view.clone().into_any_element(),
             Some(OpenInnerTab::Diagram(_, view)) => view.clone().into_any_element(),
-            Some(OpenInnerTab::Dictionary(id)) => {
-                let name = doc
-                    .dictionary(*id)
-                    .map(|d| d.name.clone())
-                    .unwrap_or_default();
-                v_flex()
-                    .flex_1()
-                    .size_full()
-                    .items_center()
-                    .justify_center()
-                    .p_6()
-                    .gap_2()
-                    .child(
-                        lucide("file-text")
-                            .size(tokens::Pt(32.).rems())
-                            .text_color(p.icon_teal),
-                    )
-                    .child(
-                        div()
-                            .text_size(tokens::font::SIZE_BODY.rems())
-                            .text_color(p.label_secondary)
-                            .child(t!("er.workspace.dictionary_stub", name = name).to_string()),
-                    )
-                    .into_any_element()
-            }
+            Some(OpenInnerTab::Dictionary(_, view)) => view.clone().into_any_element(),
         };
+        let presentation_mode = self.is_presentation_mode(cx);
 
         v_flex()
             .id("model-workspace-panel")
@@ -1712,106 +1756,111 @@ impl Render for ModelWorkspacePanel {
                     cx.stop_propagation();
                 }
             }))
-            .child(
-                h_flex()
-                    .h(tokens::model::WORKSPACE_TOPBAR_HEIGHT.rems())
-                    .flex_shrink_0()
-                    .px_2()
-                    .gap_2()
-                    .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(p.separator)
-                    .bg(p.control_bg)
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .items_center()
-                            .flex_shrink_0()
-                            .child(
-                                Button::new("er-ws-new-model")
-                                    .xsmall()
-                                    .outline()
-                                    .icon(lucide("boxes"))
-                                    .label(t!("er.workspace.new_model").to_string())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.new_model_dialog(window, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("er-ws-new-diagram")
-                                    .xsmall()
-                                    .outline()
-                                    .icon(lucide("workflow"))
-                                    .label(t!("er.workspace.new_diagram").to_string())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.new_diagram_dialog(window, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("er-ws-new-dict")
-                                    .xsmall()
-                                    .ghost()
-                                    .icon(lucide("file-text"))
-                                    .label(t!("er.workspace.new_dictionary").to_string())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.new_dictionary_dialog(window, cx);
-                                    })),
-                            )
-                            .when(active_tab == 0, |bar| {
-                                bar.child(
-                                    div()
-                                        .h(tokens::Pt(16.).rems())
-                                        .w(tokens::Pt(1.).rems())
-                                        .mx_0p5()
-                                        .bg(p.separator),
+            .when(!presentation_mode, |root| {
+                root.child(
+                    h_flex()
+                        .h(tokens::model::WORKSPACE_TOPBAR_HEIGHT.rems())
+                        .flex_shrink_0()
+                        .px_2()
+                        .gap_2()
+                        .items_center()
+                        .justify_between()
+                        .border_b_1()
+                        .border_color(p.separator)
+                        .bg(p.control_bg)
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .flex_shrink_0()
+                                .child(
+                                    Button::new("er-ws-new-model")
+                                        .xsmall()
+                                        .outline()
+                                        .icon(lucide("boxes"))
+                                        .label(t!("er.workspace.new_model").to_string())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.new_model_dialog(window, cx);
+                                        })),
                                 )
-                                .children(
-                                    [
-                                        (
-                                            WorkspaceCategory::All,
-                                            "er-ws-cat-all",
-                                            t!("er.workspace.filter_all").to_string(),
-                                        ),
-                                        (
-                                            WorkspaceCategory::Model,
-                                            "er-ws-cat-model",
-                                            t!("er.workspace.filter_model").to_string(),
-                                        ),
-                                        (
-                                            WorkspaceCategory::Diagram,
-                                            "er-ws-cat-diagram",
-                                            t!("er.workspace.filter_diagram").to_string(),
-                                        ),
-                                        (
-                                            WorkspaceCategory::Dictionary,
-                                            "er-ws-cat-dict",
-                                            t!("er.workspace.filter_dictionary").to_string(),
-                                        ),
-                                    ]
-                                    .into_iter()
-                                    .map(|(cat, id, lbl)| {
-                                        let active = self.category == cat;
-                                        Button::new(id)
-                                            .xsmall()
-                                            .map(|b| if active { b.primary() } else { b.ghost() })
-                                            .label(lbl)
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.set_category(cat, cx);
-                                            }))
-                                    }),
+                                .child(
+                                    Button::new("er-ws-new-diagram")
+                                        .xsmall()
+                                        .outline()
+                                        .icon(lucide("workflow"))
+                                        .label(t!("er.workspace.new_diagram").to_string())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.new_diagram_dialog(window, cx);
+                                        })),
                                 )
-                            }),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_end()
-                            .gap_1()
-                            .items_center()
-                            .when(active_tab == 0, |right| {
-                                right
+                                .child(
+                                    Button::new("er-ws-new-dict")
+                                        .xsmall()
+                                        .ghost()
+                                        .icon(lucide("file-text"))
+                                        .label(t!("er.workspace.new_dictionary").to_string())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.new_dictionary_dialog(window, cx);
+                                        })),
+                                )
+                                .when(active_tab == 0, |bar| {
+                                    bar.child(
+                                        div()
+                                            .h(tokens::Pt(16.).rems())
+                                            .w(tokens::Pt(1.).rems())
+                                            .mx_0p5()
+                                            .bg(p.separator),
+                                    )
+                                    .children(
+                                        [
+                                            (
+                                                WorkspaceCategory::All,
+                                                "er-ws-cat-all",
+                                                t!("er.workspace.filter_all").to_string(),
+                                            ),
+                                            (
+                                                WorkspaceCategory::Model,
+                                                "er-ws-cat-model",
+                                                t!("er.workspace.filter_model").to_string(),
+                                            ),
+                                            (
+                                                WorkspaceCategory::Diagram,
+                                                "er-ws-cat-diagram",
+                                                t!("er.workspace.filter_diagram").to_string(),
+                                            ),
+                                            (
+                                                WorkspaceCategory::Dictionary,
+                                                "er-ws-cat-dict",
+                                                t!("er.workspace.filter_dictionary").to_string(),
+                                            ),
+                                        ]
+                                        .into_iter()
+                                        .map(
+                                            |(cat, id, lbl)| {
+                                                let active = self.category == cat;
+                                                Button::new(id)
+                                                    .xsmall()
+                                                    .map(|b| {
+                                                        if active { b.primary() } else { b.ghost() }
+                                                    })
+                                                    .label(lbl)
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.set_category(cat, cx);
+                                                    }))
+                                            },
+                                        ),
+                                    )
+                                }),
+                        )
+                        .child(
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_end()
+                                .gap_1()
+                                .items_center()
+                                .when(active_tab == 0, |right| {
+                                    right
                                     .child(
                                         Button::new("er-ws-view-detail")
                                             .xsmall()
@@ -1869,108 +1918,109 @@ impl Render for ModelWorkspacePanel {
                                                 },
                                             )),
                                     )
-                            })
-                            .child(
-                                Button::new("er-ws-save")
-                                    .xsmall()
-                                    .flex_shrink_0()
-                                    .ghost()
-                                    .icon(lucide("save"))
-                                    .tooltip(t!("er.workspace.save").to_string())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.save(window, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("er-ws-toggle-props")
-                                    .xsmall()
-                                    .flex_shrink_0()
-                                    .map(|b| {
-                                        if self.show_properties {
-                                            b.primary()
-                                        } else {
-                                            b.ghost()
-                                        }
-                                    })
-                                    .icon(lucide("panel-right"))
-                                    .tooltip(t!("er.workspace.prop_title").to_string())
-                                    .on_click(cx.listener(|_this, _, window, cx| {
-                                        window.dispatch_action(Box::new(ToggleProperties), cx);
-                                    })),
-                            ),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .id("er-ws-inner-tabs")
-                    .h(tokens::result::TAB_HEIGHT.rems())
-                    .flex_shrink_0()
-                    .px_2()
-                    .gap_1()
-                    .items_center()
-                    .border_b_1()
-                    .border_color(p.separator)
-                    .bg(p.control_bg)
-                    .children(inner_tab_chips.into_iter().map(|(ix, label, icon)| {
-                        let active = active_tab == ix;
-                        h_flex()
-                            .id(("er-ws-inner-tab", ix))
-                            .test_support()
-                            .h(tokens::Pt(22.).rems())
-                            .px_2()
-                            .gap_1()
-                            .items_center()
-                            .rounded_sm()
-                            .bg(if active {
-                                p.chrome_active
-                            } else {
-                                p.control_bg
-                            })
-                            .hover(|s| if active { s } else { s.bg(p.fill) })
-                            .cursor_pointer()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.active_tab = ix;
-                                    this.sync_menu_surface(cx);
-                                    cx.notify();
-                                }),
-                            )
-                            .on_mouse_down(
-                                MouseButton::Middle,
-                                cx.listener(move |this, _, _, cx| {
-                                    if ix > 0 {
-                                        this.close_inner_tab(ix, cx);
-                                    }
-                                }),
-                            )
-                            .child(lucide(icon).size(tokens::Pt(12.).rems()))
-                            .child(
-                                div()
-                                    .max_w(tokens::Pt(140.).rems())
-                                    .min_w_0()
-                                    .text_size(tokens::font::SIZE_SMALL.rems())
-                                    .child(truncated(("er-ws-tab-lbl", ix), label)),
-                            )
-                            .when(ix > 0, |chip| {
-                                chip.child(
-                                    div()
-                                        .id(("er-ws-tab-close", ix))
-                                        .p_0p5()
-                                        .rounded_sm()
-                                        .hover(|s| s.bg(p.fill))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                this.close_inner_tab(ix, cx);
-                                            }),
-                                        )
-                                        .child(lucide("x").size(tokens::Pt(11.).rems())),
+                                })
+                                .child(
+                                    Button::new("er-ws-save")
+                                        .xsmall()
+                                        .flex_shrink_0()
+                                        .ghost()
+                                        .icon(lucide("save"))
+                                        .tooltip(t!("er.workspace.save").to_string())
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.save(window, cx);
+                                        })),
                                 )
-                            })
-                    })),
-            )
+                                .child(
+                                    Button::new("er-ws-toggle-props")
+                                        .xsmall()
+                                        .flex_shrink_0()
+                                        .map(|b| {
+                                            if self.show_properties {
+                                                b.primary()
+                                            } else {
+                                                b.ghost()
+                                            }
+                                        })
+                                        .icon(lucide("panel-right"))
+                                        .tooltip(t!("er.workspace.prop_title").to_string())
+                                        .on_click(cx.listener(|_this, _, window, cx| {
+                                            window.dispatch_action(Box::new(ToggleProperties), cx);
+                                        })),
+                                ),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .id("er-ws-inner-tabs")
+                        .h(tokens::result::TAB_HEIGHT.rems())
+                        .flex_shrink_0()
+                        .px_2()
+                        .gap_1()
+                        .items_center()
+                        .border_b_1()
+                        .border_color(p.separator)
+                        .bg(p.control_bg)
+                        .children(inner_tab_chips.into_iter().map(|(ix, label, icon)| {
+                            let active = active_tab == ix;
+                            h_flex()
+                                .id(("er-ws-inner-tab", ix))
+                                .test_support()
+                                .h(tokens::Pt(22.).rems())
+                                .px_2()
+                                .gap_1()
+                                .items_center()
+                                .rounded_sm()
+                                .bg(if active {
+                                    p.chrome_active
+                                } else {
+                                    p.control_bg
+                                })
+                                .hover(|s| if active { s } else { s.bg(p.fill) })
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.active_tab = ix;
+                                        this.sync_menu_surface(cx);
+                                        cx.notify();
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Middle,
+                                    cx.listener(move |this, _, _, cx| {
+                                        if ix > 0 {
+                                            this.close_inner_tab(ix, cx);
+                                        }
+                                    }),
+                                )
+                                .child(lucide(icon).size(tokens::Pt(12.).rems()))
+                                .child(
+                                    div()
+                                        .max_w(tokens::Pt(140.).rems())
+                                        .min_w_0()
+                                        .text_size(tokens::font::SIZE_SMALL.rems())
+                                        .child(truncated(("er-ws-tab-lbl", ix), label)),
+                                )
+                                .when(ix > 0, |chip| {
+                                    chip.child(
+                                        div()
+                                            .id(("er-ws-tab-close", ix))
+                                            .p_0p5()
+                                            .rounded_sm()
+                                            .hover(|s| s.bg(p.fill))
+                                            .on_mouse_down(
+                                                MouseButton::Left,
+                                                cx.listener(move |this, _, _, cx| {
+                                                    cx.stop_propagation();
+                                                    this.close_inner_tab(ix, cx);
+                                                }),
+                                            )
+                                            .child(lucide("x").size(tokens::Pt(11.).rems())),
+                                    )
+                                })
+                        })),
+                )
+            })
             .child(div().flex_1().min_h_0().size_full().child(active_child))
             .into_any_element()
     }

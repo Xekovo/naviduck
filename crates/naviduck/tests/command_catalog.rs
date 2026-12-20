@@ -32,9 +32,10 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     });
 
     let commands = read_commands(cx);
+    let expected = if cfg!(target_os = "macos") { 149 } else { 148 };
     assert_eq!(
         commands.len(),
-        143,
+        expected,
         "update this count deliberately when adding or removing a built-in command"
     );
     let ids: HashSet<_> = commands.iter().map(|command| command.id.as_str()).collect();

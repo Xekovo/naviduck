@@ -67,6 +67,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-0", er::ResetZoom, Some("DiagramView")),
         KeyBinding::new("cmd-=", er::ZoomIn, Some("DiagramView")),
         KeyBinding::new("cmd--", er::ZoomOut, Some("DiagramView")),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-p", er::PrintDiagram, Some("DiagramView")),
         KeyBinding::new("shift-cmd-c", OpenConsole, None),
         KeyBinding::new("shift-cmd-h", OpenHistoryLog, None),
         KeyBinding::new(
@@ -261,7 +263,7 @@ fn model_menu(show_properties: bool) -> Menu {
 }
 
 fn diagram_menu(model: naviduck_ui::tabs::ModelMenu) -> Menu {
-    Menu::new(t!("menu.diagram").to_string()).items([
+    let mut items = vec![
         MenuItem::action(t!("menu.auto_layout").to_string(), er::AutoLayout),
         MenuItem::action(
             t!("menu.auto_layout_options").to_string(),
@@ -287,6 +289,51 @@ fn diagram_menu(model: naviduck_ui::tabs::ModelMenu) -> Menu {
         MenuItem::action(t!("menu.zoom_in").to_string(), er::ZoomIn),
         MenuItem::action(t!("menu.zoom_out").to_string(), er::ZoomOut),
         MenuItem::action(t!("menu.actual_size").to_string(), er::ResetZoom),
+        MenuItem::separator(),
+        MenuItem::submenu(diagram_export_menu(
+            t!("menu.export_diagram_to").to_string(),
+            true,
+        )),
+        MenuItem::action(
+            t!("menu.fullscreen_preview").to_string(),
+            er::ToggleDiagramPresentation,
+        ),
+    ];
+    if cfg!(target_os = "macos") {
+        items.push(MenuItem::separator());
+        items.push(MenuItem::action(
+            t!("menu.print").to_string(),
+            er::PrintDiagram,
+        ));
+    }
+    Menu::new(t!("menu.diagram").to_string()).items(items)
+}
+
+fn diagram_export_menu(title: String, enabled: bool) -> Menu {
+    let item = |label: String, action: Box<dyn gpui_kit::Action>| MenuItem::Action {
+        name: label.into(),
+        action,
+        os_action: None,
+        checked: false,
+        disabled: !enabled,
+    };
+    Menu::new(title).items([
+        item(
+            t!("menu.export_png").to_string(),
+            Box::new(er::ExportDiagramPng),
+        ),
+        item(
+            t!("menu.export_svg").to_string(),
+            Box::new(er::ExportDiagramSvg),
+        ),
+        item(
+            t!("menu.export_jpg").to_string(),
+            Box::new(er::ExportDiagramJpg),
+        ),
+        item(
+            t!("menu.export_pdf").to_string(),
+            Box::new(er::ExportDiagramPdf),
+        ),
     ])
 }
 
@@ -399,71 +446,92 @@ pub fn set_menus(cx: &mut App) {
         Menu::new("Naviduck").items(app_items),
         Menu::new(t!("menu.file").to_string()).items(with_plugin_items(
             "file",
-            vec![
-                MenuItem::submenu(Menu::new(t!("menu.new").to_string()).items([
-                    MenuItem::submenu(new_connection),
-                    MenuItem::action(t!("menu.connection").to_string() + "…", NewConnection),
-                    MenuItem::separator(),
-                    MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
+            {
+                let mut file_items = vec![
+                    MenuItem::submenu(Menu::new(t!("menu.new").to_string()).items([
+                        MenuItem::submenu(new_connection),
+                        MenuItem::action(t!("menu.connection").to_string() + "…", NewConnection),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
+                        MenuItem::action(
+                            t!("menu.new_model_workspace").to_string(),
+                            NewModelWorkspace,
+                        ),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("menu.group").to_string(), NewGroup),
+                    ])),
+                    MenuItem::submenu(Menu::new(t!("menu.open_external").to_string()).items([
+                        MenuItem::action(
+                            t!("menu.open_external_query").to_string(),
+                            OpenExternalQuery,
+                        ),
+                        MenuItem::action(
+                            t!("menu.open_external_model").to_string(),
+                            OpenExternalModel,
+                        ),
+                    ])),
+                    MenuItem::submenu(recent_menu(cx)),
+                    MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
+                    MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
                     MenuItem::action(
-                        t!("menu.new_model_workspace").to_string(),
-                        NewModelWorkspace,
+                        t!("menu.import_wizard").to_string(),
+                        OpenImportWizard::default(),
+                    ),
+                    MenuItem::action(
+                        t!("menu.export_wizard").to_string(),
+                        OpenExportWizard::default(),
                     ),
                     MenuItem::separator(),
-                    MenuItem::action(t!("menu.group").to_string(), NewGroup),
-                ])),
-                MenuItem::submenu(Menu::new(t!("menu.open_external").to_string()).items([
-                    MenuItem::action(
-                        t!("menu.open_external_query").to_string(),
-                        OpenExternalQuery,
-                    ),
-                    MenuItem::action(
-                        t!("menu.open_external_model").to_string(),
-                        OpenExternalModel,
-                    ),
-                ])),
-                MenuItem::submenu(recent_menu(cx)),
-                MenuItem::action(t!("menu.open_uri").to_string(), OpenUri),
-                MenuItem::action(t!("menu.run_sql_file").to_string(), RunSqlFile::default()),
-                MenuItem::action(
-                    t!("menu.import_wizard").to_string(),
-                    OpenImportWizard::default(),
-                ),
-                MenuItem::action(
-                    t!("menu.export_wizard").to_string(),
-                    OpenExportWizard::default(),
-                ),
-                MenuItem::separator(),
+                    if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                        MenuItem::action(t!("menu.save").to_string(), er::SaveWorkspace)
+                    } else {
+                        MenuItem::action(t!("menu.save").to_string(), query::SaveQuery)
+                    },
+                    if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                        MenuItem::action(t!("menu.save_as").to_string(), er::SaveWorkspaceAs)
+                    } else {
+                        MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs)
+                    },
+                    if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
+                        MenuItem::action(
+                            t!("menu.save_as_external").to_string(),
+                            er::SaveWorkspaceAsExternal,
+                        )
+                    } else {
+                        MenuItem::action(
+                            t!("menu.save_as_external").to_string(),
+                            query::SaveAsExternal,
+                        )
+                    },
+                    MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
+                ];
                 if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
-                    MenuItem::action(t!("menu.save").to_string(), er::SaveWorkspace)
-                } else {
-                    MenuItem::action(t!("menu.save").to_string(), query::SaveQuery)
-                },
-                if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
-                    MenuItem::action(t!("menu.save_as").to_string(), er::SaveWorkspaceAs)
-                } else {
-                    MenuItem::action(t!("menu.save_as").to_string(), query::SaveQueryAs)
-                },
-                if surface.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace {
-                    MenuItem::action(
-                        t!("menu.save_as_external").to_string(),
-                        er::SaveWorkspaceAsExternal,
-                    )
-                } else {
-                    MenuItem::action(
-                        t!("menu.save_as_external").to_string(),
-                        query::SaveAsExternal,
-                    )
-                },
-                MenuItem::action(t!("menu.save_as_navicat").to_string(), query::SaveAsNavicat),
-                MenuItem::separator(),
-                MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
-                MenuItem::action(t!("menu.export_connections").to_string(), ExportConnections),
-                MenuItem::action(t!("menu.import_connections").to_string(), ImportConnections),
-                MenuItem::separator(),
-                MenuItem::action(t!("menu.close_tab").to_string(), CloseTab),
-                MenuItem::action(t!("menu.close_window").to_string(), CloseWindow),
-            ],
+                    file_items.push(MenuItem::submenu(diagram_export_menu(
+                        t!("menu.export_to").to_string(),
+                        surface.model.active_diagram,
+                    )));
+                    if cfg!(target_os = "macos") {
+                        file_items.push(MenuItem::separator());
+                        file_items.push(MenuItem::Action {
+                            name: t!("menu.print").to_string().into(),
+                            action: Box::new(er::PrintDiagram),
+                            os_action: None,
+                            checked: false,
+                            disabled: !surface.model.active_diagram,
+                        });
+                    }
+                }
+                file_items.extend([
+                    MenuItem::separator(),
+                    MenuItem::action(t!("menu.manage_connections").to_string(), ManageConnections),
+                    MenuItem::action(t!("menu.export_connections").to_string(), ExportConnections),
+                    MenuItem::action(t!("menu.import_connections").to_string(), ImportConnections),
+                    MenuItem::separator(),
+                    MenuItem::action(t!("menu.close_tab").to_string(), CloseTab),
+                    MenuItem::action(t!("menu.close_window").to_string(), CloseWindow),
+                ]);
+                file_items
+            },
             cx,
         )),
         Menu::new(t!("menu.edit").to_string()).items(with_plugin_items(

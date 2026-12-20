@@ -79,6 +79,7 @@ pub fn load_workspace(path: &Path) -> Result<WorkspaceDoc, ModelLoadError> {
 pub fn save_workspace(path: &Path, doc: &mut WorkspaceDoc) -> anyhow::Result<()> {
     doc.version = NMODEL_VERSION;
     doc.updated_at = jiff::Timestamp::now().to_string();
+    doc.autosave = None;
     let json = serde_json::to_vec_pretty(doc)?;
     write_atomic(path, &json)?;
     Ok(())

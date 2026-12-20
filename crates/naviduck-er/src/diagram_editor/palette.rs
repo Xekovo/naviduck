@@ -1,10 +1,11 @@
 //! Top diagram toolbar and object/shape palettes (`70-models-er.md` §6).
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    Action, AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, svg,
 };
 use naviduck_ui::assets::lucide;
@@ -13,15 +14,25 @@ use naviduck_ui::skin::truncated;
 use naviduck_ui::{palette, tokens};
 use rust_i18n::t;
 
+use crate::actions::{
+    ExportDiagramJpg, ExportDiagramPdf, ExportDiagramPng, ExportDiagramSvg, PrintDiagram,
+    ToggleDiagramPresentation,
+};
 use crate::document::diagram::DiagramDoc;
-use crate::document::model::ModelKind;
+use crate::document::model::{ModelKind, ModelingMethod, TableRole};
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = er_diag_palette, no_json)]
+pub struct SelectTableRoleTool {
+    pub role: String,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PlacementTool {
     #[default]
     Select,
     Hand,
-    Table,
+    Table(TableRole),
     View,
     Function,
     Entity,
@@ -43,6 +54,21 @@ impl PlacementTool {
 
     pub fn is_placement(self) -> bool {
         !matches!(self, Self::Select | Self::Hand | Self::Relationship)
+    }
+}
+
+pub fn role_display_label(role: TableRole) -> String {
+    match role {
+        TableRole::Normal => t!("er.model.role_normal").to_string(),
+        TableRole::Fact => t!("er.model.role_fact").to_string(),
+        TableRole::Dimension => t!("er.model.role_dimension").to_string(),
+        TableRole::Bridge => t!("er.model.role_bridge").to_string(),
+        TableRole::Outrigger => t!("er.model.role_outrigger").to_string(),
+        TableRole::Hub => t!("er.model.role_hub").to_string(),
+        TableRole::Link => t!("er.model.role_link").to_string(),
+        TableRole::Satellite => t!("er.model.role_satellite").to_string(),
+        TableRole::PointInTime => t!("er.model.role_point_in_time").to_string(),
+        TableRole::Reference => t!("er.model.role_reference").to_string(),
     }
 }
 
@@ -165,13 +191,70 @@ pub fn render_toolbar<V: 'static>(
                         .bg(p.separator),
                 )
                 .when(!conceptual_or_logical, |bar| {
-                    bar.child(tool_btn(
-                        "er-tool-table",
-                        "table",
-                        t!("er.diagram.add_table").to_string(),
-                        PlacementTool::Table,
-                        cx,
-                    ))
+                    let method = match default_model_kind {
+                        Some(ModelKind::Physical(spec)) => spec.method,
+                        _ => ModelingMethod::Relational,
+                    };
+                    let active_table_role = match active_tool {
+                        PlacementTool::Table(r) => Some(r),
+                        _ => None,
+                    };
+                    let tbl_active = active_table_role.is_some();
+                    let tbl_fg = if tbl_active { p.accent } else { p.label };
+                    let tbl_bg = if tbl_active {
+                        p.chrome_active
+                    } else {
+                        p.control_bg
+                    };
+                    let tbl_label = match active_table_role {
+                        Some(r) if r != TableRole::Normal => role_display_label(r),
+                        _ => t!("er.diagram.add_table").to_string(),
+                    };
+                    bar.child(
+                        v_flex()
+                            .id("er-tool-table")
+                            .flex_shrink_0()
+                            .items_center()
+                            .justify_center()
+                            .min_w(tokens::toolbar::ITEM_MIN_WIDTH.rems())
+                            .px_1p5()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(tbl_bg)
+                            .text_color(tbl_fg)
+                            .hover(|s| s.bg(p.fill))
+                            .on_click(cx.listener(
+                                move |this, ev: &gpui_kit::ClickEvent, window, cx| {
+                                    if method == ModelingMethod::Relational {
+                                        on_tool(
+                                            this,
+                                            PlacementTool::Table(TableRole::Normal),
+                                            window,
+                                            cx,
+                                        );
+                                    } else {
+                                        let mut menu = NativeMenu::new();
+                                        for role in TableRole::for_method(method) {
+                                            menu = menu.menu(
+                                                role_display_label(*role),
+                                                Box::new(SelectTableRoleTool {
+                                                    role: role.key().to_string(),
+                                                }),
+                                            );
+                                        }
+                                        menu.show(ev.position(), window, cx);
+                                    }
+                                },
+                            ))
+                            .child(lucide("table").size(tokens::toolbar::ITEM_ICON.rems()))
+                            .child(
+                                div()
+                                    .text_size(tokens::font::SIZE_SMALL.rems())
+                                    .line_height(tokens::font::LINE_SMALL.rems())
+                                    .max_w(tokens::toolbar::ITEM_MIN_WIDTH.rems())
+                                    .child(truncated("er-tool-table-lbl", tbl_label)),
+                            ),
+                    )
                     .child(tool_btn(
                         "er-tool-view",
                         "eye",
@@ -349,6 +432,49 @@ pub fn render_toolbar<V: 'static>(
                         .tooltip(t!("er.diagram.auto_layout_title").to_string())
                         .on_click(cx.listener(move |this, _, window, cx| {
                             on_auto_layout(this, true, window, cx)
+                        })),
+                )
+                .child(
+                    Button::new("er-tool-export")
+                        .small()
+                        .ghost()
+                        .icon(lucide("download"))
+                        .tooltip(t!("er.diagram.export_tooltip").to_string())
+                        .on_click(cx.listener(|_, ev: &gpui_kit::ClickEvent, window, cx| {
+                            let mut menu = NativeMenu::new()
+                                .menu(
+                                    t!("er.diagram.export_png").to_string(),
+                                    Box::new(ExportDiagramPng),
+                                )
+                                .menu(
+                                    t!("er.diagram.export_svg").to_string(),
+                                    Box::new(ExportDiagramSvg),
+                                )
+                                .menu(
+                                    t!("er.diagram.export_jpg").to_string(),
+                                    Box::new(ExportDiagramJpg),
+                                )
+                                .menu(
+                                    t!("er.diagram.export_pdf").to_string(),
+                                    Box::new(ExportDiagramPdf),
+                                );
+                            if cfg!(target_os = "macos") {
+                                menu = menu.separator().menu(
+                                    t!("er.diagram.print_btn").to_string(),
+                                    Box::new(PrintDiagram),
+                                );
+                            }
+                            menu.show(ev.position(), window, cx);
+                        })),
+                )
+                .child(
+                    Button::new("er-tool-preview")
+                        .small()
+                        .ghost()
+                        .icon(lucide("maximize-2"))
+                        .tooltip(t!("er.diagram.preview_btn").to_string())
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            window.dispatch_action(Box::new(ToggleDiagramPresentation), cx);
                         })),
                 ),
         )

@@ -86,7 +86,7 @@ icon_assets!(pub ExtraIcons, [
     Group, Ungroup, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
     AlignStartVertical, AlignCenterVertical, AlignEndVertical, FilePlus, BringToFront,
     SendToBack, GitBranch, Sparkles, SquareDashed, Box, Boxes, TextAlignStart, TextAlignCenter, TextAlignEnd,
-    Network, ArrowLeftRight,
+    Network, ArrowLeftRight, Printer, ExternalLink, BookOpen, FileImage,
 ]);
 
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).

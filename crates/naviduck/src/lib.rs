@@ -14,6 +14,8 @@ mod menus;
 mod opening;
 mod popout;
 pub mod preferences;
+#[cfg(target_os = "macos")]
+mod print_macos;
 pub mod state;
 mod update;
 
@@ -184,6 +186,7 @@ pub fn run() {
         cx.on_app_quit(|cx| {
             naviduck_plugin::shutdown_all(cx);
             naviduck_query::flush_on_quit(cx);
+            naviduck_er::flush_on_quit(cx);
             save_foreground_main(cx);
             async {}
         })
@@ -220,6 +223,11 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_designer::init(cx);
     naviduck_transfer::init(cx);
     naviduck_er::init(cx);
+    #[cfg(target_os = "macos")]
+    naviduck_er::actions::register_diagram_print_hook(
+        std::sync::Arc::new(print_macos::print_pdf_file),
+        cx,
+    );
     menu_catalog::init(cx);
     naviduck_plugin::init(cx);
     register_host_ui_hooks(cx);

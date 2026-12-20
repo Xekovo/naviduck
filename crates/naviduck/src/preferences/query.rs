@@ -382,6 +382,24 @@ impl Preferences {
                         Settings::update(cx, |s| s.autosave_secs = v);
                     }),
             )
+            .child(Self::section(t!("prefs.autosave_models").to_string()))
+            .child(
+                AUTOSAVE
+                    .iter()
+                    .enumerate()
+                    .fold(
+                        RadioGroup::vertical("model-autosave").selected_index(
+                            AUTOSAVE.iter().position(|v| *v == s.model_autosave_secs),
+                        ),
+                        |g, (ix, v)| {
+                            g.child(Radio::new(("model-autosave-option", ix)).label(label(*v)))
+                        },
+                    )
+                    .on_click(|ix: &usize, _, cx| {
+                        let v = AUTOSAVE[*ix];
+                        Settings::update(cx, |s| s.model_autosave_secs = v);
+                    }),
+            )
     }
 
     /// Advanced: where the logs go, and whether the app log records debug messages.

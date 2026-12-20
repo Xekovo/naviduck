@@ -9,10 +9,12 @@ pub mod actions;
 pub mod convert;
 pub mod diagram_editor;
 pub mod dialogs;
+pub mod dictionary;
 pub mod document;
 pub mod forward;
 pub mod list;
 pub mod model_editor;
+pub mod recovery;
 pub mod reverse;
 pub mod sync;
 pub mod workspace;
@@ -32,8 +34,10 @@ use naviduck_sql::dialect::Dialect;
 pub use diagram_editor::DiagramEditorView;
 pub use diagram_editor::palette::PlacementTool;
 pub use dialogs::NewModelDialog;
+pub use dictionary::DictionaryEditorView;
 pub use list::{MODEL_LIST_PANEL, ModelListPanel, OpenWorkspaceFile};
 pub use model_editor::ModelEditorView;
+pub use recovery::{check as check_recovery, flush_on_quit};
 pub use workspace::{
     MODEL_WORKSPACE_PANEL, ModelWorkspacePanel, OverviewViewMode, WorkspaceCategory,
     WorkspaceItemRef,
@@ -43,6 +47,7 @@ pub use workspace_store::WorkspaceStore;
 pub fn init(cx: &mut App) {
     list::init(cx);
     workspace::init(cx);
+    recovery::init(cx);
 }
 
 pub fn dialect_for_driver(cx: &App, driver_id: &str) -> Option<Arc<dyn Dialect>> {

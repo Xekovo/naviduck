@@ -267,6 +267,35 @@ fn commands() -> Vec<Spec> {
             Box::new(naviduck_er::actions::ResetZoom)
         })
         .target(Target::Panel),
+        Spec::new("diagram.export_png", G::Tools, "menu.export_png", || {
+            Box::new(naviduck_er::actions::ExportDiagramPng)
+        })
+        .target(Target::Panel),
+        Spec::new("diagram.export_svg", G::Tools, "menu.export_svg", || {
+            Box::new(naviduck_er::actions::ExportDiagramSvg)
+        })
+        .target(Target::Panel),
+        Spec::new("diagram.export_jpg", G::Tools, "menu.export_jpg", || {
+            Box::new(naviduck_er::actions::ExportDiagramJpg)
+        })
+        .target(Target::Panel),
+        Spec::new("diagram.export_pdf", G::Tools, "menu.export_pdf", || {
+            Box::new(naviduck_er::actions::ExportDiagramPdf)
+        })
+        .target(Target::Panel),
+        Spec::new(
+            "diagram.fullscreen_preview",
+            G::View,
+            "menu.fullscreen_preview",
+            || Box::new(naviduck_er::actions::ToggleDiagramPresentation),
+        )
+        .target(Target::Panel),
+        #[cfg(target_os = "macos")]
+        Spec::new("diagram.print", G::File, "menu.print", || {
+            Box::new(naviduck_er::actions::PrintDiagram)
+        })
+        .shortcut("cmd-p")
+        .target(Target::Panel),
         Spec::new("file.open_uri", G::File, "menu.open_uri", || {
             Box::new(OpenUri)
         })

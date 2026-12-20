@@ -329,6 +329,28 @@ pub mod model {
     pub const SYNC_BODY_HEIGHT: Pt = Pt(460.);
     pub const SYNC_DDL_HEIGHT: Pt = Pt(170.);
     pub const SYNC_OPTIONS_WIDTH: Pt = Pt(520.);
+    // Provisional diagram export progress dialog and fullscreen presentation floating bar inset
+    pub const EXPORT_PROGRESS_WIDTH: Pt = Pt(420.);
+    pub const PRESENTATION_BAR_INSET: Pt = Pt(16.);
+}
+
+/// Model data dictionary editor and generator (70-models-er.md §12, §16).
+pub mod dictionary {
+    use super::Pt;
+    // nib:ModelWorkspaceDataDictionaryDesignViewController (616×699)
+    pub const DESIGN_WIDTH: Pt = Pt(616.);
+    pub const DESIGN_HEIGHT: Pt = Pt(699.);
+    // nib:ModelWorkspaceDataDictionaryDesignViewController/NAVBaseView (614×34)
+    pub const TOPBAR_HEIGHT: Pt = Pt(34.);
+    // nib:ModelWorkspaceDataDictionaryDesignViewController/NSButton ("Generate", 78×16)
+    pub const GENERATE_WIDTH: Pt = Pt(78.);
+    // nib:DataDictionaryLayoutSelectionModule/NSCollectionViewFlowLayout item width (165)
+    pub const TEMPLATE_CARD_WIDTH: Pt = Pt(165.);
+    // Provisional template card & miniature preview heights, generator dialog width, and object list height
+    pub const TEMPLATE_CARD_HEIGHT: Pt = Pt(210.);
+    pub const PREVIEW_HEIGHT: Pt = Pt(128.);
+    pub const DIALOG_WIDTH: Pt = Pt(560.);
+    pub const OBJECT_LIST_HEIGHT: Pt = Pt(240.);
 }
 
 /// Objects tab ER diagram view (70-models-er.md §13, §16).

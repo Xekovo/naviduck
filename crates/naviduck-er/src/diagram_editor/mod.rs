@@ -3,6 +3,7 @@
 //! and 289pt right column with property inspector + 244pt `DiagramOverview` minimap.
 
 pub mod actions;
+pub mod export;
 pub mod palette;
 pub mod properties;
 
@@ -42,8 +43,9 @@ use rust_i18n::t;
 use uuid::Uuid;
 
 use crate::actions::{
-    AutoLayout, AutoLayoutOptionsDialog, ResetZoom, ToggleGrid, TogglePageBorders,
-    ToggleProperties, ToggleSnapGrid, ZoomIn, ZoomOut,
+    AutoLayout, AutoLayoutOptionsDialog, ExportDiagramJpg, ExportDiagramPdf, ExportDiagramPng,
+    ExportDiagramSvg, PrintDiagram, ResetZoom, ToggleDiagramPresentation, ToggleGrid,
+    TogglePageBorders, ToggleProperties, ToggleSnapGrid, ZoomIn, ZoomOut,
 };
 use crate::dialogs::AutoLayoutDialog;
 use crate::document::WorkspaceDoc;
@@ -71,7 +73,8 @@ use actions::{
     select_all_relationships, select_connected, send_to_back, set_locked_selected,
     size_to_fit_selected, ungroup_selected,
 };
-use palette::{PlacementTool, render_shape_palette, render_toolbar};
+use export::{DiagramExportFormat, print_diagram, prompt_and_export_diagram};
+use palette::{PlacementTool, SelectTableRoleTool, render_shape_palette, render_toolbar};
 use properties::{PropertyControls, render_property_inspector};
 
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -110,6 +113,7 @@ pub struct DiagramEditorView {
     last_context_world: Point,
     context_target: Option<u64>,
     auto_layout_opts: AutoLayoutOptions,
+    pub presentation_mode: bool,
     focus_handle: FocusHandle,
     _subs: Vec<Subscription>,
 }
@@ -206,6 +210,7 @@ impl DiagramEditorView {
             last_context_world: Point::new(40.0, 40.0),
             context_target: None,
             auto_layout_opts: AutoLayoutOptions::default(),
+            presentation_mode: false,
             focus_handle,
             _subs: subs,
         };
@@ -218,6 +223,61 @@ impl DiagramEditorView {
             self.show_properties = show;
             cx.notify();
         }
+    }
+
+    pub fn set_presentation_mode(&mut self, active: bool, cx: &mut Context<Self>) {
+        if self.presentation_mode != active {
+            self.presentation_mode = active;
+            self.show_shapes_palette = false;
+            let store = self.store.clone();
+            cx.defer(move |cx| {
+                store.update(cx, |st, cx| st.notify_presentation_changed(cx));
+            });
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_presentation(&mut self, cx: &mut Context<Self>) {
+        let next = !self.presentation_mode;
+        self.set_presentation_mode(next, cx);
+    }
+
+    pub fn export_format(
+        &mut self,
+        format: DiagramExportFormat,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((name, paper_size)) = self
+            .store
+            .read(cx)
+            .doc
+            .diagram(self.diagram_id)
+            .map(|d| (d.name.clone(), d.paper.dimensions_pt()))
+        else {
+            return;
+        };
+        prompt_and_export_diagram(
+            &name,
+            self.diagram_view.clone(),
+            paper_size,
+            format,
+            window,
+            cx,
+        );
+    }
+
+    pub fn trigger_print(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paper_size) = self
+            .store
+            .read(cx)
+            .doc
+            .diagram(self.diagram_id)
+            .map(|d| d.paper.dimensions_pt())
+        else {
+            return;
+        };
+        print_diagram(&self.diagram_view, paper_size, window, cx);
     }
 
     pub fn locate_object(&mut self, object_id: Uuid, cx: &mut Context<Self>) {
@@ -870,8 +930,7 @@ impl DiagramEditorView {
                     world
                 };
                 match tool {
-                    PlacementTool::Table => {
-                        let role = TableRole::Normal;
+                    PlacementTool::Table(role) => {
                         let name = next_table_name_in_model(doc, default_model);
                         let tbl = ModelTable::new(name, role, TableDesign::default());
                         let tbl_id = tbl.id;
@@ -1776,12 +1835,11 @@ impl DiagramEditorView {
                                     if !placed_obj_ids.contains(&tbl.id)
                                         && self.objects_search.matches(tbl.name())
                                     {
-                                        unplaced_rows.push((
-                                            mid,
-                                            tbl.id,
-                                            "table",
-                                            tbl.name().to_string(),
-                                        ));
+                                        let display = match tbl.role.badge() {
+                                            Some(badge) => format!("[{badge}] {}", tbl.name()),
+                                            None => tbl.name().to_string(),
+                                        };
+                                        unplaced_rows.push((mid, tbl.id, "table", display));
                                     }
                                 }
                                 for v in &sc.views {
@@ -1944,6 +2002,12 @@ impl Render for DiagramEditorView {
             .key_context("DiagramView")
             .size_full()
             .bg(p.window_bg)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                if this.presentation_mode && ev.keystroke.key == "escape" {
+                    this.set_presentation_mode(false, cx);
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleGrid, _, cx| this.toggle_grid(cx)))
             .on_action(
                 cx.listener(|this, _: &TogglePageBorders, _, cx| this.toggle_page_borders(cx)),
@@ -1961,6 +2025,28 @@ impl Render for DiagramEditorView {
                     this.open_auto_layout_dialog(window, cx);
                 }),
             )
+            .on_action(cx.listener(|this, _: &ExportDiagramPng, window, cx| {
+                this.export_format(DiagramExportFormat::Png, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportDiagramSvg, window, cx| {
+                this.export_format(DiagramExportFormat::Svg, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportDiagramJpg, window, cx| {
+                this.export_format(DiagramExportFormat::Jpg, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportDiagramPdf, window, cx| {
+                this.export_format(DiagramExportFormat::Pdf, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDiagramPresentation, _, cx| {
+                this.toggle_presentation(cx);
+            }))
+            .on_action(cx.listener(|this, _: &PrintDiagram, window, cx| {
+                this.trigger_print(window, cx);
+            }))
+            .on_action(cx.listener(|this, act: &SelectTableRoleTool, window, cx| {
+                let role = parse_table_role_key(&act.role);
+                this.select_tool(PlacementTool::Table(role), window, cx);
+            }))
             .on_action(cx.listener(|this, _: &CtxCut, _, cx| this.cut_selected(cx)))
             .on_action(cx.listener(|this, _: &CtxCopy, _, cx| this.copy_selected(cx)))
             .on_action(cx.listener(|this, _: &CtxPaste, _, cx| {
@@ -2130,34 +2216,38 @@ impl Render for DiagramEditorView {
                     });
                 }
             }))
-            .child(render_toolbar(
-                self.active_tool,
-                default_model_kind.as_ref(),
-                &diagram,
-                self.show_shapes_palette,
-                |this, tool, window, cx| this.select_tool(tool, window, cx),
-                |this, _, cx| {
-                    this.show_shapes_palette = !this.show_shapes_palette;
-                    cx.notify();
-                },
-                |this, open_opts, window, cx| {
-                    if open_opts {
-                        this.open_auto_layout_dialog(window, cx);
-                    } else {
-                        this.run_auto_layout_now(cx);
-                    }
-                },
-                |this, _, cx| this.toggle_grid(cx),
-                |this, _, cx| this.toggle_page_borders(cx),
-                |this, _, cx| this.toggle_snap_grid(cx),
-                cx,
-            ))
+            .when(!self.presentation_mode, |col| {
+                col.child(render_toolbar(
+                    self.active_tool,
+                    default_model_kind.as_ref(),
+                    &diagram,
+                    self.show_shapes_palette,
+                    |this, tool, window, cx| this.select_tool(tool, window, cx),
+                    |this, _, cx| {
+                        this.show_shapes_palette = !this.show_shapes_palette;
+                        cx.notify();
+                    },
+                    |this, open_opts, window, cx| {
+                        if open_opts {
+                            this.open_auto_layout_dialog(window, cx);
+                        } else {
+                            this.run_auto_layout_now(cx);
+                        }
+                    },
+                    |this, _, cx| this.toggle_grid(cx),
+                    |this, _, cx| this.toggle_page_borders(cx),
+                    |this, _, cx| this.toggle_snap_grid(cx),
+                    cx,
+                ))
+            })
             .child(
                 h_flex()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.render_objects_sidebar(cx))
+                    .when(!self.presentation_mode, |row| {
+                        row.child(self.render_objects_sidebar(cx))
+                    })
                     .child(
                         v_flex()
                             .flex_1()
@@ -2196,28 +2286,71 @@ impl Render for DiagramEditorView {
                                     .min_h_0()
                                     .relative()
                                     .child(self.diagram_view.clone())
-                                    .when(self.show_shapes_palette, |layer| {
+                                    .when(
+                                        self.show_shapes_palette && !self.presentation_mode,
+                                        |layer| {
+                                            layer.child(
+                                                div()
+                                                    .absolute()
+                                                    .top(tokens::Pt(6.).rems())
+                                                    .left(tokens::Pt(8.).rems())
+                                                    .child(render_shape_palette(
+                                                        self.active_tool,
+                                                        |this, kind, window, cx| {
+                                                            this.select_tool(
+                                                                PlacementTool::Shape(kind),
+                                                                window,
+                                                                cx,
+                                                            );
+                                                        },
+                                                        cx,
+                                                    )),
+                                            )
+                                        },
+                                    )
+                                    .when(self.presentation_mode, |layer| {
                                         layer.child(
-                                            div()
+                                            h_flex()
+                                                .id("er-presentation-bar")
                                                 .absolute()
-                                                .top(tokens::Pt(6.).rems())
-                                                .left(tokens::Pt(8.).rems())
-                                                .child(render_shape_palette(
-                                                    self.active_tool,
-                                                    |this, kind, window, cx| {
-                                                        this.select_tool(
-                                                            PlacementTool::Shape(kind),
-                                                            window,
-                                                            cx,
-                                                        );
-                                                    },
-                                                    cx,
-                                                )),
+                                                .top(tokens::model::PRESENTATION_BAR_INSET.rems())
+                                                .right(tokens::model::PRESENTATION_BAR_INSET.rems())
+                                                .px_2()
+                                                .py_1()
+                                                .gap_2()
+                                                .items_center()
+                                                .rounded_md()
+                                                .border_1()
+                                                .border_color(p.separator)
+                                                .bg(p.control_bg)
+                                                .shadow_md()
+                                                .child(
+                                                    div()
+                                                        .text_size(tokens::font::SIZE_SMALL.rems())
+                                                        .text_color(p.label_secondary)
+                                                        .child(
+                                                            t!("er.diagram.presentation_hint")
+                                                                .to_string(),
+                                                        ),
+                                                )
+                                                .child(
+                                                    Button::new("er-presentation-exit")
+                                                        .xsmall()
+                                                        .outline()
+                                                        .icon(lucide("minimize-2"))
+                                                        .label(
+                                                            t!("er.diagram.exit_preview")
+                                                                .to_string(),
+                                                        )
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.set_presentation_mode(false, cx);
+                                                        })),
+                                                ),
                                         )
                                     }),
                             ),
                     )
-                    .when(self.show_properties, |root| {
+                    .when(self.show_properties && !self.presentation_mode, |root| {
                         root.child(
                             v_flex()
                                 .w(tokens::model::DIAGRAM_PROPERTY_WIDTH.rems())
@@ -2309,7 +2442,7 @@ fn build_canvas_scene(
                 z_index,
             } => {
                 table_item_id.insert(*table_id, *id);
-                let (title, badge, rows) = if let Some(model) = doc.model(*model_id)
+                let (title, badge, role_color, rows) = if let Some(model) = doc.model(*model_id)
                     && let Some((_, _, table)) = model.find_table(*table_id)
                 {
                     let compact = effective_compact(*style_override);
@@ -2367,10 +2500,16 @@ fn build_canvas_scene(
                     (
                         table.name().to_string(),
                         table.role.badge().map(str::to_string),
+                        default_role_color(table.role, p),
                         rows,
                     )
                 } else {
-                    ("Missing Table".to_string(), None, Vec::new())
+                    (
+                        "Missing Table".to_string(),
+                        None,
+                        default_card_color,
+                        Vec::new(),
+                    )
                 };
                 items.push(DiagramItem::Card(DiagramCard {
                     id: *id,
@@ -2378,7 +2517,7 @@ fn build_canvas_scene(
                     title,
                     badge,
                     header_color: resolve_color(color.as_deref(), diagram.monochrome, cx)
-                        .or_else(|| (!diagram.monochrome).then_some(default_card_color)),
+                        .or_else(|| (!diagram.monochrome).then_some(role_color)),
                     bold_border: *bold_border,
                     compact: effective_compact(*style_override),
                     icon: Some("table".to_string()),
@@ -2836,6 +2975,34 @@ fn detect_raster_format(bytes: &[u8]) -> Option<RasterFormatDto> {
         return Some(RasterFormatDto::Bmp);
     }
     None
+}
+
+fn parse_table_role_key(key: &str) -> TableRole {
+    match key {
+        "fact" => TableRole::Fact,
+        "dimension" => TableRole::Dimension,
+        "bridge" => TableRole::Bridge,
+        "outrigger" => TableRole::Outrigger,
+        "hub" => TableRole::Hub,
+        "link" => TableRole::Link,
+        "satellite" => TableRole::Satellite,
+        "point_in_time" => TableRole::PointInTime,
+        "reference" => TableRole::Reference,
+        _ => TableRole::Normal,
+    }
+}
+
+fn default_role_color(role: TableRole, p: &tokens::Palette) -> Rgba {
+    let hsla = match role {
+        TableRole::Normal | TableRole::Hub => p.accent,
+        TableRole::Fact => p.icon_blue,
+        TableRole::Dimension | TableRole::Link => p.icon_green,
+        TableRole::Bridge | TableRole::PointInTime => p.icon_orange,
+        TableRole::Outrigger => p.icon_teal,
+        TableRole::Satellite => p.icon_purple,
+        TableRole::Reference => p.icon_yellow,
+    };
+    Rgba::from_hsla(hsla)
 }
 
 fn describe_diagram_item(doc: &WorkspaceDoc, item: &DiagramItemDoc) -> (&'static str, String) {

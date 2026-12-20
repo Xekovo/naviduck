@@ -6,6 +6,7 @@
 //! background.
 
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result, anyhow};
@@ -167,9 +168,11 @@ pub fn to_svg(scene: &Scene) -> String {
                 origin,
                 text,
                 style,
-                ..
+                line_height,
             } => {
-                let baseline = origin.y + style.size * 0.8;
+                // Calibrate SVG baseline to match GPUI's vertically-centered line box.
+                let line = (*line_height).max(style.size);
+                let baseline = origin.y + (line + style.size * 0.72) * 0.5;
                 let weight = if style.bold { "bold" } else { "normal" };
                 let slant = if style.italic { "italic" } else { "normal" };
                 out.push_str(&format!(
@@ -379,37 +382,71 @@ fn write_pdf(pages: &[PdfPage], paper_width: f32, paper_height: f32) -> Vec<u8> 
 /// Renders the scene tiled onto pages of `paper_width` × `paper_height` pt and embeds one JPEG
 /// bitmap per page in a minimal PDF. Pages cover the larger of the scene bounds and one page.
 pub fn to_pdf(scene: &Scene, paper_width: f32, paper_height: f32, scale: f32) -> Result<Vec<u8>> {
+    let cancel = AtomicBool::new(false);
+    to_pdf_with_progress(scene, paper_width, paper_height, scale, &cancel, |_, _| {})
+}
+
+/// Renders the scene page by page onto `paper_width` × `paper_height` pt tiles (avoiding a single
+/// full-diagram raster allocation) while checking `cancel` and reporting `(done, total)` pages.
+pub fn to_pdf_with_progress(
+    scene: &Scene,
+    paper_width: f32,
+    paper_height: f32,
+    scale: f32,
+    cancel: &AtomicBool,
+    mut on_progress: impl FnMut(usize, usize),
+) -> Result<Vec<u8>> {
     if paper_width <= 0.0 || paper_height <= 0.0 {
         return Err(anyhow!("paper size must be positive"));
     }
-    let full = rasterize(scene, scale)?;
+    if scene.bounds.width <= 0.0 || scene.bounds.height <= 0.0 {
+        return Err(anyhow!("diagram has no visible area"));
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(anyhow!("export canceled"));
+    }
+    let svg = to_svg(scene);
+    let options = usvg::Options {
+        fontdb: font_database().clone(),
+        font_family: PREFERRED_FAMILIES[0].to_string(),
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(&svg, &options).context("parsing generated SVG")?;
+
     let cols = (scene.bounds.width.max(paper_width) / paper_width)
         .ceil()
         .max(1.0) as u32;
     let rows = (scene.bounds.height.max(paper_height) / paper_height)
         .ceil()
         .max(1.0) as u32;
+    let total_pages = (cols * rows) as usize;
     let page_px_w = (paper_width * scale).round().max(1.0) as u32;
     let page_px_h = (paper_height * scale).round().max(1.0) as u32;
-    let mut pages = Vec::new();
+    let mut pages = Vec::with_capacity(total_pages);
     for row in 0..rows {
         for col in 0..cols {
-            let mut page =
-                RgbaImage::from_pixel(page_px_w, page_px_h, image::Rgba([255, 255, 255, 255]));
-            let x0 = col * page_px_w;
-            let y0 = row * page_px_h;
-            if x0 < full.width() && y0 < full.height() {
-                let w = page_px_w.min(full.width() - x0);
-                let h = page_px_h.min(full.height() - y0);
-                let cropped = image::imageops::crop_imm(&full, x0, y0, w, h).to_image();
-                image::imageops::overlay(&mut page, &cropped, 0, 0);
+            if cancel.load(Ordering::Relaxed) {
+                return Err(anyhow!("export canceled"));
             }
-            let jpeg = encode_jpeg(&page, JPEG_QUALITY)?;
+            let mut pixmap = tiny_skia::Pixmap::new(page_px_w, page_px_h)
+                .ok_or_else(|| anyhow!("invalid PDF page size {page_px_w}x{page_px_h}"))?;
+            pixmap.fill(tiny_skia::Color::WHITE);
+            let tx = -(col as f32 * paper_width * scale);
+            let ty = -(row as f32 * paper_height * scale);
+            resvg::render(
+                &tree,
+                tiny_skia::Transform::from_scale(scale, scale).post_translate(tx, ty),
+                &mut pixmap.as_mut(),
+            );
+            let page_img = RgbaImage::from_raw(page_px_w, page_px_h, pixmap.take())
+                .ok_or_else(|| anyhow!("rasterized PDF page size mismatch"))?;
+            let jpeg = encode_jpeg(&page_img, JPEG_QUALITY)?;
             pages.push(PdfPage {
                 width_px: page_px_w,
                 height_px: page_px_h,
                 jpeg,
             });
+            on_progress(pages.len(), total_pages);
         }
     }
     Ok(write_pdf(&pages, paper_width, paper_height))
