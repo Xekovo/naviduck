@@ -299,6 +299,10 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 - `model::SYNC_WIDTH` / `HEIGHT`（`816 × 690` pt）：源自 `nib:ModelSynchronizationWindowController/NSWindowRect`。
 - `model::COMPARE_ROW_HEIGHT`（`32` pt）：源自 `nib:ModelSynchronizationCompareModule/NAVOutlineView`（rowH 32）。
 - `model::CONVERT_BODY_HEIGHT`（`420` pt）、`EXPORT_BODY_HEIGHT`（`290` pt）、`SYNC_BODY_HEIGHT`（`460` pt）、`SYNC_DDL_HEIGHT`（`170` pt）、`SYNC_OPTIONS_WIDTH`（`520` pt）：暂定（模型转换、导出 SQL、同步/比较向导内部滚动区与比较选项弹窗尺寸）。
+- `model::EXPORT_PROGRESS_WIDTH`（`420` pt）、`model::PRESENTATION_BAR_INSET`（`16` pt）：暂定（图表导出进度弹窗宽度与全屏预览浮动退出提示条边距）。
+- `dictionary::DESIGN_WIDTH` / `DESIGN_HEIGHT`（`616 × 699` pt）、`dictionary::TOPBAR_HEIGHT`（`34` pt）、`dictionary::GENERATE_WIDTH`（`78` pt）：源自 `nib:ModelWorkspaceDataDictionaryDesignViewController`。
+- `dictionary::TEMPLATE_CARD_WIDTH`（`165` pt）：源自 `nib:DataDictionaryLayoutSelectionModule/NSCollectionViewFlowLayout`。
+- `dictionary::TEMPLATE_CARD_HEIGHT`（`210` pt）、`dictionary::PREVIEW_HEIGHT`（`128` pt）、`dictionary::DIALOG_WIDTH`（`560` pt）、`dictionary::OBJECT_LIST_HEIGHT`（`240` pt）：暂定（数据字典模板卡片高度、缩略预览区、生成弹窗宽度与对象勾选滚动区高度）。
 - `er::TOOLBAR_HEIGHT`（`32` pt）：源自 `nib:ERDiagramViewController/NSClassSwapper`。
 - `er::SQL_PREVIEW_HEIGHT`（`120` pt）：暂定（ER 图表新建/删除外键确认弹窗 SQL 预览高度）。
 

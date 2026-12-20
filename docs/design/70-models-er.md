@@ -278,11 +278,11 @@
 - [x] `F-MDL-006`：导出 SQL/Script 的选项、FK 拓扑排序及三库与 SQLite 回放/同步执行成功；同步模型到数据库比较/选项/DDL 对比/部署脚本/编辑排序/并发基线保护/执行反馈与目录刷新（[验收记录](../pr/acceptance-m7-slice-3.md)，验证：`三库实测` + `SQLite 实库` + `单测` + `headless UI` + `浅深色截图`）。
 - [x] `F-MDL-007`：同步数据库到模型比较与应用（创建/修改/删除、图表引用清理、日志）（[验收记录](../pr/acceptance-m7-slice-3.md)，验证：`三库实测` + `单测` + `headless UI` + `浅深色截图`）。
 - [x] `F-MDL-008`：比较两个模型工作区（已有/外部、过滤、DDL 对比、引用脚本、应用更改确认、不修改参照）（[验收记录](../pr/acceptance-m7-slice-3.md)，验证：`单测` + `headless UI` + `浅深色截图`）。
-- [ ] `F-MDL-009`：导出 PNG/SVG/JPG/PDF、全屏预览 Esc 退出、打印入口（macOS）；导出文件目测（验证：`单测` + `headless UI` + `目测`）。
-- [ ] `F-MDL-010`：模型数据字典模板/版式/Generate 输出 HTML、覆盖/时间戳选项、进度与结果；M8 复用边界在 60/后续规格中引用本节（验证：`单测` + `headless UI` + `目测`）。
+- [x] `F-MDL-009`：导出 PNG/SVG/JPG/PDF、全屏预览 Esc 退出、打印入口（macOS）；导出文件目测（[验收记录](../pr/acceptance-m7-slice-4.md)，验证：`单测` + `headless UI` + `浅深色截图` + `目测`）。
+- [x] `F-MDL-010`：模型数据字典模板/版式/Generate 输出 HTML、覆盖/时间戳选项、进度与结果；M8 复用边界在 60/后续规格中引用本节（[验收记录](../pr/acceptance-m7-slice-4.md)，验证：`单测` + `headless UI` + `浅深色截图` + `目测`）。
 - [x] `F-OBJ-003`：对象选项卡 ER 图表视图（视图切换启用守卫与提示、缩放/手型/自动布局/纸张大小/导出 PNG、位置会话内保留与增量放置、拖放新建与右键删除外键确认与执行、SQLite 禁用提示、目录刷新）（[验收记录](../pr/acceptance-m7-slice-2.md)、[切片 3 补测](../pr/acceptance-m7-slice-3.md)，验证：`单测` + `headless UI` + `浅深色截图` + `三库实测`）。
-- [ ] `F-PREF-008`（模型部分）：偏好设置模型工作区间隔保存；定时自动恢复、退出 flush、启动恢复提示、保存后清理（验证：`headless UI` + 定时测试（推进时钟））。
-- [ ] 菜单/命令/图标/i18n/静态检查全部通过；`progress.md` 与 02 token 表同步更新。
+- [x] `F-PREF-008`（模型部分）：偏好设置模型工作区间隔保存；定时自动恢复、退出 flush、启动恢复提示、保存后清理（[验收记录](../pr/acceptance-m7-slice-4.md)，验证：`单测` + `headless UI` + `定时测试（推进时钟）` + `浅深色截图`）。
+- [x] 菜单/命令/图标/i18n/静态检查全部通过；`progress.md` 与 02 token 表同步更新（[验收记录](../pr/acceptance-m7-slice-4.md)）。
 
 ## 18. 已定偏差与后续项
 
