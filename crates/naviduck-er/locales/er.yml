@@ -960,3 +960,390 @@ er:
     close:
       en: Close
       zh-CN: 关闭
+  convert:
+    title:
+      en: Convert Model
+      zh-CN: 转换模型
+    err_no_workspace:
+      en: Open a model workspace first.
+      zh-CN: 请先打开一个模型工作区。
+    err_no_models:
+      en: The active workspace has no models to convert.
+      zh-CN: 当前工作区中没有可转换的模型。
+    source_section:
+      en: Source
+      zh-CN: 源
+    source_workspace:
+      en: Source Workspace
+      zh-CN: 源工作区
+    source_model:
+      en: Source Model
+      zh-CN: 源模型
+    information:
+      en: Information
+      zh-CN: 信息
+    target_section:
+      en: Target
+      zh-CN: 目标
+    target_workspace:
+      en: Target Workspace
+      zh-CN: 目标工作区
+    target_name:
+      en: Target Model Name
+      zh-CN: 目标模型名称
+    options:
+      en: Options
+      zh-CN: 选项
+    convert_diagrams:
+      en: Convert related diagrams
+      zh-CN: 转换相关图表
+    convert_btn:
+      en: Convert
+      zh-CN: 转换
+    done_toast:
+      en: 'Converted model "%{name}"'
+      zh-CN: '已转换生成模型“%{name}”'
+    done_with_notices:
+      en: 'Converted model "%{name}" with notes:'
+      zh-CN: '模型“%{name}”已转换，部分对象调整如下：'
+    info_source_kind:
+      en: 'Source type: %{kind}'
+      zh-CN: '源模型类型：%{kind}'
+    info_physical_counts:
+      en: 'Objects: %{tables} tables, %{views} views, %{routines} functions/procedures'
+      zh-CN: '对象数量：%{tables} 个表、%{views} 个视图、%{routines} 个函数/过程'
+    info_entity_counts:
+      en: 'Objects: %{entities} entities, %{rels} relationships'
+      zh-CN: '对象数量：%{entities} 个实体、%{rels} 个关系'
+    info_views_to_entities:
+      en: '%{count} view(s) will be converted into entities.'
+      zh-CN: '%{count} 个视图将转换为实体。'
+    info_routines_removed:
+      en: '%{count} function(s)/procedure(s) will be removed.'
+      zh-CN: '%{count} 个函数/过程将被移除。'
+    info_sql_verbatim:
+      en: View and routine SQL definitions are kept verbatim without rewriting.
+      zh-CN: 视图与函数/过程定义文本将原样保留，不进行 SQL 重写。
+    notice_view_entity:
+      en: View converted to entity
+      zh-CN: 视图已转换为实体
+    notice_routine_non_physical:
+      en: Removed (conceptual and logical models do not support functions or procedures)
+      zh-CN: 已移除（概念/逻辑模型不支持函数或过程）
+    notice_routine_source:
+      en: Removed (source database does not support functions or procedures)
+      zh-CN: 已移除（源数据库不支持函数或过程）
+    notice_routine_target:
+      en: Removed (target database does not support functions or procedures)
+      zh-CN: 已移除（目标数据库不支持函数或过程）
+  export_sql:
+    title:
+      en: Export Model to SQL/Script File
+      zh-CN: 导出模型到 SQL 或脚本文件
+    err_no_workspace:
+      en: Open a model workspace first.
+      zh-CN: 请先打开一个模型工作区。
+    err_no_physical_models:
+      en: Only physical models can be exported to SQL.
+      zh-CN: 只有物理模型可以导出为 SQL。
+    err_no_path:
+      en: Enter a destination SQL file path.
+      zh-CN: 请输入目标 SQL 文件路径。
+    err_invalid_path:
+      en: Invalid destination file path.
+      zh-CN: 目标文件路径无效。
+    err_dir_missing:
+      en: 'Destination directory does not exist: %{dir}'
+      zh-CN: '目标目录不存在：%{dir}'
+    err_no_objects:
+      en: Select at least one object to export.
+      zh-CN: 请至少选择一个要导出的对象。
+    err_no_dialect:
+      en: Unsupported target database dialect.
+      zh-CN: 不支持的目标数据库方言。
+    done_toast:
+      en: 'Exported %{count} statement(s) to %{path}'
+      zh-CN: '已导出 %{count} 条语句到 %{path}'
+    overwrite_title:
+      en: Overwrite Existing File?
+      zh-CN: 覆盖现有文件？
+    overwrite_body:
+      en: '"%{name}" already exists. Replace it?'
+      zh-CN: '文件“%{name}”已存在，确定覆盖吗？'
+    overwrite_btn:
+      en: Replace
+      zh-CN: 替换
+    tab_general:
+      en: General
+      zh-CN: 常规
+    tab_advanced:
+      en: Advanced
+      zh-CN: 高级
+    file_path:
+      en: Export To
+      zh-CN: 导出到
+    catalog:
+      en: Catalog
+      zh-CN: 目录
+    server_version:
+      en: Server Version
+      zh-CN: 服务器版本
+    opt_include_schema:
+      en: Include schema name
+      zh-CN: 包含模式名
+    opt_include_drop:
+      en: Include Drop SQL
+      zh-CN: 包含 Drop SQL
+    opt_drop_cascade:
+      en: Drop with CASCADE
+      zh-CN: 使用 CASCADE 删除
+    opt_primary_keys:
+      en: Include primary keys
+      zh-CN: 包含主键
+    opt_indexes:
+      en: Include indexes
+      zh-CN: 包含索引
+    opt_foreign_keys:
+      en: Include foreign keys
+      zh-CN: 包含外键
+    opt_uniques:
+      en: Include uniques
+      zh-CN: 包含唯一键
+    opt_checks:
+      en: Include checks
+      zh-CN: 包含检查
+    opt_triggers:
+      en: Include triggers
+      zh-CN: 包含触发器
+    opt_charset:
+      en: Include character set
+      zh-CN: 包含字符集
+    opt_auto_increment:
+      en: Include auto increment
+      zh-CN: 包含自动递增
+    opt_excludes:
+      en: Include excludes
+      zh-CN: 包含排除约束
+    open_after:
+      en: Open in Query Editor after export
+      zh-CN: 导出后在查询编辑器中打开
+  sync:
+    title_model_to_db:
+      en: Synchronize Model to Database
+      zh-CN: 同步模型到数据库
+    title_db_to_model:
+      en: Synchronize Database to Model
+      zh-CN: 同步数据库到模型
+    title_compare_ws:
+      en: Compare Model Workspaces
+      zh-CN: 比较模型工作区
+    err_no_workspace:
+      en: Open a model workspace first.
+      zh-CN: 请先打开一个模型工作区。
+    err_no_physical_models:
+      en: Current workspace has no physical models.
+      zh-CN: 当前工作区中没有物理模型。
+    err_no_ref_ws:
+      en: Select or browse a reference model workspace.
+      zh-CN: 请选择或浏览一个参照模型工作区。
+    err_compare_failed:
+      en: Comparison failed unexpectedly.
+      zh-CN: 比较过程中发生异常。
+    err_deploy_failed:
+      en: Deployment failed unexpectedly.
+      zh-CN: 部署过程中发生异常。
+    step_general:
+      en: General
+      zh-CN: 常规
+    step_compare:
+      en: Compare
+      zh-CN: 比较
+    step_results:
+      en: Results
+      zh-CN: 比较结果
+    step_deploy:
+      en: Deploy
+      zh-CN: 部署
+    reference_ws_section:
+      en: Reference Workspace (Source)
+      zh-CN: 参照工作区（源）
+    target_ws_section:
+      en: Current Workspace (Target)
+      zh-CN: 当前工作区（目标）
+    existing_ws:
+      en: Existing Workspace
+      zh-CN: 现有工作区
+    external_ws:
+      en: External Workspace
+      zh-CN: 外部工作区
+    reference_ws:
+      en: Reference
+      zh-CN: 参照
+    external_ws_path:
+      en: File Path
+      zh-CN: 文件路径
+    external_ws_placeholder:
+      en: Path to .nmodel file…
+      zh-CN: 输入或浏览 .nmodel 文件路径…
+    current_ws:
+      en: Current
+      zh-CN: 当前
+    comparing:
+      en: Comparing schema structures…
+      zh-CN: 正在比较结构…
+    group_by_type:
+      en: Group by Object Type
+      zh-CN: 按对象类型分组
+    group_by_op:
+      en: Group by Operation
+      zh-CN: 按操作分组
+    filter_all:
+      en: All Objects
+      zh-CN: 全部对象
+    filter_diff:
+      en: Objects with Difference
+      zh-CN: 有差异的对象
+    filter_add:
+      en: Objects To Be Added
+      zh-CN: 待添加的对象
+    filter_update:
+      en: Objects To Be Updated
+      zh-CN: 待更新的对象
+    filter_delete:
+      en: Objects To Be Deleted
+      zh-CN: 待删除的对象
+    col_referenced:
+      en: Referenced Objects
+      zh-CN: 参照对象
+    col_diff:
+      en: Diff
+      zh-CN: 差异
+    col_current:
+      en: Current Objects
+      zh-CN: 当前对象
+    op_create:
+      en: Create
+      zh-CN: 创建
+    op_modify:
+      en: Modify
+      zh-CN: 修改
+    op_delete:
+      en: Delete
+      zh-CN: 删除
+    op_same:
+      en: Same
+      zh-CN: 相同
+    tab_ddl_compare:
+      en: DDL Comparison
+      zh-CN: DDL 对比
+    tab_deploy_script:
+      en: Deployment Script
+      zh-CN: 部署脚本
+    tab_ref_script:
+      en: Reference Script
+      zh-CN: 引用脚本
+    no_script:
+      en: No SQL statements for current selection.
+      zh-CN: 当前选择没有待生成的 SQL 语句。
+    copy_script:
+      en: Copy Script to Clipboard
+      zh-CN: 复制脚本到剪贴板
+    copied_toast:
+      en: Copied deployment script to clipboard
+      zh-CN: 已复制部署脚本到剪贴板
+    open_in_query:
+      en: Open in Query Editor
+      zh-CN: 在查询编辑器中打开脚本
+    continue_on_error:
+      en: Continue on error
+      zh-CN: 遇到错误时继续
+    include_queries_log:
+      en: Include deployment queries in log
+      zh-CN: 在消息日志包含部署查询
+    concurrent_changed:
+      en: 'Target database changed since comparison. Click Recompare before running:'
+      zh-CN: '目标数据库自比较后已发生结构变化，请先点击“重新比较”再执行：'
+    exec_done:
+      en: 'Deployment finished: %{succeeded} succeeded, %{failed} failed.'
+      zh-CN: '部署完成：成功 %{succeeded} 条，失败 %{failed} 条。'
+    exec_rolled_back:
+      en: 'Deployment stopped and rolled back (%{succeeded} ran before failure, %{failed} failed).'
+      zh-CN: '部署因错误中止并已回滚（失败前执行 %{succeeded} 条，失败 %{failed} 条）。'
+    exec_stopped_early:
+      en: 'Deployment stopped after error (%{succeeded} succeeded, %{failed} failed). Click Recompare to inspect current state.'
+      zh-CN: '部署遇错中止（成功 %{succeeded} 条，失败 %{failed} 条），请点击“重新比较”确认当前结构。'
+    apply_done:
+      en: 'Applied %{applied} change(s) (%{skipped} skipped, %{failed} failed).'
+      zh-CN: '已应用 %{applied} 项更改（跳过 %{skipped} 项，失败 %{failed} 项）。'
+    diagram_cleanup_info:
+      en: 'Cleaned diagram references for deleted objects: %{details}'
+      zh-CN: '已清理已删除对象的图表引用：%{details}'
+    confirm_apply_title:
+      en: Apply Changes to Current Workspace?
+      zh-CN: 应用更改到当前工作区？
+    confirm_apply_body:
+      en: Apply %{count} selected change(s) to the current model workspace? The reference workspace will not be modified.
+      zh-CN: 确定将选中的 %{count} 项更改应用到当前模型工作区吗？参照工作区不会被修改。
+    options_btn:
+      en: Options…
+      zh-CN: 选项…
+    options_title:
+      en: Compare Options
+      zh-CN: 比较选项
+    recompare:
+      en: Recompare
+      zh-CN: 重新比较
+    compare_btn:
+      en: Compare
+      zh-CN: 比较
+    apply:
+      en: Apply
+      zh-CN: 应用
+    apply_changes:
+      en: Apply Changes
+      zh-CN: 应用更改
+    opt_collation:
+      en: Collation
+      zh-CN: 排序规则
+    opt_definer:
+      en: Definer
+      zh-CN: 定义者
+    opt_owner:
+      en: Owner
+      zh-CN: 所有者
+    opt_partitions:
+      en: Partitions
+      zh-CN: 分区
+    opt_rules:
+      en: Rules
+      zh-CN: 规则
+    opt_sequences:
+      en: Sequences
+      zh-CN: 序列
+    opt_seq_last_value:
+      en: Sequence last value
+      zh-CN: 序列最后值
+    opt_identity_last_value:
+      en: Identity last value
+      zh-CN: 标识最后值
+    opt_storage:
+      en: Storage
+      zh-CN: 存储
+    opt_table_options:
+      en: Table options
+      zh-CN: 表选项
+    opt_use_cascade:
+      en: Use CASCADE when dropping
+      zh-CN: 用级联删除
+    opt_identifier_case:
+      en: Identifier Case Sensitivity
+      zh-CN: 标识符大小写相关
+    case_server_default:
+      en: Server Default
+      zh-CN: 服务器默认
+    case_ignore:
+      en: Ignore Case
+      zh-CN: 忽略
+    case_respect:
+      en: Respect Case
+      zh-CN: 考虑

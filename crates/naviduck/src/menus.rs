@@ -3,11 +3,12 @@
 use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
-    CloseConnection, ExportConnections, ImportConnections, ManageConnections, NewConnection,
-    NewConnectionOf, NewGroup, NewModelWorkspace, NewQuery, OpenConsole, OpenExportWizard,
-    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh,
-    ReverseDatabaseToModel, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
+    ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenExportWizard, OpenExternalModel,
+    OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh, ReverseDatabaseToModel,
+    RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -682,8 +683,26 @@ pub fn set_menus(cx: &mut App) {
                             t!("menu.reverse_database").to_string(),
                             ReverseDatabaseToModel::default(),
                         ),
+                        MenuItem::action(
+                            t!("menu.sync_db_to_model").to_string(),
+                            SyncDatabaseToModel,
+                        ),
                     ]),
                 ),
+                MenuItem::submenu(
+                    Menu::new(t!("menu.forward_engineering").to_string()).items([
+                        MenuItem::action(t!("menu.export_model_sql").to_string(), ExportModelSql),
+                        MenuItem::action(
+                            t!("menu.sync_model_to_db").to_string(),
+                            SyncModelToDatabase,
+                        ),
+                    ]),
+                ),
+                MenuItem::action(
+                    t!("menu.compare_model_workspaces").to_string(),
+                    CompareModelWorkspaces,
+                ),
+                MenuItem::action(t!("menu.convert_model").to_string(), ConvertModel),
             ],
             cx,
         )),

@@ -254,6 +254,17 @@ impl OwnedSequence {
 }
 
 impl TableSnapshot {
+    /// Builds an offline snapshot for diffing/planning against a model design.
+    pub fn from_design(design: TableDesign, ddl: String) -> Self {
+        let triggers = design.triggers.clone().unwrap_or_default();
+        Self {
+            design,
+            ddl,
+            triggers,
+            owned_sequences: None,
+        }
+    }
+
     fn matches_baseline(&self, before: &Self) -> bool {
         self.design == before.design
             && self.ddl == before.ddl

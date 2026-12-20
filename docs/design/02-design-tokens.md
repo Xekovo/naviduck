@@ -294,6 +294,11 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 - `model::WIZARD_HEADER_HEIGHT`（`72` pt）、`WIZARD_FOOTER_HEIGHT`（`63` pt）：源自 `nib:ModelImportWindowController/header` 与 `nib:ModelSynchronizationWindowController`。
 - `model::IMPORT_TREE_HEADER_HEIGHT`（`28` pt）、`IMPORT_TREE_ROW_HEIGHT`（`18` pt）：源自 `nib:ModelImportObjectSelectionModule/NAVOutlineView`。
 - `model::IMPORT_BODY_HEIGHT`（`360` pt）、`IMPORT_TREE_HEIGHT`（`280` pt）：暂定（逆向向导滚动区高度）。
+- `model::CONVERT_WIDTH` / `HEIGHT`（`1020 × 615` pt）：源自 `nib:ModelConvertGeneralModule` 根视图（窗口壳暂定）。
+- `model::EXPORT_WIDTH` / `HEIGHT`（`579 × 453` pt）：源自 `nib:ModelExportWindowController/NSWindowRect`。
+- `model::SYNC_WIDTH` / `HEIGHT`（`816 × 690` pt）：源自 `nib:ModelSynchronizationWindowController/NSWindowRect`。
+- `model::COMPARE_ROW_HEIGHT`（`32` pt）：源自 `nib:ModelSynchronizationCompareModule/NAVOutlineView`（rowH 32）。
+- `model::CONVERT_BODY_HEIGHT`（`420` pt）、`EXPORT_BODY_HEIGHT`（`290` pt）、`SYNC_BODY_HEIGHT`（`460` pt）、`SYNC_DDL_HEIGHT`（`170` pt）、`SYNC_OPTIONS_WIDTH`（`520` pt）：暂定（模型转换、导出 SQL、同步/比较向导内部滚动区与比较选项弹窗尺寸）。
 - `er::TOOLBAR_HEIGHT`（`32` pt）：源自 `nib:ERDiagramViewController/NSClassSwapper`。
 - `er::SQL_PREVIEW_HEIGHT`（`120` pt）：暂定（ER 图表新建/删除外键确认弹窗 SQL 预览高度）。
 

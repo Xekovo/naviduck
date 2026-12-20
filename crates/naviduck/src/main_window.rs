@@ -16,11 +16,13 @@ use gpui_kit::{
     Render, Styled as _, Subscription, Window, div,
 };
 use naviduck_app_state::actions::{
-    DesignField, DesignTable, DumpSqlFile, ExportConnections, ExportResultSet, ImportConnections,
-    InsertText, NewQuery, NewQueryText, NewTable, OpenConnection, OpenConsole, OpenDefinition,
-    OpenExportWizard, OpenExternalQuery, OpenExternalQueryPath, OpenHistoryLog, OpenImportWizard,
-    OpenKey, OpenObject, OpenTool, RunQuery, RunSqlFile, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    CompareModelWorkspaces, ConvertModel, DesignField, DesignTable, DumpSqlFile, ExportConnections,
+    ExportModelSql, ExportResultSet, ImportConnections, InsertText, NewQuery, NewQueryText,
+    NewTable, OpenConnection, OpenConsole, OpenDefinition, OpenExportWizard, OpenExternalQuery,
+    OpenExternalQueryPath, OpenHistoryLog, OpenImportWizard, OpenKey, OpenObject, OpenQueryDraft,
+    OpenTool, ReverseDatabaseToModel, RunQuery, RunSqlFile, SyncDatabaseToModel,
+    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -1075,6 +1077,19 @@ impl Render for MainWindow {
                 this.add_editor(panel_handle(editor.clone()), window, cx);
                 editor.update(cx, |e, cx| e.run_all(window, cx));
             }))
+            .on_action(cx.listener(|this, a: &OpenQueryDraft, window, cx| {
+                let editor = naviduck_query::QueryEditor::from_sql(
+                    naviduck_query::Target {
+                        connection: (!a.connection.is_empty()).then(|| a.connection.to_string()),
+                        database: (!a.database.is_empty()).then(|| a.database.to_string()),
+                        schema: a.schema.as_ref().map(|s| s.to_string()),
+                    },
+                    a.sql.to_string(),
+                    window,
+                    cx,
+                );
+                this.add_editor(panel_handle(editor), window, cx);
+            }))
             .on_action(
                 cx.listener(|this, _: &OpenHistoryLog, window, cx| {
                     this.open_history_log(window, cx)
@@ -1358,21 +1373,58 @@ impl Render for MainWindow {
                     .detach();
                 },
             ))
-            .on_action(cx.listener(
-                |_, a: &naviduck_app_state::actions::ReverseDatabaseToModel, window, cx| {
-                    let window_entity = cx.entity().downgrade();
-                    naviduck_er::open_reverse_database_dialog(
-                        a.scope.clone(),
-                        move |ws, window, cx| {
-                            let _ = window_entity.update(cx, |this, cx| {
-                                this.add_editor(panel_handle(ws), window, cx);
-                            });
-                        },
-                        window,
-                        cx,
-                    );
-                },
-            ));
+            .on_action(cx.listener(|_, a: &ReverseDatabaseToModel, window, cx| {
+                let window_entity = cx.entity().downgrade();
+                naviduck_er::open_reverse_database_dialog(
+                    a.scope.clone(),
+                    move |ws, window, cx| {
+                        let _ = window_entity.update(cx, |this, cx| {
+                            this.add_editor(panel_handle(ws), window, cx);
+                        });
+                    },
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|_, _: &ConvertModel, window, cx| {
+                let panel = naviduck_er::workspace::active_workspace_panel(cx);
+                let model_id = panel
+                    .as_ref()
+                    .and_then(|p| p.read(cx).active_model_editor())
+                    .map(|m| m.read(cx).model_id);
+                naviduck_er::open_convert_model_dialog(panel, model_id, window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &ExportModelSql, window, cx| {
+                let panel = naviduck_er::workspace::active_workspace_panel(cx);
+                naviduck_er::open_export_model_sql_dialog(panel, window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &SyncModelToDatabase, window, cx| {
+                let panel = naviduck_er::workspace::active_workspace_panel(cx);
+                naviduck_er::open_sync_compare_dialog(
+                    naviduck_er::SyncMode::ModelToDatabase,
+                    panel,
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|_, _: &SyncDatabaseToModel, window, cx| {
+                let panel = naviduck_er::workspace::active_workspace_panel(cx);
+                naviduck_er::open_sync_compare_dialog(
+                    naviduck_er::SyncMode::DatabaseToModel,
+                    panel,
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|_, _: &CompareModelWorkspaces, window, cx| {
+                let panel = naviduck_er::workspace::active_workspace_panel(cx);
+                naviduck_er::open_sync_compare_dialog(
+                    naviduck_er::SyncMode::CompareWorkspaces,
+                    panel,
+                    window,
+                    cx,
+                );
+            }));
         let root = naviduck_navigator::bind_actions(naviduck_connection::bind_actions(root));
         let _ = window;
         root.child(
