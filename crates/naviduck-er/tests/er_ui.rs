@@ -9,13 +9,22 @@ use gpui_kit::component::dock::{DockArea, DockPlacement, PanelId, panel_handle};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Entity, IntoElement, Styled as _, TestAppContext,
-    Window, div,
+    AnyWindowHandle, App, AppContext as _, Entity, Focusable as _, IntoElement, Styled as _,
+    TestAppContext, Window, div,
 };
-use naviduck_er::actions::{NewDiagramItem, NewModelItem, ToggleProperties};
+use naviduck_er::actions::{
+    NewDiagramItem, NewModelItem, PrintDiagram, ToggleDiagramPresentation, ToggleProperties,
+    register_diagram_print_hook,
+};
 use naviduck_er::diagram_editor::actions::{
     align_selected, apply_auto_layout, bring_to_front, copy_selection, distribute_selected,
     group_selected, paste_clipboard, send_to_back, set_locked_selected, ungroup_selected,
+};
+use naviduck_er::diagram_editor::export::{DiagramExportFormat, run_export_to_path};
+use naviduck_er::diagram_editor::palette::SelectTableRoleTool;
+use naviduck_er::dictionary::{
+    DataDictionaryConfig, DictionaryGenerateOptions, DictionaryTemplate,
+    default_dictionary_filename, generate_dictionary_file,
 };
 use naviduck_er::document::diagram::{DiagramDoc, DiagramItemDoc, DiagramLayerDoc};
 use naviduck_er::document::model::{
@@ -1699,4 +1708,607 @@ impl gpui_kit::Render for DummyView {
     fn render(&mut self, _: &mut Window, _: &mut gpui_kit::Context<Self>) -> impl IntoElement {
         div().size_full()
     }
+}
+
+#[gpui_kit::test]
+fn slice4_dimensional_and_data_vault_diagram_placement_roles_and_badges(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("slice4-dim-dv", cx);
+
+    let mut ws = WorkspaceDoc::new("Dimensional Warehouse");
+    let mut model = Model::new_physical(
+        "Sales Mart",
+        PhysicalSpec {
+            method: ModelingMethod::Dimensional,
+            target_driver: "postgres".into(),
+            target_version: "17".into(),
+        },
+        None,
+    );
+    let mut fact = ModelTable::new("fact_orders", TableRole::Fact, TableDesign::new());
+    fact.design
+        .columns
+        .push(DesignColumn::new(2, "amount", "DECIMAL(10,2)"));
+    let fact_id = fact.id;
+    let dim = ModelTable::new("dim_customer", TableRole::Dimension, TableDesign::new());
+    let dim_id = dim.id;
+    model.databases[0].schemas[0].tables.push(fact);
+    model.databases[0].schemas[0].tables.push(dim);
+    let model_id = model.id;
+    ws.models.push(model);
+
+    let mut diag = DiagramDoc::new("Star Schema", Some(model_id));
+    let id1 = diag.alloc_id();
+    diag.items.push(DiagramItemDoc::Table {
+        id: id1,
+        model_id,
+        table_id: fact_id,
+        rect: Rect::new(40.0, 40.0, 180.0, 88.0),
+        color: None,
+        bold_border: false,
+        style_override: None,
+        constrain_proportions: false,
+        locked: false,
+        z_index: 0,
+    });
+    let id2 = diag.alloc_id();
+    diag.items.push(DiagramItemDoc::Table {
+        id: id2,
+        model_id,
+        table_id: dim_id,
+        rect: Rect::new(280.0, 40.0, 180.0, 88.0),
+        color: None,
+        bold_border: false,
+        style_override: None,
+        constrain_proportions: false,
+        locked: false,
+        z_index: 0,
+    });
+    let diag_id = diag.id;
+    ws.diagrams.push(diag);
+
+    let store = cx.update(|cx| cx.new(|_| WorkspaceStore::new(ws, None, false)));
+    let (handle, panel) = open_root_window(cx, |window, cx| {
+        use gpui_kit::base::dock::Panel as _;
+        let p = ModelWorkspacePanel::with_store(store.clone(), window, cx);
+        p.update(cx, |w, cx| {
+            w.set_active(true, window, cx);
+            w.open_item(WorkspaceItemRef::Diagram(diag_id), window, cx);
+        });
+        p
+    });
+    cx.run_until_parked();
+
+    let editor = cx.update(|cx| panel.read(cx).active_diagram_editor().unwrap());
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let dv = editor.read(cx).diagram_view.clone();
+        let scene = dv
+            .read(cx)
+            .to_scene(window, &naviduck_ui::diagram::sample::SceneTheme::export());
+        let svg_out = naviduck_ui::diagram::export::to_svg(&scene);
+        assert!(
+            svg_out.contains("[Fact] fact_orders"),
+            "expected Fact role badge in diagram scene"
+        );
+        assert!(
+            svg_out.contains("[Dim] dim_customer"),
+            "expected Dim role badge in diagram scene"
+        );
+
+        window.focus(&editor.read(cx).diagram_view.read(cx).focus_handle(cx), cx);
+        window.dispatch_action(
+            Box::new(SelectTableRoleTool {
+                role: "bridge".into(),
+            }),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Place a Bridge table on canvas via empty coordinates inside DiagramView
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let rem = window.rem_size();
+        window.click_at(
+            "diagram-view",
+            gpui_kit::point(
+                naviduck_ui::tokens::Pt(260.).to_pixels(rem),
+                naviduck_ui::tokens::Pt(220.).to_pixels(rem),
+            ),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update(|cx| {
+        let doc = &store.read(cx).doc;
+        let bridge_tbl = doc.models[0].databases[0].schemas[0]
+            .tables
+            .iter()
+            .find(|t| t.role == TableRole::Bridge);
+        assert!(
+            bridge_tbl.is_some(),
+            "selecting Bridge role tool and clicking canvas must place a Bridge table"
+        );
+    });
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn slice4_diagram_export_png_svg_jpg_pdf_presentation_and_print(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("slice4-export-print", cx);
+    cx.executor().allow_parking();
+
+    let printed_paths: Arc<Mutex<Vec<(std::path::PathBuf, usize)>>> =
+        Arc::new(Mutex::new(Vec::new()));
+    let printed_cb = printed_paths.clone();
+    cx.update(|cx| {
+        register_diagram_print_hook(
+            Arc::new(move |path, _, _| {
+                let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+                assert!(
+                    bytes.starts_with(b"%PDF-"),
+                    "temp print file must be valid PDF"
+                );
+                printed_cb.lock().unwrap().push((path, bytes.len()));
+                Ok(())
+            }),
+            cx,
+        );
+    });
+
+    let mut ws = WorkspaceDoc::new("Export Workspace");
+    let mut model = Model::new_physical(
+        "Core",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "mysql".into(),
+            target_version: "8.4".into(),
+        },
+        None,
+    );
+    let mut users = ModelTable::new("users", TableRole::Normal, TableDesign::new());
+    users
+        .design
+        .columns
+        .push(DesignColumn::new(2, "email", "VARCHAR(128)"));
+    let users_id = users.id;
+    model.databases[0].schemas[0].tables.push(users);
+    let model_id = model.id;
+    ws.models.push(model);
+
+    let mut diag = DiagramDoc::new("Export ER", Some(model_id));
+    let id1 = diag.alloc_id();
+    diag.items.push(DiagramItemDoc::Table {
+        id: id1,
+        model_id,
+        table_id: users_id,
+        rect: Rect::new(40.0, 40.0, 180.0, 96.0),
+        color: Some("blue".into()),
+        bold_border: false,
+        style_override: None,
+        constrain_proportions: false,
+        locked: false,
+        z_index: 0,
+    });
+    let diag_id = diag.id;
+    ws.diagrams.push(diag);
+
+    let store = cx.update(|cx| cx.new(|_| WorkspaceStore::new(ws, None, false)));
+    let (handle, panel) = open_root_window(cx, |window, cx| {
+        use gpui_kit::base::dock::Panel as _;
+        let p = ModelWorkspacePanel::with_store(store.clone(), window, cx);
+        p.update(cx, |w, cx| {
+            w.set_active(true, window, cx);
+            w.open_item(WorkspaceItemRef::Diagram(diag_id), window, cx);
+        });
+        p
+    });
+    cx.run_until_parked();
+
+    let editor = cx.update(|cx| panel.read(cx).active_diagram_editor().unwrap());
+    let export_dir = home.join("exports");
+    std::fs::create_dir_all(&export_dir).unwrap();
+
+    for (fmt, ext, magic) in [
+        (DiagramExportFormat::Png, "png", b"\x89PNG".as_slice()),
+        (DiagramExportFormat::Svg, "svg", b"<svg".as_slice()),
+        (DiagramExportFormat::Jpg, "jpg", b"\xFF\xD8".as_slice()),
+        (DiagramExportFormat::Pdf, "pdf", b"%PDF-".as_slice()),
+    ] {
+        let out = export_dir.join(format!("diagram.{ext}"));
+        let paper = cx.update(|cx| {
+            store
+                .read(cx)
+                .doc
+                .diagram(diag_id)
+                .unwrap()
+                .paper
+                .dimensions_pt()
+        });
+        let dv = cx.update(|cx| editor.read(cx).diagram_view.clone());
+        let out_c = out.clone();
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            run_export_to_path(&dv, fmt, out_c, paper, window, cx);
+        })
+        .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !out.exists() && std::time::Instant::now() < deadline {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        assert!(out.exists(), "expected exported {ext} file to be created");
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(
+            bytes.starts_with(magic),
+            "exported {ext} does not start with expected signature"
+        );
+        if fmt == DiagramExportFormat::Svg {
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(text.contains("users"), "SVG must contain table name");
+            assert!(
+                text.contains("#FFFFFF") || text.contains("#ffffff"),
+                "SVG must have white background"
+            );
+        }
+        cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
+            .unwrap();
+        cx.run_until_parked();
+    }
+
+    // Export failure surfaces inside progress dialog without crashing
+    let bad_path = export_dir.join("missing_dir").join("fail.png");
+    let dv = cx.update(|cx| editor.read(cx).diagram_view.clone());
+    let paper = cx.update(|cx| {
+        store
+            .read(cx)
+            .doc
+            .diagram(diag_id)
+            .unwrap()
+            .paper
+            .dimensions_pt()
+    });
+    cx.update_window(handle, |_, window, cx| {
+        run_export_to_path(&dv, DiagramExportFormat::Png, bad_path, paper, window, cx);
+    })
+    .unwrap();
+    for _ in 0..20 {
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let btn = window.find("er-diagram-export-cancel");
+        assert!(btn.visible(), "expected close button on export error");
+        window.click("er-diagram-export-cancel", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Presentation mode hides sidebars/properties and Esc restores them
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(editor.read(cx).show_properties);
+        assert!(window.try_find("er-ws-inner-tab").is_none());
+        window.focus(&editor.read(cx).diagram_view.read(cx).focus_handle(cx), cx);
+        window.dispatch_action(Box::new(ToggleDiagramPresentation), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(panel.read(cx).is_presentation_mode(cx));
+        assert!(tabs::active_menu(cx).model.presentation);
+        assert!(window.try_find("er-presentation-exit").is_some());
+        window.press("escape", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(!panel.read(cx).is_presentation_mode(cx));
+        assert!(
+            editor.read(cx).show_properties,
+            "show_properties must restore after Esc"
+        );
+    })
+    .unwrap();
+
+    // Print dispatches hook and cleans temp PDF
+    cx.update_window(handle, |_, window, cx| {
+        window.focus(&editor.read(cx).diagram_view.read(cx).focus_handle(cx), cx);
+        window.dispatch_action(Box::new(PrintDiagram), cx);
+    })
+    .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while printed_paths.lock().unwrap().is_empty() && std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    cx.run_until_parked();
+    let calls = printed_paths.lock().unwrap();
+    assert_eq!(
+        calls.len(),
+        1,
+        "expected DiagramPrintHook to be called once"
+    );
+    assert!(calls[0].1 > 100, "printed PDF must be non-empty");
+    assert!(
+        !calls[0].0.exists(),
+        "temporary PDF must be deleted after print hook completes"
+    );
+    drop(calls);
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn slice4_data_dictionary_six_tabs_persistence_and_generation(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("slice4-dict", cx);
+
+    let mut ws = WorkspaceDoc::new("Dict Workspace");
+    let mut model = Model::new_physical(
+        "Shop",
+        PhysicalSpec {
+            method: ModelingMethod::Relational,
+            target_driver: "mysql".into(),
+            target_version: "8.4".into(),
+        },
+        None,
+    );
+    let mut customers = ModelTable::new("customers", TableRole::Normal, TableDesign::new());
+    customers.design.comment = "Customer master".into();
+    customers
+        .design
+        .columns
+        .push(DesignColumn::new(2, "full_name", "VARCHAR(100) NOT NULL"));
+    model.databases[0].schemas[0].tables.push(customers);
+    let model_id = model.id;
+    ws.models.push(model);
+
+    let mut dict = DataDictionaryDoc::new("Shop Dictionary");
+    let cfg = DataDictionaryConfig {
+        model_id: Some(model_id),
+        ..Default::default()
+    };
+    cfg.write_to_doc(&mut dict);
+    let dict_id = dict.id;
+    ws.dictionaries.push(dict);
+
+    let ws_path = internal_workspace_path(ws.id);
+    let mut ws_saved = ws.clone();
+    save_workspace(&ws_path, &mut ws_saved).unwrap();
+
+    let store = cx.update(|cx| cx.new(|_| WorkspaceStore::new(ws, Some(ws_path.clone()), false)));
+    let (handle, panel) = open_root_window(cx, |window, cx| {
+        let p = ModelWorkspacePanel::with_store(store.clone(), window, cx);
+        p.update(cx, |w, cx| {
+            w.open_item(WorkspaceItemRef::Dictionary(dict_id), window, cx);
+        });
+        p
+    });
+    cx.run_until_parked();
+
+    let dict_editor = cx.update(|cx| panel.read(cx).active_dictionary_editor().unwrap());
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        // Select Modern template card
+        window.click("er-dict-tpl-modern", cx);
+        window.render_frame(cx);
+        assert_eq!(
+            DataDictionaryConfig::from_doc(store.read(cx).doc.dictionary(dict_id).unwrap())
+                .template,
+            DictionaryTemplate::Modern
+        );
+
+        // Switch across Cover, TOC, Header/Footer, Main Content, Paper tabs
+        for tab_ix in 1..=5usize {
+            window.within("er-dict-tabs").click(tab_ix, cx);
+            window.render_frame(cx);
+        }
+        // Switch back to Cover tab (index 1) and toggle include_cover off & on
+        window.within("er-dict-tabs").click(1usize, cx);
+        window.render_frame(cx);
+        window.click("er-dict-cover-include", cx);
+        window.render_frame(cx);
+        assert!(
+            !DataDictionaryConfig::from_doc(store.read(cx).doc.dictionary(dict_id).unwrap())
+                .cover
+                .include_cover,
+            "toggling cover checkbox must update workspace config"
+        );
+        window.click("er-dict-cover-include", cx);
+        window.render_frame(cx);
+
+        // Open Generate dialog
+        window.click("er-dict-generate", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("er-dict-gen-close-cfg").is_some());
+        window.click("er-dict-gen-close-cfg", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // Save workspace and reload from disk to assert DataDictionaryConfig persistence
+    cx.update_window(handle, |_, window, cx| {
+        panel.update(cx, |w, cx| w.save(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let reloaded = load_workspace(&ws_path).unwrap();
+    let reloaded_cfg = DataDictionaryConfig::from_doc(reloaded.dictionary(dict_id).unwrap());
+    assert_eq!(reloaded_cfg.template, DictionaryTemplate::Modern);
+
+    // Generate HTML output & verify timestamp default + overwrite guard
+    let out_dir = home.join("dict_out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let html_path = out_dir.join(default_dictionary_filename());
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let res = generate_dictionary_file(
+        &reloaded,
+        "Shop Dictionary",
+        &reloaded_cfg,
+        None,
+        &DictionaryGenerateOptions {
+            output_path: html_path.clone(),
+            append_timestamp: false,
+            overwrite_existing: false,
+            continue_on_error: false,
+        },
+        &cancel,
+    )
+    .unwrap();
+    assert!(res.output_path.exists());
+    let html = std::fs::read_to_string(&res.output_path).unwrap();
+    assert!(html.contains("<!DOCTYPE html>"));
+    assert!(html.contains("customers"));
+    assert!(html.contains("full_name"));
+    assert!(html.contains("Customer master"));
+    assert!(html.contains("<nav class=\"toc\">"));
+    let _ = dict_editor;
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn slice4_model_workspace_autosave_flush_never_and_startup_recovery(cx: &mut TestAppContext) {
+    let (_guard, home) = setup_app("slice4-recovery", cx);
+
+    let mut ws = WorkspaceDoc::new("Autosave Target");
+    let mut model = Model::new_conceptual("Orders");
+    model.entities.push(ModelEntity::new("Order"));
+    let model_id = model.id;
+    let ent_id = model.entities[0].id;
+    ws.models.push(model);
+
+    let ws_path = internal_workspace_path(ws.id);
+    let mut ws_disk = ws.clone();
+    save_workspace(&ws_path, &mut ws_disk).unwrap();
+    let orig_disk_bytes = std::fs::read(&ws_path).unwrap();
+    let ws_id = ws.id;
+
+    let store = cx.update(|cx| cx.new(|_| WorkspaceStore::new(ws, Some(ws_path.clone()), false)));
+    let (handle, panel) = open_root_window(cx, |window, cx| {
+        let p = ModelWorkspacePanel::with_store(store.clone(), window, cx);
+        p.update(cx, |w, cx| {
+            w.open_item(WorkspaceItemRef::Model(model_id), window, cx);
+        });
+        p
+    });
+    cx.run_until_parked();
+
+    // Mutate without saving -> autosave after interval writes snapshot, leaves source .nmodel untouched
+    cx.update(|cx| {
+        store.update(cx, |st, cx| {
+            st.mutate(cx, |d| {
+                let ent = d.models[0].entities.first_mut().unwrap();
+                ent.name = "UnsavedEditedOrder".into();
+                true
+            });
+        });
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(32));
+    cx.run_until_parked();
+
+    let autosave_file = naviduck_er::recovery::autosave_path(ws_id);
+    assert!(
+        autosave_file.exists(),
+        "periodic autosave must write dirty workspace"
+    );
+    assert_eq!(
+        std::fs::read(&ws_path).unwrap(),
+        orig_disk_bytes,
+        "autosave must not modify source .nmodel"
+    );
+
+    // Save clears autosave file
+    cx.update_window(handle, |_, window, cx| {
+        panel.update(cx, |w, cx| w.save(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(
+        !autosave_file.exists(),
+        "saving workspace must clear its autosave snapshot"
+    );
+
+    // Never skips autosave timer writes
+    cx.update(|cx| {
+        naviduck_app_state::settings::Settings::update(cx, |s| s.model_autosave_secs = None);
+        store.update(cx, |st, cx| {
+            st.mutate(cx, |d| {
+                d.models[0].entities[0].name = "NeverAutosaveEdit".into();
+                true
+            });
+        });
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(35));
+    cx.run_until_parked();
+    assert!(
+        !autosave_file.exists(),
+        "model_autosave_secs = None (Never) must skip periodic autosave"
+    );
+
+    // Re-enable autosave and verify flush_on_quit writes snapshot preserving open tab & selection
+    cx.update(|cx| {
+        naviduck_app_state::settings::Settings::update(cx, |s| s.model_autosave_secs = Some(30));
+        naviduck_er::flush_on_quit(cx);
+    });
+    assert!(
+        autosave_file.exists(),
+        "flush_on_quit must write snapshot for dirty workspace"
+    );
+
+    // Simulate clean restart in fresh window offering startup recovery dialog
+    let recovered: Arc<Mutex<Vec<Entity<ModelWorkspacePanel>>>> = Arc::new(Mutex::new(Vec::new()));
+    let rec_cb = recovered.clone();
+    // Unregister the live dirty panel from open_workspace_panels by closing its window
+    cx.update_window(handle, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+
+    let (rec_handle, _) = open_root_window(cx, |_, cx| cx.new(|_| DummyView));
+    cx.update_window(rec_handle, |_, window, cx| {
+        naviduck_er::check_recovery(window, cx, move |restored_panel, _, _| {
+            rec_cb.lock().unwrap().push(restored_panel);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(rec_handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("er-recover-ok").is_some(),
+            "expected recovery dialog"
+        );
+        window.click("er-recover-ok", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    let restored = recovered.lock().unwrap();
+    assert_eq!(restored.len(), 1);
+    let p_ent = restored[0].clone();
+    drop(restored);
+    cx.update(|cx| {
+        let p = p_ent.read(cx);
+        let st = p.store.read(cx);
+        assert!(st.dirty, "recovered workspace must stay marked dirty");
+        assert_eq!(
+            st.doc.models[0].entities[0].name, "NeverAutosaveEdit",
+            "recovered workspace must contain unsaved entity edit"
+        );
+        assert_eq!(st.doc.models[0].entities[0].id, ent_id);
+        assert!(
+            p.active_model_editor().is_some(),
+            "recovered workspace must reopen prior Model inner tab"
+        );
+    });
+    let _ = std::fs::remove_dir_all(&home);
 }

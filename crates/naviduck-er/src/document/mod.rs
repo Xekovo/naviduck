@@ -8,6 +8,8 @@ pub mod model;
 pub mod search;
 pub mod store;
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -48,6 +50,34 @@ impl DataDictionaryDoc {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "snake_case")]
+pub enum AutosaveTabRef {
+    Model(Uuid),
+    Diagram(Uuid),
+    Dictionary(Uuid),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutosaveMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<PathBuf>,
+    #[serde(default)]
+    pub is_external: bool,
+    #[serde(default)]
+    pub on_quit: bool,
+    #[serde(default)]
+    pub saved_at: String,
+    #[serde(default)]
+    pub saved_at_ms: i64,
+    #[serde(default)]
+    pub open_tabs: Vec<AutosaveTabRef>,
+    #[serde(default)]
+    pub active_tab: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<AutosaveTabRef>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceDoc {
     pub version: u32,
@@ -61,6 +91,8 @@ pub struct WorkspaceDoc {
     pub diagrams: Vec<DiagramDoc>,
     #[serde(default)]
     pub dictionaries: Vec<DataDictionaryDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autosave: Option<AutosaveMeta>,
 }
 
 impl WorkspaceDoc {
@@ -73,6 +105,7 @@ impl WorkspaceDoc {
             models: Vec::new(),
             diagrams: Vec::new(),
             dictionaries: Vec::new(),
+            autosave: None,
         }
     }
 

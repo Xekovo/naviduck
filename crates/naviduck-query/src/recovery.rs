@@ -154,14 +154,17 @@ pub fn flush_on_quit(cx: &mut App) {
 }
 
 type Open = std::rc::Rc<dyn Fn(Entity<QueryEditor>, &mut Window, &mut App)>;
+type AfterRecover = Box<dyn FnOnce(&mut Window, &mut App)>;
 
 /// At startup, after the layout is restored: editors back from a normal quit take their text
 /// silently; anything else left in `autosave/` is offered in the "Recover" dialog. `open` adds
-/// a recovered editor to the window.
-pub fn check(
+/// a recovered editor to the window, and `after` runs once recovery completes (or immediately if
+/// there is nothing to recover).
+pub fn check_then(
     window: &mut Window,
     cx: &mut App,
     open: impl Fn(Entity<QueryEditor>, &mut Window, &mut App) + 'static,
+    after: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
     let editors = crate::save::open_editors(cx);
     let mut offered = Vec::new();
@@ -178,6 +181,7 @@ pub fn check(
         }
     }
     if offered.is_empty() {
+        after(window, cx);
         return;
     }
     let checked = vec![true; offered.len()];
@@ -185,6 +189,7 @@ pub fn check(
         entries: offered,
         checked,
         open: std::rc::Rc::new(open),
+        after: Some(Box::new(after)),
     });
     window.open_dialog(cx, move |dialog, window, _| {
         dialog
@@ -193,6 +198,16 @@ pub fn check(
             .keyboard(false)
             .child(view.clone())
     });
+}
+
+/// Startup check. Shows the recovery dialog if anything needs rescuing, calling `open` to attach
+/// a recovered editor to the window.
+pub fn check(
+    window: &mut Window,
+    cx: &mut App,
+    open: impl Fn(Entity<QueryEditor>, &mut Window, &mut App) + 'static,
+) {
+    check_then(window, cx, open, |_, _| {});
 }
 
 /// The same editor: its id, or the same saved query when it was restored under a new id.
@@ -204,6 +219,7 @@ struct Recover {
     entries: Vec<Autosave>,
     checked: Vec<bool>,
     open: Open,
+    after: Option<AfterRecover>,
 }
 
 impl Recover {
@@ -238,6 +254,16 @@ impl Recover {
                     (self.open)(editor, window, cx);
                 }
             }
+        }
+        if let Some(after) = self.after.take() {
+            after(window, cx);
+        }
+    }
+
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.close_dialog(cx);
+        if let Some(after) = self.after.take() {
+            after(window, cx);
         }
     }
 
@@ -351,7 +377,7 @@ impl Render for Recover {
                     .child(
                         Button::new("recover-cancel")
                             .label(t!("query.cancel").to_string())
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
+                            .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))),
                     )
                     .child(
                         Button::new("recover-ok")

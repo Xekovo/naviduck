@@ -12,6 +12,7 @@ use crate::document::model::ModelObjectRef;
 #[derive(Clone, Debug)]
 pub enum WorkspaceStoreEvent {
     Changed,
+    PresentationChanged,
     OpenModelObject {
         model_id: Uuid,
         target: ModelObjectRef,
@@ -74,5 +75,10 @@ impl WorkspaceStore {
             model_id,
             object_id,
         });
+    }
+
+    pub fn notify_presentation_changed(&mut self, cx: &mut Context<Self>) {
+        cx.emit(WorkspaceStoreEvent::PresentationChanged);
+        cx.notify();
     }
 }

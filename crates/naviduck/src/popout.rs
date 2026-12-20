@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gpui_kit::component::dock::{BasePanelView, PanelHandle};
 use gpui_kit::component::{TitleBar, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Styled as _, WeakEntity, Window, div,
@@ -21,6 +22,10 @@ struct PoppedOut {
 impl Render for PoppedOut {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title = PanelHandle::of(&self.panel).map(|h| h.title(window, cx));
+        let menu = naviduck_ui::tabs::active_menu(cx);
+        let presentation = menu.surface == naviduck_ui::tabs::MenuSurface::ModelWorkspace
+            && menu.model.presentation
+            && naviduck_ui::tabs::active(cx) == Some(self.panel.panel_id(cx));
         v_flex()
             .size_full()
             .bg(palette(cx).window_bg)
@@ -42,7 +47,11 @@ impl Render for PoppedOut {
                     naviduck_transfer::open_import_wizard(a.clone(), window, cx);
                 },
             )
-            .child(TitleBar::new().child(div().flex_1().flex().justify_center().children(title)))
+            .when(!presentation, |root| {
+                root.child(
+                    TitleBar::new().child(div().flex_1().flex().justify_center().children(title)),
+                )
+            })
             .child(div().flex_1().min_h_0().child(self.panel.view()))
     }
 }

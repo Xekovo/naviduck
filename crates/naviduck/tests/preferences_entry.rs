@@ -139,6 +139,22 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
     })
     .unwrap();
 
+    cx.update_window(prefs, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("prefs-page-auto-recovery", cx);
+        window.render_frame(cx);
+        window.within("model-autosave").click(5, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| assert_eq!(Settings::global(cx).model_autosave_secs, None));
+    cx.update_window(prefs, |_, window, cx| {
+        window.within("model-autosave").click(0, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| assert_eq!(Settings::global(cx).model_autosave_secs, Some(15)));
+
     cx.update_window(prefs, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();

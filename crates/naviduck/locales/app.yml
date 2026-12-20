@@ -477,6 +477,30 @@ menu:
   auto_layout_options:
     en: Auto Layout Options…
     zh-CN: 自动布局选项…
+  export_to:
+    en: Export To
+    zh-CN: 导出到
+  export_diagram_to:
+    en: Export Diagram To
+    zh-CN: 导出图表到
+  export_png:
+    en: PNG…
+    zh-CN: PNG…
+  export_svg:
+    en: SVG…
+    zh-CN: SVG…
+  export_jpg:
+    en: JPG…
+    zh-CN: JPG…
+  export_pdf:
+    en: PDF…
+    zh-CN: PDF…
+  fullscreen_preview:
+    en: Fullscreen Preview
+    zh-CN: 全屏预览
+  print:
+    en: Print…
+    zh-CN: 打印…
 toolbar:
   connection:
     en: Connection
@@ -617,6 +641,9 @@ prefs:
   autosave_queries:
     en: Autosave modified queries
     zh-CN: 自动保存已修改的查询
+  autosave_models:
+    en: Autosave modified model workspaces
+    zh-CN: 自动保存已修改的模型工作区
   every_15s:
     en: Every 15 seconds
     zh-CN: 每 15 秒

@@ -179,9 +179,6 @@ er:
     saved:
       en: Saved model workspace
       zh-CN: 已保存模型工作区
-    dictionary_stub:
-      en: Data Dictionary configuration "%{name}" (editor and HTML generation will be available in Slice 4).
-      zh-CN: 数据字典配置“%{name}”（完整编辑器与 HTML 生成将在切片 4 提供）。
   new_model:
     title:
       en: New Model
@@ -800,6 +797,371 @@ er:
     shape_female:
       en: Female
       zh-CN: 女
+    export_tooltip:
+      en: Export Diagram To…
+      zh-CN: 导出图表到…
+    export_png:
+      en: PNG…
+      zh-CN: PNG…
+    export_svg:
+      en: SVG…
+      zh-CN: SVG…
+    export_jpg:
+      en: JPG…
+      zh-CN: JPG…
+    export_pdf:
+      en: PDF…
+      zh-CN: PDF…
+    print_btn:
+      en: Print…
+      zh-CN: 打印…
+    preview_btn:
+      en: Fullscreen Preview
+      zh-CN: 全屏预览
+    exit_preview:
+      en: Exit Preview
+      zh-CN: 退出预览
+    presentation_hint:
+      en: Presentation Mode — Press Esc to exit
+      zh-CN: 演示预览模式 — 按 Esc 退出
+    export_dialog_title:
+      en: Export Diagram as %{format}
+      zh-CN: 导出图表为 %{format}
+    exporting_file:
+      en: "Exporting %{format}: %{name}"
+      zh-CN: "正在导出 %{format}：%{name}"
+    export_page_progress:
+      en: Page %{done} / %{total}
+      zh-CN: 第 %{done} / %{total} 页
+    export_rendering:
+      en: Rendering diagram…
+      zh-CN: 正在渲染图表…
+    close:
+      en: Close
+      zh-CN: 关闭
+    export_canceled:
+      en: Diagram export canceled
+      zh-CN: 已取消导出图表
+    export_done:
+      en: Exported diagram to %{path}
+      zh-CN: 已将图表导出到 %{path}
+    export_failed:
+      en: "Export failed: %{error}"
+      zh-CN: "导出失败：%{error}"
+    print_unavailable:
+      en: Printing is only available on macOS.
+      zh-CN: 仅在 macOS 上支持打印图表。
+    print_failed:
+      en: "Print failed: %{error}"
+      zh-CN: "打印失败：%{error}"
+    prop_paper:
+      en: Paper
+      zh-CN: 纸张
+    portrait:
+      en: Portrait
+      zh-CN: 纵向
+    landscape:
+      en: Landscape
+      zh-CN: 横向
+  dictionary:
+    generate_btn:
+      en: Generate Data Dictionary
+      zh-CN: 生成数据字典
+    generate_dialog_title:
+      en: Generate Data Dictionary
+      zh-CN: 生成数据字典
+    tab_template:
+      en: Template
+      zh-CN: 模板
+    tab_cover:
+      en: Cover
+      zh-CN: 封面
+    tab_toc:
+      en: Table of Contents
+      zh-CN: 目录
+    tab_header_footer:
+      en: Header & Footer
+      zh-CN: 页眉与页脚
+    tab_body:
+      en: Main Content
+      zh-CN: 主体内容
+    tab_paper:
+      en: Paper
+      zh-CN: 纸张
+    choose_template:
+      en: Choose Layout Template
+      zh-CN: 选择布局模板
+    tpl_standard:
+      en: Standard
+      zh-CN: 标准
+    tpl_standard_desc:
+      en: Clean header bar with balanced typography
+      zh-CN: 清晰的页眉栏与均衡排版
+    tpl_simple:
+      en: Simple
+      zh-CN: 简洁
+    tpl_simple_desc:
+      en: Compact black-and-white tables for quick reading
+      zh-CN: 紧凑黑白表格，便于快速查阅
+    tpl_modern:
+      en: Modern
+      zh-CN: 现代
+    tpl_modern_desc:
+      en: Accent sidebar banner and card-style headings
+      zh-CN: 强调色侧栏横幅与卡片式标题
+    tpl_detailed:
+      en: Detailed
+      zh-CN: 详细
+    tpl_detailed_desc:
+      en: Full section metadata with rich hierarchy
+      zh-CN: 完整节元数据与清晰层级结构
+    include_cover:
+      en: Include Cover Page
+      zh-CN: 包含封面
+    cover_title:
+      en: Title
+      zh-CN: 标题
+    cover_subtitle:
+      en: Subtitle
+      zh-CN: 副标题
+    cover_header:
+      en: Header Text
+      zh-CN: 页眉文字
+    cover_footer:
+      en: Footer Text
+      zh-CN: 页脚文字
+    cover_notes:
+      en: Notes
+      zh-CN: 备注
+    cover_logo:
+      en: Cover Logo
+      zh-CN: 封面徽标
+    cover_background:
+      en: Cover Background
+      zh-CN: 封面背景
+    choose_image:
+      en: Choose Image…
+      zh-CN: 选择图片…
+    clear:
+      en: Clear
+      zh-CN: 清除
+    image_attached:
+      en: Attached
+      zh-CN: 已附加
+    include_toc:
+      en: Include Table of Contents
+      zh-CN: 包含目录
+    toc_hint:
+      en: Generates a clickable outline of all included models, tables, entities, views, and routines.
+      zh-CN: 自动生成包含所有模型、表、实体、视图与函数的可点击目录。
+    include_intro:
+      en: Include Introduction
+      zh-CN: 包含简介
+    intro_text:
+      en: Introduction Text
+      zh-CN: 简介正文
+    include_breadcrumb:
+      en: Show Navigation Breadcrumb
+      zh-CN: 显示导航面包屑
+    include_page_number:
+      en: Show Page Numbers (in print view)
+      zh-CN: 显示页码（打印视图）
+    include_left_footer:
+      en: Include Left Footer
+      zh-CN: 显示左侧页脚
+    left_footer_text:
+      en: Left Footer Text
+      zh-CN: 左侧页脚文字
+    content_sections:
+      en: Content Sections
+      zh-CN: 内容章节
+    sec_database_schema:
+      en: Database / Schema
+      zh-CN: 数据库 / 模式
+    sec_columns:
+      en: Columns
+      zh-CN: 字段
+    sec_indexes:
+      en: Indexes
+      zh-CN: 索引
+    sec_foreign_keys:
+      en: Foreign Keys
+      zh-CN: 外键
+    sec_checks:
+      en: Checks
+      zh-CN: 检查
+    sec_table_comments:
+      en: Comments
+      zh-CN: 注释
+    sec_views:
+      en: Views
+      zh-CN: 视图
+    sec_routines:
+      en: Functions & Procedures
+      zh-CN: 函数与存储过程
+    sec_attributes:
+      en: Attributes
+      zh-CN: 属性
+    object_scope:
+      en: Objects
+      zh-CN: 对象范围
+    scope_all:
+      en: All Objects
+      zh-CN: 全部对象
+    scope_subset:
+      en: Selected Objects
+      zh-CN: 指定对象
+    select_all:
+      en: Select All
+      zh-CN: 全选
+    deselect_all:
+      en: Deselect All
+      zh-CN: 取消全选
+    title_font:
+      en: Title Font
+      zh-CN: 标题字体
+    subtitle_font:
+      en: Subtitle Font
+      zh-CN: 副标题字体
+    heading_font:
+      en: Heading Font
+      zh-CN: 小标题字体
+    body_font:
+      en: Body Font
+      zh-CN: 正文字体
+    footer_font:
+      en: Footer Font
+      zh-CN: 页脚字体
+    page_background:
+      en: Page Background
+      zh-CN: 页面背景
+    bg_default:
+      en: Default
+      zh-CN: 默认
+    bg_none:
+      en: None (White)
+      zh-CN: 无（白色）
+    bg_custom:
+      en: Custom Image
+      zh-CN: 自定义图片
+    custom_size_pt:
+      en: Custom Size (pt)
+      zh-CN: 自定义尺寸 (pt)
+    margins_mm:
+      en: Margins (mm)
+      zh-CN: 页边距 (mm)
+    margin_top:
+      en: Top
+      zh-CN: 上
+    margin_bottom:
+      en: Bottom
+      zh-CN: 下
+    margin_left:
+      en: Left
+      zh-CN: 左
+    margin_right:
+      en: Right
+      zh-CN: 右
+    export_to_file:
+      en: Export to File
+      zh-CN: 导出到文件
+    append_timestamp:
+      en: Append timestamp to file name
+      zh-CN: 将时间戳附加到文件名
+    overwrite_existing:
+      en: Overwrite existing file
+      zh-CN: 覆盖现有文件
+    continue_on_error:
+      en: Continue on error
+      zh-CN: 遇到错误时继续
+    generating:
+      en: Generating HTML Data Dictionary…
+      zh-CN: 正在生成 HTML 数据字典…
+    generated_success:
+      en: Data dictionary generated successfully (%{count} objects documented).
+      zh-CN: 数据字典生成成功（共生成 %{count} 个对象文档）。
+    file_path:
+      en: Output File
+      zh-CN: 输出文件
+    open_folder:
+      en: Open Containing Folder…
+      zh-CN: 打开所在文件夹…
+    open_file:
+      en: Open
+      zh-CN: 打开
+    back:
+      en: Back
+      zh-CN: 返回
+    model_summary:
+      en: Model Summary
+      zh-CN: 模型摘要
+    kind_table:
+      en: Table
+      zh-CN: 表
+    kind_view:
+      en: View
+      zh-CN: 视图
+    kind_function:
+      en: Function
+      zh-CN: 函数
+    kind_procedure:
+      en: Procedure
+      zh-CN: 存储过程
+    kind_entity:
+      en: Entity
+      zh-CN: 实体
+    kind_relationships:
+      en: Relationships
+      zh-CN: 关系
+    col_default:
+      en: Default
+      zh-CN: 默认值
+    col_references:
+      en: References
+      zh-CN: 引用
+    col_definition:
+      en: Definition
+      zh-CN: 定义
+    col_indexed:
+      en: Indexed
+      zh-CN: 索引
+    col_from:
+      en: From
+      zh-CN: 源实体
+    col_to:
+      en: To
+      zh-CN: 目标实体
+    col_cardinality:
+      en: Cardinality
+      zh-CN: 基数
+    err_no_path:
+      en: Enter an output HTML file path.
+      zh-CN: 请输入输出 HTML 文件路径。
+    err_no_model:
+      en: Select a source model before generating.
+      zh-CN: 请先选择源模型。
+    err_invalid_path:
+      en: "Invalid output path: %{path}"
+      zh-CN: "无效的输出路径：%{path}"
+    err_dir_missing:
+      en: "Output directory does not exist: %{dir}"
+      zh-CN: "输出目录不存在：%{dir}"
+    err_file_exists:
+      en: "File already exists: %{path}"
+      zh-CN: "文件已存在：%{path}"
+    err_canceled:
+      en: Generation canceled.
+      zh-CN: 已取消生成。
+  recovery:
+    title:
+      en: Auto Recovery — Model Workspaces
+      zh-CN: 自动恢复 — 模型工作区
+    col_time:
+      en: Recovery Time
+      zh-CN: 恢复时间
+    col_name:
+      en: Workspace
+      zh-CN: 工作区
   reverse:
     title:
       en: Reverse Database to Model

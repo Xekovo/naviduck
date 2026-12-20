@@ -39,7 +39,7 @@ pub use history::{
     ToggleHistorySession, ToggleHistoryTime,
 };
 
-pub use recovery::{check as check_recovery, flush_on_quit};
+pub use recovery::{check as check_recovery, check_then as check_recovery_then, flush_on_quit};
 
 /// Panel names, for finding the singleton history log tab.
 pub const HISTORY_PANEL: &str = history::PANEL;

@@ -82,8 +82,17 @@ assets = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage"] }
-objc2-foundation = { version = "0.3", features = ["NSData"] }
+objc2-app-kit = { version = "0.3", features = [
+    "NSApplication",
+    "NSImage",
+    "NSImageRep",
+    "NSPDFImageRep",
+    "NSPrintInfo",
+    "NSPrintOperation",
+    "NSResponder",
+    "NSView",
+] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSGeometry", "NSRange"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

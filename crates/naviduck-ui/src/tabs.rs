@@ -188,6 +188,7 @@ pub struct TableMenu {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct ModelMenu {
     pub active_diagram: bool,
+    pub presentation: bool,
     pub show_grid: bool,
     pub show_page_borders: bool,
     pub snap_to_grid: bool,
