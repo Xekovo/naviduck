@@ -50,7 +50,7 @@ Naviduck 是一个以 macOS 优先的数据库图形客户端：用 [gpui-kit](h
 ## 本地构建
 
 ```sh
-# 需要 Rust 1.99（见 rust-toolchain.toml）与 Xcode
+# 需要 Rust 1.100（见 rust-toolchain.toml）与 Xcode
 cargo build -p naviduck
 cargo run -p naviduck
 ```

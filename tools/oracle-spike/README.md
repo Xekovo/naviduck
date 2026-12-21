@@ -4,7 +4,7 @@
 
 应用的基础接入现由独立的 `crates/naviduck-oracle` 提供，范围与遗留见 [基础接入验收](../../docs/pr/acceptance-oracle-integration.md)。它复用本目录的一次性 Compose 数据库；容器运行期间，可用同一 `NAVIDUCK_ORACLE_PASSWORD` 执行 `cargo test -p naviduck-oracle --test live -- --ignored --nocapture`，以及 `cargo test -p naviduck-query oracle_plan_text -- --ignored --nocapture`。
 
-需要 Rust 1.99 和运行中的 kiri；必要时先在另一个终端运行 `/usr/bin/kiri daemon`。以下命令只使用本试验的独立 Compose 项目；监听地址为 `127.0.0.1:15240`。
+需要 Rust 1.100 和运行中的 kiri；必要时先在另一个终端运行 `/usr/bin/kiri daemon`。以下命令只使用本试验的独立 Compose 项目；监听地址为 `127.0.0.1:15240`。
 
 ```sh
 export NAVIDUCK_ORACLE_PASSWORD='local-spike-only-password'

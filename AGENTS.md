@@ -1,6 +1,6 @@
 # naviduck Agent 指南
 
-naviduck 用 gpui-kit 0.8 复刻 Navicat Premium 17（macOS）。决策、架构和工程规则的唯一来源是 [docs/design/00-overview.md](docs/design/00-overview.md)，术语以 [CONTEXT.md](CONTEXT.md) 为准；本文只补充开发流程和代码里看不出来的坑。
+naviduck 用 gpui-kit 1.1 复刻 Navicat Premium 17（macOS）。决策、架构和工程规则的唯一来源是 [docs/design/00-overview.md](docs/design/00-overview.md)，术语以 [CONTEXT.md](CONTEXT.md) 为准；本文只补充开发流程和代码里看不出来的坑。
 
 ## 开工
 
@@ -20,19 +20,21 @@ naviduck 用 gpui-kit 0.8 复刻 Navicat Premium 17（macOS）。决策、架构
 - **选项卡**：对象窗格中的面板在 `on_added_to`、`set_active`、`on_removed` 里调用 `naviduck_ui::tabs` 的同名函数，`title()` 返回 `tabs::title(...)`（`tab_name` 保持 `None`），这样关闭、右键菜单、⌘W、在新窗口中打开才对它生效。`on_removed` 里 `tabs::removed` 返回 `true` 时，面板只是移到新窗口，不能关闭会话或丢弃修改。
 - **注释**：代码注释用英文；改动一个文件时，把该文件里的中文注释顺手改成英文。`docs/` 和 `CONTEXT.md` 用中文。
 - **数据库调用**：驱动在 `naviduck_db::runtime` 上执行，界面用 `Sessions::run_rel`（元数据会话）或 `sessions::run_on`（自己持有的会话，表查看器这类编辑器经 `Sessions::new_session` 获得），在 `cx.spawn` 中等待结果。
-- 组件能力不够时在外层补（delegate、自定义渲染），再不行基于 `gpui-base` 自建；gpui-kit 不 fork，`gpui-pre-*` 不单独覆盖。依赖不引入 GPL。
+- 组件能力不够时在外层补（delegate、自定义渲染），再不行基于 `gpui-base` 自建；gpui-kit 不 fork，`gpui-fast` / `gpui-pre-*` 不单独覆盖。依赖不引入 GPL。
 - **CI 脚本**：工作流调用的 shell 脚本放 `scripts/`（如 `scripts/upload_asset.sh`），不要放进 `.github/workflows/`。
 
-## gpui-kit 0.8 已知的坑
+## gpui-kit 1.1 已知的坑
 
-以下条目在 0.7.3 上记录；升级到 0.8 后仍按此排查，遇到行为变化时更新本节。
+以下早期条目在 0.7.3 上记录，升级到 1.1 后按当前行为核对如下；遇到变化时更新本节。
 
 - 切换外观时，只有带 `highlight` 的主题才会替换编辑器配色，所以 `themes/navicat.json` 的两套主题都要写全 `highlight`（`editor.*` 和 `syntax`）。没开 tree-sitter 特性时，gpui-component 用的高亮器存根不认 `editor.*` 键，测试主题的 crate 要开 `tree-sitter-sql`。
 - `DataTable` 只在按下和抬起是同一格时发出 `SelectCell`；单元格不进测试元素注册表，UI 测试用 `click_at(("row", n), 偏移)` 点击。
-- `DataTable` 把表头和表体包在 `context_menu` 里。0.7.3 里这个菜单是空的、也不绘制，仍会在 `defer` 里把焦点交给 `PopupMenu`。右键监听注册在子元素之后，冒泡时先跑，子元素里的 `stop_propagation` 赶不上。自己的右键菜单写在接到点击的元素上：`capture_any_mouse_down` 里对右键 `stop_propagation`，先 `focus` 挂着 `on_action` 的元素，再 `NativeMenu::show`。表头在 `crates/naviduck-grid/src/grid/delegate.rs`。单元格用 `emit(RightClickedCell)`，这个效果排在浮层抢焦点之后，处理时把焦点交回表格。排序图标是 DataTable 画在 `render_th` 旁边的，不在这份捕获里。样式树以前同样用空菜单抢焦点；导航器行用基础树，右键时先聚焦导航器再弹出菜单。
+- `DataTable` 把表头和表体包在 `context_menu` 里。0.7.3 里这个菜单是空的、也不绘制，仍会在 `defer` 里把焦点交给 `PopupMenu`。右键监听注册在子元素之后，冒泡时先跑，子元素里的 `stop_propagation` 赶不上。自己的右键菜单写在接到点击的元素上：`capture_any_mouse_down` 里对右键 `stop_propagation`，先 `focus` 挂着 `on_action` 的元素，再 `NativeMenu::show`。表头在 `crates/naviduck-grid/src/grid/delegate.rs`。单元格用 `emit(RightClickedCell)`，这个效果排在浮层抢焦点之后，处理时把焦点交回表格。排序图标是 DataTable 画在 `render_th` 旁边的，不在这份捕获里。样式树以前同样用空菜单抢焦点；导航器行用基础树，右键时先聚焦导航器再弹出菜单。另外 1.1 起 `DataTable::on_cell_click` 对 `.selectable(false)` 列直接 `stop_propagation` 且不再发出 `SelectCell`，行号标记列需自行在单元格 `on_mouse_down` 里发出 `TableEvent::SelectRow(r)`。
 - `Tree` 和 `DataTable` 的行由 `TreeState` / `TableState` 自己的视图渲染。只影响行外观的状态（重命名框、编辑中的单元格）改变后，要通知这个状态实体，只通知外层面板不会重绘行。
 - 测试元素注册表只登记按钮、列表项等元素，普通容器的 id 用 `find` 找不到。
-- headless 测试中 `dispatch_action` 之前要先 `render_frame` 并聚焦目标元素；`RadioGroup` 的子项 id 是 `ElementId::Integer(序号)`。
+- headless 测试中 `dispatch_action` 之前要先 `render_frame` 并聚焦目标元素；1.1 起 `RadioGroup` 子项保留各自显式 `ElementId`（不再覆盖为 `ElementId::Integer(序号)`）。
+- `gpui_kit::open_window` 在 1.x 中改为异步返回 `Task<Result<(AnyWindowHandle, Entity<V>)>>`（builder 要求 `'static`）：应用内经 `cx.spawn` 打开并加防重入状态守卫；测试用 `naviduck_test_support::open_window` / `open_headless_window`。测试若验证 `remove_window()` 释放视图，记得一并 `drop` 返回的强引用 `Entity<V>`。
+- `Dialog` / `AlertDialog` 在 1.x 首帧绘制后会把焦点移到容器内第一个可聚焦控件（如 `show_cancel(true)` 或自定义 footer 里的 Cancel/Keep 按钮），而聚焦按钮上的 Enter 会触发该按钮而不是 `on_ok`。测试确认对话框时直接点击对应按钮 `ElementId`。
 - headless 测试（`TestAppContext`、`HeadlessAppContext`）的调度器只在 `advance_clock` 时触发定时器。编辑器的文本超过 256 KB 或同步解析超过 2ms 时改在后台解析，前面有 150ms 防抖；不推进时钟就一直没有语法高亮，量出来的帧时间也偏低。防抖、自动保存这类定时逻辑同样要推进时钟。
 - 测试里等真实数据库结果（`Sessions::run_rel`、`naviduck_db::runtime::spawn` 的 `JoinHandle`）时，测试开头要 `cx.executor().allow_parking()`，否则结果从 `naviduck-db` 线程唤醒前台任务的一刻被调度器记成 nondeterminism，测试结束时报 “Detected activity on thread … Your test is not deterministic”；前台任务先被 poll 过、后台任务后完成时才触发，所以表现为偶发。
 - 同一个 `update_window` 闭包里的 `notify` 要到闭包结束才生效。会改变界面的命令放在单独的 `update_window` 里派发，接着 `run_until_parked()`，然后再输入文字或按键。
