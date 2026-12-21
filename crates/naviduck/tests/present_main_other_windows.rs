@@ -27,22 +27,20 @@ fn present_main_window_targets_the_main_window_next_to_other_windows(cx: &mut Te
     // SAFETY: this test binary has a single test; nothing else reads the environment concurrently.
     unsafe { std::env::set_var("NAVIDUCK_HOME", &home) };
 
-    let main = cx.update(|cx| {
+    cx.update(|cx| {
         // Linux and Windows quit when the last window closes. Keep the process so the
         // reopen path can run on every platform.
         cx.set_quit_mode(QuitMode::Explicit);
         naviduck::init(cx);
         naviduck::present_main_window(cx);
-        cx.windows()[0]
     });
+    cx.run_until_parked();
+    let main = cx.update(|cx| cx.windows()[0]);
 
     // Preferences, a popped-out tab or the connection manager: any window that is
     // not the main one.
-    let other = cx.update(|cx| {
-        let (handle, _) =
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Blank)).unwrap();
-        handle
-    });
+    let (other, _) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |_, cx| cx.new(|_| Blank));
 
     // The main window closes while the other window is in front. A Dock click has
     // to open a new main window next to it instead of only raising "other".
@@ -50,9 +48,12 @@ fn present_main_window_targets_the_main_window_next_to_other_windows(cx: &mut Te
         .unwrap();
     cx.update_window(main, |_, window, _| window.remove_window())
         .unwrap();
-    let main = cx.update(|cx| {
+    cx.update(|cx| {
         assert_eq!(cx.windows(), vec![other]);
         naviduck::present_main_window(cx);
+    });
+    cx.run_until_parked();
+    let main = cx.update(|cx| {
         assert_eq!(
             cx.windows().len(),
             2,
@@ -68,6 +69,7 @@ fn present_main_window_targets_the_main_window_next_to_other_windows(cx: &mut Te
         naviduck::present_main_window(cx);
     })
     .unwrap();
+    cx.run_until_parked();
     cx.update(|cx| {
         assert_eq!(cx.windows().len(), 2, "no second main window");
         assert_eq!(cx.active_window(), Some(main));
@@ -80,6 +82,7 @@ fn present_main_window_targets_the_main_window_next_to_other_windows(cx: &mut Te
         naviduck::present_main_window(cx);
     })
     .unwrap();
+    cx.run_until_parked();
     cx.update(|cx| {
         assert_eq!(cx.windows().len(), 2, "no second main window");
         assert_eq!(

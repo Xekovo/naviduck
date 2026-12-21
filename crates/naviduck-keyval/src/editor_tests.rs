@@ -18,6 +18,11 @@ fn wait(cx: &mut TestAppContext, what: &str, done: impl Fn(&mut TestAppContext) 
 
 #[gpui_kit::test]
 fn the_editor_loads_a_key_and_saves_edits(cx: &mut TestAppContext) {
+    let home = std::env::temp_dir().join(format!("naviduck-keyval-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    // SAFETY: this test binary has a single test; nothing else reads the environment concurrently.
+    unsafe { std::env::set_var("NAVIDUCK_HOME", &home) };
     let data = kv::new_data();
     data.lock().unwrap().insert(
         2,
@@ -63,13 +68,12 @@ fn the_editor_loads_a_key_and_saves_edits(cx: &mut TestAppContext) {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
 
-    let (handle, editor) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let scope = Scope::new(id.clone(), "2", None);
+    let editor_conn = id.clone();
+    let (handle, editor) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            let scope = Scope::new(editor_conn, "2", None);
             crate::KeyEditor::open(scope, "live:str".into(), window, cx)
-        })
-        .unwrap()
-    });
+        });
     wait(cx, "the editor loads the key", |cx| {
         cx.update(|cx| editor.read(cx).loaded().is_some())
     });

@@ -33,13 +33,10 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
         naviduck::register_app_menus(cx);
         naviduck::register_app_actions(cx);
     });
-    let (main, view) = cx.update(|cx| {
-        let mut options = naviduck::main_window_options(&AppState::default(), cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-        })
-        .unwrap()
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    let (main, view) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
     });
     let shortcut = if cfg!(target_os = "macos") {
         "cmd-,"
@@ -124,7 +121,7 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
     // A locale change in the actual settings UI also refreshes the window menu.
     cx.update_window(prefs, |_, window, cx| {
         window.render_frame(cx);
-        window.within("language").click(1, cx);
+        window.click("lang-zh", cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -143,13 +140,13 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
         window.render_frame(cx);
         window.click("prefs-page-auto-recovery", cx);
         window.render_frame(cx);
-        window.within("model-autosave").click(5, cx);
+        window.click(("model-autosave-option", 5usize), cx);
     })
     .unwrap();
     cx.run_until_parked();
     cx.update(|cx| assert_eq!(Settings::global(cx).model_autosave_secs, None));
     cx.update_window(prefs, |_, window, cx| {
-        window.within("model-autosave").click(0, cx);
+        window.click(("model-autosave-option", 0usize), cx);
     })
     .unwrap();
     cx.run_until_parked();

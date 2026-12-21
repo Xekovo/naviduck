@@ -32,25 +32,22 @@ mod macos {
             naviduck_ui::theme::init(cx);
             naviduck_grid::init(cx);
         });
-        let (handle, grid) = cx
-            .update(|cx| {
-                // raw-px: window size of the check
-                let window_size = size(gpui_kit::px(1440.), gpui_kit::px(900.));
-                let bounds = gpui_kit::Bounds {
-                    origin: Default::default(),
-                    size: window_size,
-                };
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    show: false,
-                    focus: false,
-                    ..Default::default()
-                };
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    cx.new(|cx| ResultGrid::new(window, cx))
-                })
-            })
-            .unwrap();
+        // raw-px: window size of the check
+        let window_size = size(gpui_kit::px(1440.), gpui_kit::px(900.));
+        let bounds = gpui_kit::Bounds {
+            origin: Default::default(),
+            size: window_size,
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            show: false,
+            focus: false,
+            ..Default::default()
+        };
+        let (handle, grid) =
+            naviduck_test_support::open_headless_window(&mut cx, options, |window, cx| {
+                cx.new(|cx| ResultGrid::new(window, cx))
+            });
 
         let t = Instant::now();
         let columns = (0..COLS)

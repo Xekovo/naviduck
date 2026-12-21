@@ -238,7 +238,7 @@ fn shape_font(style: &TextStyle) -> Font {
 
 struct CanvasOps {
     quads: Vec<PaintQuad>,
-    paths: Vec<(Path<Pixels>, Hsla)>,
+    paths: Vec<(Path, Hsla)>,
     texts: Vec<(gpui_kit::Point<Pixels>, Pixels, ShapedLine)>,
 }
 

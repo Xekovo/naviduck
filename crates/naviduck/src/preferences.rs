@@ -25,7 +25,10 @@ use naviduck_ui::skin::{FormRow, confirm_with, form_note, heading, truncated};
 use naviduck_ui::{palette, tokens};
 use rust_i18n::t;
 
-struct PreferencesWindow(AnyWindowHandle, Entity<Preferences>);
+enum PreferencesWindow {
+    Opening(Page),
+    Open(AnyWindowHandle, Entity<Preferences>),
+}
 impl Global for PreferencesWindow {}
 
 /// Opens the preferences (a single window) on the General page.
@@ -39,25 +42,32 @@ pub fn open_plugins(cx: &mut App) {
 }
 
 fn open_page(page: Page, cx: &mut App) {
-    if let Some((handle, entity)) = cx
-        .try_global::<PreferencesWindow>()
-        .map(|w| (w.0, w.1.clone()))
-        && cx.windows().contains(&handle)
-    {
-        entity.update(cx, |prefs, cx| {
-            prefs.page = page;
-            cx.notify();
-        });
-        if handle
-            .update(cx, |_, window, _| window.activate_window())
-            .is_err()
-        {
-            // A shortcut dispatched from this window temporarily borrows its slot.
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| window.activate_window());
-            });
+    match cx.try_global::<PreferencesWindow>() {
+        Some(PreferencesWindow::Opening(_)) => {
+            cx.set_global(PreferencesWindow::Opening(page));
+            return;
         }
-        return;
+        Some(PreferencesWindow::Open(handle, entity)) => {
+            let handle = *handle;
+            let entity = entity.clone();
+            if cx.windows().contains(&handle) {
+                entity.update(cx, |prefs, cx| {
+                    prefs.page = page;
+                    cx.notify();
+                });
+                if handle
+                    .update(cx, |_, window, _| window.activate_window())
+                    .is_err()
+                {
+                    // A shortcut dispatched from this window temporarily borrows its slot.
+                    cx.defer(move |cx| {
+                        let _ = handle.update(cx, |_, window, _| window.activate_window());
+                    });
+                }
+                return;
+            }
+        }
+        None => {}
     }
     let bounds = WindowBounds::Windowed(gpui_kit::Bounds::centered(
         None,
@@ -68,11 +78,32 @@ fn open_page(page: Page, cx: &mut App) {
         window_bounds: Some(bounds),
         ..TitleBar::window_options()
     };
-    if let Ok((handle, entity)) = gpui_kit::open_window(options, cx, |window, cx| {
+    cx.set_global(PreferencesWindow::Opening(page));
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| Preferences::new(page, window, cx))
-    }) {
-        cx.set_global(PreferencesWindow(handle, entity));
-    }
+    });
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| match result {
+            Ok((handle, entity)) => {
+                if let Some(PreferencesWindow::Opening(latest)) =
+                    cx.try_global::<PreferencesWindow>()
+                    && *latest != page
+                {
+                    let latest = *latest;
+                    entity.update(cx, |prefs, cx| {
+                        prefs.page = latest;
+                        cx.notify();
+                    });
+                }
+                cx.set_global(PreferencesWindow::Open(handle, entity));
+            }
+            Err(_) => {
+                cx.remove_global::<PreferencesWindow>();
+            }
+        });
+    })
+    .detach();
 }
 
 #[derive(Clone, Copy, PartialEq)]

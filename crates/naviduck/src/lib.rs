@@ -21,7 +21,7 @@ mod update;
 
 use gpui_kit::component::{TitleBar, WindowExt as _};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Bounds, Entity, Global, WindowBounds, WindowOptions,
+    AnyWindowHandle, App, AppContext as _, Bounds, Global, WindowBounds, WindowOptions,
 };
 use naviduck_app_state::settings::Settings;
 use naviduck_ui::{NaviduckAssets, tokens};
@@ -173,16 +173,7 @@ pub fn run() {
         register_app_actions(cx);
 
         let state = cx.global::<AppState>().clone();
-        let Some((window, view)) = open_main_window(state, true, cx) else {
-            tracing::error!("cannot open the main window");
-            cx.quit();
-            return;
-        };
-        // The recovery and migration dialogs need the window root, which exists only after open_window returns.
-        let _ = window.update(cx, |_, window, cx| {
-            view.update(cx, |v, cx| v.check_recovery(window, cx));
-            present_migration_failures(window, cx);
-        });
+        open_main_window(state, true, cx);
         cx.on_app_quit(|cx| {
             naviduck_plugin::shutdown_all(cx);
             naviduck_query::flush_on_quit(cx);
@@ -280,13 +271,16 @@ struct ForegroundMain {
 
 impl Global for ForegroundMain {}
 
-fn open_main_window(
-    state: AppState,
-    startup: bool,
-    cx: &mut App,
-) -> Option<(AnyWindowHandle, Entity<MainWindow>)> {
+struct OpeningMainWindow;
+impl Global for OpeningMainWindow {}
+
+fn open_main_window(state: AppState, startup: bool, cx: &mut App) {
+    if cx.has_global::<OpeningMainWindow>() {
+        return;
+    }
+    cx.set_global(OpeningMainWindow);
     let options = main_window_options(&state, cx);
-    let (window, view) = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         apply_theme(Some(window), cx);
         update::arm_smoke_window(window);
         let view = cx.new(|cx| MainWindow::new(state, window, cx));
@@ -300,13 +294,32 @@ fn open_main_window(
             view.update(cx, |v, cx| v.open_startup_tabs(window, cx));
         }
         view
-    })
-    .ok()?;
-    cx.set_global(ForegroundMain {
-        window,
-        view: view.downgrade(),
     });
-    Some((window, view))
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| {
+            cx.remove_global::<OpeningMainWindow>();
+            let Ok((window, view)) = result else {
+                tracing::error!("cannot open the main window");
+                if startup {
+                    cx.quit();
+                }
+                return;
+            };
+            cx.set_global(ForegroundMain {
+                window,
+                view: view.downgrade(),
+            });
+            if startup {
+                // The recovery and migration dialogs need the window root, which exists only after open_window returns.
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |v, cx| v.check_recovery(window, cx));
+                    present_migration_failures(window, cx);
+                });
+            }
+        });
+    })
+    .detach();
 }
 
 fn save_foreground_main(cx: &mut App) {
@@ -349,10 +362,7 @@ pub fn present_main_window(cx: &mut App) {
         return;
     }
     let state = cx.global::<AppState>().clone();
-    if open_main_window(state, false, cx).is_none() {
-        tracing::error!("cannot open the main window");
-        return;
-    }
+    open_main_window(state, false, cx);
     cx.activate(true);
 }
 

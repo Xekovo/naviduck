@@ -52,23 +52,20 @@ fn one_enter_is_one_unlock_attempt(cx: &mut TestAppContext) {
         assert!(ConnectionStore::global(cx).read(cx).is_locked());
         Workspace::global(cx).update(cx, |w, cx| w.select(Selection::Connection(id), cx));
     });
-    let (handle, host) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(600.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |_, cx| {
-            cx.new(|cx| Host {
-                focus: cx.focus_handle(),
-            })
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(600.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |_, cx| {
+        cx.new(|cx| Host {
+            focus: cx.focus_handle(),
         })
-        .unwrap()
     });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);

@@ -60,14 +60,14 @@ fn startup_migrates_legacy_config_dir_and_surfaces_failures_without_clobbering(
         assert!(Snippets::global(cx).read(cx).all().count() > 0);
     });
 
-    let (handle, view) = cx.update(|cx| {
+    let (state, mut options) = cx.update(|cx| {
         let state = cx.global::<AppState>().clone();
-        let mut options = naviduck::main_window_options(&state, cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(state, window, cx))
-        })
-        .unwrap()
+        let options = naviduck::main_window_options(&state, cx);
+        (state, options)
+    });
+    options.show = false;
+    let (handle, view) = naviduck_test_support::open_window(cx, options, move |window, cx| {
+        cx.new(|cx| MainWindow::new(state, window, cx))
     });
     cx.update_window(handle, |_, window, cx| {
         naviduck::present_migration_failures(window, cx);

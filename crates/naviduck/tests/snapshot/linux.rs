@@ -37,17 +37,14 @@ pub fn run() {
         naviduck::register_app_menus(cx);
         naviduck::register_app_actions(cx);
     });
-    let (main, view) = cx
-        .update(|cx| {
-            let mut options = naviduck::main_window_options(&AppState::default(), cx);
-            options.show = false;
-            options.focus = false;
-            gpui_kit::open_window(options, cx, |window, cx| {
-                naviduck::apply_theme(Some(window), cx);
-                cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-            })
-        })
-        .unwrap();
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    options.focus = false;
+    let (main, view) =
+        naviduck_test_support::open_headless_window(&mut cx, options, |window, cx| {
+            naviduck::apply_theme(Some(window), cx);
+            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
+        });
 
     for (mode, name) in [(ThemeMode::Light, "light"), (ThemeMode::Dark, "dark")] {
         cx.update(|cx| Theme::change(mode, None, cx));

@@ -105,20 +105,20 @@ fn init_env(
         naviduck_ui::tabs::init(cx);
         naviduck_plugin::init_in(home.to_path_buf(), cx);
     });
-    let (handle, view) = cx.update(|cx| {
-        let opts = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                // raw-px: headless test window bounds
-                size(px(900.), px(600.)),
-                cx,
-            ))),
-            ..Default::default()
-        };
-        gpui_kit::open_window(opts, cx, |window, cx| {
-            cx.new(|cx| DockWindow::new(window, cx))
-        })
-        .unwrap()
+    let bounds = cx.update(|cx| {
+        Bounds::centered(
+            None,
+            // raw-px: headless test window bounds
+            size(px(900.), px(600.)),
+            cx,
+        )
+    });
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, view) = naviduck_test_support::open_window(cx, opts, |window, cx| {
+        cx.new(|cx| DockWindow::new(window, cx))
     });
     handle
         .update(cx, |_, window, cx| {

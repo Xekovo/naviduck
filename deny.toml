@@ -2,9 +2,9 @@
 yanked = "warn"
 
 # Only unmaintained advisories about crates we depend on directly fail the check.
-# The unmaintained crates in this tree (`chrono`, `instant`, `paste`, `proc-macro-error2`,
-# `rustls-pemfile`, `rustybuzz`, `ttf-parser`) are pulled in by gpui-kit 0.8.0,
-# mysql_async and usvg, or are our own direct dependencies awaiting a migration; none of
+# The unmaintained crates in this tree (`chrono`, `paste`, `proc-macro-error2`,
+# `rustls-pemfile`, `rustybuzz`, `ttf-parser`) are pulled in by gpui-kit 1.1.0,
+# oracledb, mysql_async and usvg, or are our own direct dependencies awaiting a migration; none of
 # them can be simply bumped here.
 unmaintained = "workspace"
 
@@ -14,9 +14,9 @@ ignore = [
     # `rsa` through russh for local SSH keys. Mirrored in `.cargo/audit.toml`.
     { id = "RUSTSEC-2023-0071", reason = "rsa has no fixed release, not exploitable for local SSH keys" },
     # Unmaintained with no fixed release; the advisory recommends jiff. Our own crates
-    # migrated to jiff; chrono enters through gpui-base (gpui-kit 0.8.0) and the official
-    # oracledb driver, which we do not fork. Mirrored in `.cargo/audit.toml`.
-    { id = "RUSTSEC-2026-0543", reason = "chrono is transitive through gpui-base and official Oracle Thin; precision is checked by live tests" },
+    # migrated to jiff; chrono enters through the official oracledb driver, which
+    # we do not fork. Mirrored in `.cargo/audit.toml`.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is transitive through official Oracle Thin; precision is checked by live tests" },
 ]
 
 [licenses]

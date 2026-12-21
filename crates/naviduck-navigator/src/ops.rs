@@ -543,15 +543,13 @@ mod recovery_tests {
             naviduck_ui::theme::init(cx);
             naviduck_session::init(cx);
         });
-        let (handle, _) = cx.update(|cx| {
-            gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        let (handle, _) =
+            naviduck_test_support::open_window(cx, WindowOptions::default(), |_, cx| {
                 cx.new(|cx| Host {
                     focus: cx.focus_handle(),
                     reopened: Vec::new(),
                 })
-            })
-            .unwrap()
-        });
+            });
         for reopen in [false, true] {
             cx.update_window(handle, |_, window, cx| {
                 let object = ObjectRef {
@@ -594,26 +592,23 @@ mod recovery_tests {
             naviduck_ui::theme::init(cx);
             cx.set_reduce_motion(true);
         });
-        let (handle, host) = cx.update(|cx| {
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        Default::default(),
-                        // raw-px: space for the localized error and recovery buttons.
-                        size(px(900.), px(600.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| {
-                    cx.new(|cx| Host {
-                        focus: cx.focus_handle(),
-                        reopened: Vec::new(),
-                    })
-                },
-            )
-            .unwrap()
-        });
+        let (handle, host) = naviduck_test_support::open_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    // raw-px: space for the localized error and recovery buttons.
+                    size(px(900.), px(600.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| {
+                cx.new(|cx| Host {
+                    focus: cx.focus_handle(),
+                    reopened: Vec::new(),
+                })
+            },
+        );
         for (button, expected) in [("cancel", 0), ("ok", 1)] {
             cx.update_window(handle, |_, window, cx| {
                 window.render_frame(cx);

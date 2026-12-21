@@ -469,21 +469,18 @@ mod tests {
                     ConnectionStore::global(cx).update(cx, |store, _| store.set_key(Key::random()));
                 }
             });
-            let (handle, _) = cx.update(|cx| {
-                gpui_kit::open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                            Default::default(),
-                            // raw-px: headless test window size
-                            size(px(800.), px(600.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |_, cx| cx.new(|_| Host),
-                )
-                .unwrap()
-            });
+            let (handle, _) = naviduck_test_support::open_window(
+                cx,
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Default::default(),
+                        // raw-px: headless test window size
+                        size(px(800.), px(600.)),
+                    ))),
+                    ..Default::default()
+                },
+                |_, cx| cx.new(|_| Host),
+            );
             let changes = Rc::new(Cell::new(0));
             let changed = changes.clone();
             let _subscription = cx.update(|cx| {
@@ -572,20 +569,17 @@ mod tests {
             naviduck_app_state::init(cx);
             assert!(ConnectionStore::global(cx).read(cx).is_locked());
         });
-        let (handle, _) = cx.update(|cx| {
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        Default::default(),
-                        size(px(800.), px(600.)), // raw-px: headless test window size
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| Host),
-            )
-            .unwrap()
-        });
+        let (handle, _) = naviduck_test_support::open_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    size(px(800.), px(600.)), // raw-px: headless test window size
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| Host),
+        );
         let saved = Rc::new(Cell::new(false));
         let flag = saved.clone();
         cx.update_window(handle, |_, window, cx| {

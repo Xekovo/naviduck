@@ -83,24 +83,21 @@ fn arrow_keys_walk_through_the_rows_under_a_table(cx: &mut TestAppContext) {
             id
         })
     });
-    let (handle, _host) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(400.), gpui_kit::px(900.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
-            let navigator = NavigatorPanel::shared(window, cx);
-            cx.new(|cx| Host {
-                focus: cx.focus_handle(),
-                navigator,
-            })
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(400.), gpui_kit::px(900.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let (handle, _host) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let navigator = NavigatorPanel::shared(window, cx);
+        cx.new(|cx| Host {
+            focus: cx.focus_handle(),
+            navigator,
         })
-        .unwrap()
     });
     cx.executor().allow_parking();
     cx.update(|cx| {

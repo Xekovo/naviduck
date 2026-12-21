@@ -639,8 +639,8 @@ impl TableDesigner {
     pub(super) fn entry_changed(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.page == Page::ForeignKeys && [REFERENCE_SCHEMA, REFERENCE_TABLE].contains(&ix) {
             self.syncing = true;
-            for dependent in (ix + 1)..=REFERENCE_FIELDS {
-                self.entry_inputs[dependent].set_value("", window, cx);
+            for input in &self.entry_inputs[(ix + 1)..=REFERENCE_FIELDS] {
+                input.set_value("", window, cx);
             }
             self.syncing = false;
             self.load_references(window, cx);

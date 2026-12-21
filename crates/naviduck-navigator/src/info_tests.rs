@@ -89,19 +89,15 @@ fn query_pages_follow_the_editor(cx: &mut TestAppContext) {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
 
-    let (handle, info) = cx.update(|cx| {
-        let mut info = None;
-        let h = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let i = InfoPanel::shared(window, cx);
-            info = Some(i.clone());
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
+            let info = InfoPanel::shared(window, cx);
             cx.new(|cx| Host {
                 _form: cx.observe(&crate::snippet_form_entity(cx), |_, _, cx| cx.notify()),
-                info: i,
+                info,
             })
-        })
-        .unwrap();
-        (h.0, info.unwrap())
-    });
+        });
+    let info = cx.update(|cx| host.read(cx).info.clone());
     let page = |cx: &mut TestAppContext| cx.update(|cx| info.read(cx).page);
     assert!(page(cx) == Page::General);
 
@@ -221,28 +217,24 @@ fn maximize_button_stays_visible_in_a_narrow_info_pane(cx: &mut TestAppContext) 
             )
         });
     });
-    let handle = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // raw-px: narrower than the info header's content.
-                    size(px(110.), px(200.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let info = InfoPanel::shared(window, cx);
-                cx.new(|cx| Host {
-                    _form: cx.observe(&crate::snippet_form_entity(cx), |_, _, cx| cx.notify()),
-                    info,
-                })
-            },
-        )
-        .unwrap()
-        .0
-    });
+    let (handle, _) = naviduck_test_support::open_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                // raw-px: narrower than the info header's content.
+                size(px(110.), px(200.)),
+            ))),
+            ..Default::default()
+        },
+        |window, cx| {
+            let info = InfoPanel::shared(window, cx);
+            cx.new(|cx| Host {
+                _form: cx.observe(&crate::snippet_form_entity(cx), |_, _, cx| cx.notify()),
+                info,
+            })
+        },
+    );
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         // Guard against the test passing vacuously with fewer buttons.

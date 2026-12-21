@@ -45,22 +45,19 @@ fn wait(cx: &mut TestAppContext, what: &str, done: impl Fn(&mut TestAppContext) 
 }
 
 fn open_host_window(cx: &mut TestAppContext) -> gpui_kit::AnyWindowHandle {
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // raw-px: fixed headless viewport for testing dialogs.
-                    size(px(900.), px(700.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| cx.new(|_| Host),
-        )
-        .unwrap()
-        .0
-    })
+    naviduck_test_support::open_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                // raw-px: fixed headless viewport for testing dialogs.
+                size(px(900.), px(700.)),
+            ))),
+            ..Default::default()
+        },
+        |_, cx| cx.new(|_| Host),
+    )
+    .0
 }
 
 static NAVIDUCK_HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -876,22 +873,19 @@ fn run_export_dialog(cx: &mut TestAppContext, spike: Option<&str>) {
         (open_host_window(cx), vec!["users".into()], Vec::new())
     } else {
         // Narrow viewport regression for the saved-query workflow.
-        let narrow = cx.update(|cx| {
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        Default::default(),
-                        // raw-px: minimum app viewport width/height regression test.
-                        size(px(800.), px(500.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| Host),
-            )
-            .unwrap()
-            .0
-        });
+        let narrow = naviduck_test_support::open_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    Default::default(),
+                    // raw-px: minimum app viewport width/height regression test.
+                    size(px(800.), px(500.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| Host),
+        )
+        .0;
         (narrow, Vec::new(), vec!["vip_users".into()])
     };
 

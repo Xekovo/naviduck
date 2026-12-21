@@ -26,4 +26,5 @@ serde_json.workspace = true
 [dev-dependencies]
 naviduck-postgres = { path = "../naviduck-postgres" }
 naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-test-support = { path = "../naviduck-test-support" }
 gpui-kit = { workspace = true, features = ["test-support", "tree-sitter-sql"] }

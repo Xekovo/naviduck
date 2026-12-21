@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderScale, SliderState, SliderValue};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue, ValueMapping};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext as _, BorderStyle, Context, Corners, Entity, InteractiveElement as _,
@@ -39,7 +39,7 @@ impl DiagramOverview {
                 .min(Viewport::MIN_ZOOM)
                 .max(Viewport::MAX_ZOOM)
                 .step(0.05)
-                .scale(SliderScale::Linear)
+                .mapping(ValueMapping::Linear)
                 .default_value(SliderValue::Single(initial_zoom))
         });
 

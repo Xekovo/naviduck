@@ -69,13 +69,12 @@ fn viewer_loads_switches_views_and_round_trips_crud_and_console(cx: &mut TestApp
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
 
-    let (handle, viewer) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let scope = Scope::new(id.clone(), "shop", None);
+    let viewer_conn = id.clone();
+    let (handle, viewer) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            let scope = Scope::new(viewer_conn, "shop", None);
             crate::CollectionViewer::open(scope, "users".into(), window, cx)
-        })
-        .unwrap()
-    });
+        });
     wait(cx, "collection viewer loads", |cx| {
         cx.update(|cx| viewer.read(cx).loaded().is_some())
     });
@@ -141,12 +140,11 @@ fn viewer_loads_switches_views_and_round_trips_crud_and_console(cx: &mut TestApp
     });
 
     // Console executes `use shop` and `show collections`.
-    let (console_handle, console) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            crate::console::DocConsole::open(id.clone(), Some("admin".into()), window, cx)
-        })
-        .unwrap()
-    });
+    let console_conn = id.clone();
+    let (console_handle, console) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            crate::console::DocConsole::open(console_conn, Some("admin".into()), window, cx)
+        });
     cx.update_window(console_handle, |_, window, cx| {
         console.update(cx, |c, cx| c.run("use shop".into(), window, cx));
         console.update(cx, |c, cx| c.run("show collections".into(), window, cx));

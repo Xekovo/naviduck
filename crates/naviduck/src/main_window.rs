@@ -761,9 +761,15 @@ impl MainWindow {
         let object = Self::panel_object(&view, cx);
         let designer = view.panel_name(cx) == "TableDesigner";
         let main = cx.entity().downgrade();
-        if let Some(w) = crate::popout::open(view, main, window.window_handle(), cx) {
-            self.popped.insert(id, (w, object, designer));
-        }
+        let opening = crate::popout::open(view, main, window.window_handle(), cx);
+        cx.spawn(async move |this, cx| {
+            if let Some(w) = opening.await {
+                let _ = this.update(cx, |this, _| {
+                    this.popped.insert(id, (w, object, designer));
+                });
+            }
+        })
+        .detach();
     }
 
     /// Puts a popped-out editor back into the object pane (its window is closing).

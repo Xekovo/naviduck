@@ -27,6 +27,28 @@ fn pixel_point(x: f32, y: f32) -> gpui_kit::Point<Pixels> {
     point(pixels(x), pixels(y))
 }
 
+fn ready<T: 'static>(task: gpui_kit::Task<T>) -> T {
+    use std::future::Future as _;
+    let mut task = std::pin::pin!(task);
+    match task
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    {
+        std::task::Poll::Ready(output) => output,
+        std::task::Poll::Pending => panic!("the task has not finished; run the executor first"),
+    }
+}
+
+fn open_test_window<V: gpui_kit::Render>(
+    cx: &mut TestAppContext,
+    options: WindowOptions,
+    build: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App) -> Entity<V> + 'static,
+) -> (gpui_kit::AnyWindowHandle, Entity<V>) {
+    let opening = cx.update(|cx| gpui_kit::open_window(options, cx, build));
+    cx.run_until_parked();
+    ready(opening).unwrap()
+}
+
 /// Whether the system has a CJK font that resvg can use for Chinese text.
 fn has_cjk_font() -> bool {
     const FAMILIES: [&str; 6] = [
@@ -146,9 +168,8 @@ fn text_fitting_truncates_across_zoom_and_keys_cache_by_rem_and_zoom() {
         gpui_kit::init(cx);
         naviduck_ui::theme::init(cx);
     });
-    let (handle, _view) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Empty)).unwrap()
-    });
+    let (handle, _view) =
+        open_test_window(&mut cx, WindowOptions::default(), |_, cx| cx.new(|_| Empty));
     let mut cache = DiagramTextCache::new();
     cx.update_window(handle, |_, window, _| {
         let rem = window.rem_size();
@@ -349,22 +370,19 @@ fn headless_click_drag_keyboard_and_clipboard_hit_the_diagram(cx: &mut TestAppCo
             },
         ];
         let edges = vec![SampleEdge { from: 1, to: 2 }];
-        let (handle, view): (_, Entity<SampleDiagram>) = cx.update(|cx| {
-            let window_size = size(pixels(800.), pixels(600.));
-            let bounds = Bounds {
-                origin: Default::default(),
-                size: window_size,
-            };
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|cx| SampleDiagram::new(cx, nodes.clone(), edges.clone(), mode)),
-            )
-            .unwrap()
-        });
+        let window_size = size(pixels(800.), pixels(600.));
+        let bounds = Bounds {
+            origin: Default::default(),
+            size: window_size,
+        };
+        let (handle, view): (_, Entity<SampleDiagram>) = open_test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|cx| SampleDiagram::new(cx, nodes.clone(), edges.clone(), mode)),
+        );
         cx.update(|cx| {
             view.update(cx, |view, cx| {
                 view.viewport = Viewport::from_parts(2.0, Point::new(30.0, 20.0));
@@ -470,22 +488,19 @@ fn sample_scene_contains_all_primitives_and_both_modes_render(cx: &mut TestAppCo
         naviduck_ui::theme::init(cx);
     });
     for mode in [RenderMode::Hybrid, RenderMode::CanvasOnly] {
-        let (handle, view) = cx.update(|cx| {
-            let window_size = size(pixels(1000.), pixels(700.));
-            let bounds = Bounds {
-                origin: Default::default(),
-                size: window_size,
-            };
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|cx| SampleDiagram::benchmark(cx, mode)),
-            )
-            .unwrap()
-        });
+        let window_size = size(pixels(1000.), pixels(700.));
+        let bounds = Bounds {
+            origin: Default::default(),
+            size: window_size,
+        };
+        let (handle, view) = open_test_window(
+            cx,
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|cx| SampleDiagram::benchmark(cx, mode)),
+        );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.render_frame(cx);
@@ -530,87 +545,84 @@ fn diagram_view_supports_shapes_selection_snap_resize_and_overview(cx: &mut Test
         );
     }
 
-    let (handle, view) = cx.update(|cx| {
-        let bounds = Bounds {
-            origin: Default::default(),
-            size: size(pixels(900.), pixels(600.)),
-        };
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let diag = cx.new(|cx| {
-                    let mut d = DiagramView::new(cx);
-                    d.items.push(DiagramItem::Card(DiagramCard {
-                        id: 1,
-                        rect: Rect::new(40.0, 40.0, 180.0, 80.0),
-                        title: "orders".into(),
-                        badge: Some("Fact".into()),
-                        header_color: None,
-                        bold_border: false,
-                        compact: false,
-                        icon: None,
-                        rows: vec![DiagramCardRow {
-                            text: "id".into(),
-                            detail: Some("INT".into()),
-                            is_pk: true,
-                            is_fk: false,
-                            is_index: false,
-                            highlighted: false,
-                        }],
-                        locked: false,
-                        constrain_proportions: false,
-                        z_index: 0,
-                    }));
-                    d.items.push(DiagramItem::Shape(DiagramShape {
-                        id: 2,
-                        rect: Rect::new(300.0, 60.0, 80.0, 64.0),
-                        kind: ShapeKind::Cloud,
-                        fill: None,
-                        stroke: None,
-                        stroke_width: 1.5,
-                        dash: None,
-                        points: Vec::new(),
-                        from_item: None,
-                        to_item: None,
-                        act_as_connector: false,
-                        constrain_proportions: false,
-                        locked: false,
-                        z_index: 1,
-                    }));
-                    d.connectors.push(DiagramConnector {
-                        id: 3,
-                        from_item: 1,
-                        to_item: 2,
-                        style: ConnectorStyle::Orthogonal,
-                        waypoints: Vec::new(),
-                        start_offset: 0.0,
-                        end_offset: 0.0,
-                        color: None,
-                        width: 1.0,
-                        dash: None,
-                        label: Some("fk".into()),
-                        start_label: Some("1".into()),
-                        end_label: Some("0..N".into()),
-                        bold: false,
-                        italic: false,
-                        font_size: 11.0,
-                        start_cap: ConnectorCap::CrowOne,
-                        end_cap: ConnectorCap::CrowZeroOrMany,
-                        locked: false,
-                        z_index: 0,
-                    });
-                    d
+    let bounds = Bounds {
+        origin: Default::default(),
+        size: size(pixels(900.), pixels(600.)),
+    };
+    let (handle, view) = open_test_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |window, cx| {
+            let diag = cx.new(|cx| {
+                let mut d = DiagramView::new(cx);
+                d.items.push(DiagramItem::Card(DiagramCard {
+                    id: 1,
+                    rect: Rect::new(40.0, 40.0, 180.0, 80.0),
+                    title: "orders".into(),
+                    badge: Some("Fact".into()),
+                    header_color: None,
+                    bold_border: false,
+                    compact: false,
+                    icon: None,
+                    rows: vec![DiagramCardRow {
+                        text: "id".into(),
+                        detail: Some("INT".into()),
+                        is_pk: true,
+                        is_fk: false,
+                        is_index: false,
+                        highlighted: false,
+                    }],
+                    locked: false,
+                    constrain_proportions: false,
+                    z_index: 0,
+                }));
+                d.items.push(DiagramItem::Shape(DiagramShape {
+                    id: 2,
+                    rect: Rect::new(300.0, 60.0, 80.0, 64.0),
+                    kind: ShapeKind::Cloud,
+                    fill: None,
+                    stroke: None,
+                    stroke_width: 1.5,
+                    dash: None,
+                    points: Vec::new(),
+                    from_item: None,
+                    to_item: None,
+                    act_as_connector: false,
+                    constrain_proportions: false,
+                    locked: false,
+                    z_index: 1,
+                }));
+                d.connectors.push(DiagramConnector {
+                    id: 3,
+                    from_item: 1,
+                    to_item: 2,
+                    style: ConnectorStyle::Orthogonal,
+                    waypoints: Vec::new(),
+                    start_offset: 0.0,
+                    end_offset: 0.0,
+                    color: None,
+                    width: 1.0,
+                    dash: None,
+                    label: Some("fk".into()),
+                    start_label: Some("1".into()),
+                    end_label: Some("0..N".into()),
+                    bold: false,
+                    italic: false,
+                    font_size: 11.0,
+                    start_cap: ConnectorCap::CrowOne,
+                    end_cap: ConnectorCap::CrowZeroOrMany,
+                    locked: false,
+                    z_index: 0,
                 });
-                let _overview = cx.new(|cx| DiagramOverview::new(diag.clone(), window, cx));
-                diag
-            },
-        )
-        .unwrap()
-    });
+                d
+            });
+            let _overview = cx.new(|cx| DiagramOverview::new(diag.clone(), window, cx));
+            diag
+        },
+    );
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);

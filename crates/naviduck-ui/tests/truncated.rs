@@ -44,7 +44,7 @@ fn batch_sql_stays_on_one_line_beside_footer_controls(cx: &mut TestAppContext) {
         gpui_kit::init(cx);
         naviduck_ui::theme::init(cx);
     });
-    let (handle, footer): (_, Entity<Footer>) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -61,8 +61,19 @@ fn batch_sql_stays_on_one_line_beside_footer_controls(cx: &mut TestAppContext) {
                 })
             },
         )
-        .unwrap()
     });
+    cx.run_until_parked();
+    let (handle, footer): (_, Entity<Footer>) = {
+        use std::future::Future as _;
+        let mut task = std::pin::pin!(opening);
+        match task
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output.unwrap(),
+            std::task::Poll::Pending => panic!("open_window did not finish"),
+        }
+    };
     let long_sql = format!(
         "DELETE FROM \"客户记录\" WHERE \"备注\" = '{}';",
         "批量删除的数据🙂".repeat(80)

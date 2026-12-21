@@ -17,6 +17,9 @@ fn present_main_window_reopens_after_the_last_window_closes(cx: &mut TestAppCont
         naviduck::init(cx);
         assert!(cx.windows().is_empty());
         naviduck::present_main_window(cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
         naviduck::present_main_window(cx);
         assert_eq!(
@@ -35,6 +38,9 @@ fn present_main_window_reopens_after_the_last_window_closes(cx: &mut TestAppCont
             "closing the last window leaves the process with nothing to activate"
         );
         naviduck::present_main_window(cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
     });
 

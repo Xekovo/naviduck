@@ -112,24 +112,21 @@ fn visibility_uses_accepted_updates_inserts_and_deletes(cx: &mut TestAppContext)
     wait(cx, |cx| {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
-    let (handle, viewer) = cx.update(|cx| {
-        let mut viewer = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let conn_id = id.clone();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let entity = TableViewer::new(
                 ObjectRef {
-                    scope: Scope::new(id.clone(), "main", None),
+                    scope: Scope::new(conn_id, "main", None),
                     kind: ObjectKind::Table,
                     name: "t".into(),
                 },
                 window,
                 cx,
             );
-            viewer = Some(entity.clone());
             cx.new(|_| Host(entity))
-        })
-        .unwrap();
-        (handle.0, viewer.unwrap())
-    });
+        });
+    let viewer = cx.update(|cx| host.read(cx).0.clone());
     wait(cx, |cx| {
         cx.update(|cx| {
             !viewer.read(cx).busy && viewer.read(cx).view.grid.read(cx).model(cx).row_count() == 2
@@ -972,14 +969,15 @@ fn visibility_uses_accepted_updates_inserts_and_deletes(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn where_text_collapses_a_pasted_line_break(cx: &mut TestAppContext) {
     let (_guard, home) = isolate_home("filter-line");
-    let (handle, viewer) = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_kit::init(cx);
         naviduck_app_state::init(cx);
         naviduck_ui::theme::init(cx);
         naviduck_session::init(cx);
         crate::init(cx);
-        let mut viewer = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    });
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
             let entity = TableViewer::new(
                 ObjectRef {
                     scope: Scope::new("missing", "main", None),
@@ -989,12 +987,9 @@ fn where_text_collapses_a_pasted_line_break(cx: &mut TestAppContext) {
                 window,
                 cx,
             );
-            viewer = Some(entity.clone());
             cx.new(|_| Host(entity))
-        })
-        .unwrap();
-        (handle.0, viewer.unwrap())
-    });
+        });
+    let viewer = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, window, cx| {
         viewer.update(cx, |v, cx| {
             v.view.filter.update(cx, |input, cx| {

@@ -78,37 +78,35 @@ mod macos {
         });
         let text = script();
         println!("{} 行，{:.1} MB", *LINES, text.len() as f64 / 1e6);
-        let (handle, view) = cx
-            .update(|cx| {
-                // raw-px: window size of the check
-                let window_size = size(gpui_kit::px(1440.), gpui_kit::px(900.));
-                let bounds = gpui_kit::Bounds {
-                    origin: Default::default(),
-                    size: window_size,
-                };
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    show: false,
-                    focus: false,
-                    ..Default::default()
-                };
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    let editor = cx.new(|cx| {
-                        EditorState::new(window, cx)
-                            .language("sql")
-                            .line_number(true)
-                            .soft_wrap(false)
-                            .auto_close(false)
-                            .tab_size(TabSize {
-                                tab_size: 4,
-                                hard_tabs: false,
-                            })
-                    });
-                    editor.update(cx, |e, cx| e.set_value(text.clone(), window, cx));
-                    cx.new(|_| Spike { editor })
-                })
-            })
-            .unwrap();
+        // raw-px: window size of the check
+        let window_size = size(gpui_kit::px(1440.), gpui_kit::px(900.));
+        let bounds = gpui_kit::Bounds {
+            origin: Default::default(),
+            size: window_size,
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            show: false,
+            focus: false,
+            ..Default::default()
+        };
+        let text_for_window = text.clone();
+        let (handle, view) =
+            naviduck_test_support::open_headless_window(&mut cx, options, move |window, cx| {
+                let editor = cx.new(|cx| {
+                    EditorState::new(window, cx)
+                        .language("sql")
+                        .line_number(true)
+                        .soft_wrap(false)
+                        .auto_close(false)
+                        .tab_size(TabSize {
+                            tab_size: 4,
+                            hard_tabs: false,
+                        })
+                });
+                editor.update(cx, |e, cx| e.set_value(text_for_window, window, cx));
+                cx.new(|_| Spike { editor })
+            });
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
         let frame = |cx: &mut HeadlessAppContext| {

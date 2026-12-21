@@ -38,7 +38,10 @@ impl Render for Host {
     }
 }
 
-struct DockHost(Entity<gpui_kit::component::dock::DockArea>);
+struct DockHost(
+    Entity<gpui_kit::component::dock::DockArea>,
+    gpui_kit::component::dock::PanelId,
+);
 impl Render for DockHost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         gpui_kit::div().size_full().child(self.0.clone())
@@ -57,16 +60,12 @@ fn edits_fields_previews_sql_and_restores_drafts(cx: &mut TestAppContext) {
         crate::init(cx);
         remember(cx, "test", "sqlite");
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
             let p = TableDesigner::new(Scope::new("test", "main", None), window, cx);
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (window.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     assert_ne!(rust_i18n::t!("designer.save").to_string(), "designer.save");
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -357,16 +356,12 @@ fn saves_only_after_preview_and_keeps_failed_draft(cx: &mut TestAppContext) {
     wait(cx, &|cx| {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let p = TableDesigner::new(Scope::new(id, "main", None), window, cx);
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (handle.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         window.click("designer-table-name", cx);
@@ -522,16 +517,12 @@ fn cascades_real_reference_metadata_and_preserves_drafts(cx: &mut TestAppContext
     wait(cx, &|cx| {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |w, cx| {
             let p = TableDesigner::new(Scope::new(id, "main", None), w, cx);
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (handle.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, w, cx| {
         w.render_frame(cx);
         w.click("designer-table-name", cx);
@@ -688,16 +679,12 @@ fn option_forms_use_saved_dialect_and_guard_invalid_previews(cx: &mut TestAppCon
             })
         });
         // No live session: restored drafts must still use the saved connection's dialect.
-        let (handle, panel) = cx.update(|cx| {
-            let mut panel = None;
-            let handle = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+        let (handle, host) =
+            naviduck_test_support::open_window(cx, WindowOptions::default(), move |w, cx| {
                 let p = TableDesigner::new(Scope::new(id, "test", Some("public".into())), w, cx);
-                panel = Some(p.clone());
                 cx.new(|_| Host(p))
-            })
-            .unwrap();
-            (handle.0, panel.unwrap())
-        });
+            });
+        let panel = cx.update(|cx| host.read(cx).0.clone());
         cx.update_window(handle, |_, w, cx| {
             w.render_frame(cx);
             w.click("designer-table-name", cx);
@@ -778,9 +765,8 @@ fn postgres_comments_edit_in_the_grid_preview_and_restore(cx: &mut TestAppContex
             id
         })
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |w, cx| {
             let mut draft = TableDesign::new();
             draft.name = "commented".into();
             draft.indexes = vec![
@@ -799,12 +785,9 @@ fn postgres_comments_edit_in_the_grid_preview_and_restore(cx: &mut TestAppContex
                 w,
                 cx,
             );
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (handle.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update(|cx| {
         let p = panel.read(cx);
         assert_eq!(p.draft.comment, "旧表注释");
@@ -911,18 +894,14 @@ fn reload_rebuilds_entry_forms_and_clears_validation(cx: &mut TestAppContext) {
         crate::init(cx);
         remember(cx, "test", "sqlite");
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |w, cx| {
             let p = TableDesigner::new(Scope::new("test", "main", None), w, cx);
             assert!(!p.read(cx).dirty(), "a pristine new table has no edits");
             assert!(p.read(cx).closable(cx));
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (window.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, w, cx| {
         panel.update(cx, |p, cx| {
             p.draft.name = "t".into();
@@ -1007,16 +986,12 @@ fn reload_while_previewing_replaces_stale_sql(cx: &mut TestAppContext) {
         crate::init(cx);
         remember(cx, "test", "sqlite");
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |w, cx| {
             let p = TableDesigner::new(Scope::new("test", "main", None), w, cx);
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (window.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, w, cx| {
         panel.update(cx, |p, cx| {
             let mut design = TableDesign::new();
@@ -1104,15 +1079,13 @@ fn missing_connection_confirms_before_discarding_a_dirty_draft(cx: &mut TestAppC
         assert!(!changed.read(cx).closable(cx));
     });
 
-    let (handle, area, panel_id) = cx.update(|cx| {
-        let mut draft = TableDesign::new();
-        draft.name = "people".into();
-        let mut area = None;
-        let mut panel_id = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, dock_host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            let mut draft = TableDesign::new();
+            draft.name = "people".into();
             let panel = super::MissingConnection::open(state_of(draft, None), cx);
             assert!(!panel.read(cx).closable(cx));
-            panel_id = Some(PanelId::from(panel.entity_id()));
+            let panel_id = PanelId::from(panel.entity_id());
             // The dock will not close its last panel, so a clean tab stays behind.
             let clean = super::MissingConnection::open(state_of(TableDesign::new(), None), cx);
             let (dock, _) = DockSkin::dock_area("designer-dock", None, window, cx);
@@ -1120,11 +1093,11 @@ fn missing_connection_confirms_before_discarding_a_dirty_draft(cx: &mut TestAppC
                 .panel_view(panel_handle(panel), cx)
                 .panel_view(panel_handle(clean), cx);
             dock.update(cx, |dock, cx| dock.set_center(layout, window, cx));
-            area = Some(dock.clone());
-            cx.new(|_| DockHost(dock))
-        })
-        .unwrap();
-        (window.0, area.unwrap(), panel_id.unwrap())
+            cx.new(|_| DockHost(dock, panel_id))
+        });
+    let (area, panel_id) = cx.update(|cx| {
+        let h = dock_host.read(cx);
+        (h.0.clone(), h.1)
     });
     let close_this = move || tabs::CloseTabs {
         panel: Some(panel_id),
@@ -1176,16 +1149,12 @@ fn an_unedited_definition_and_check_keep_their_line_breaks(cx: &mut TestAppConte
         crate::init(cx);
         remember(cx, "test", "sqlite");
     });
-    let (handle, panel) = cx.update(|cx| {
-        let mut panel = None;
-        let window = gpui_kit::open_window(WindowOptions::default(), cx, |w, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |w, cx| {
             let p = TableDesigner::new(Scope::new("test", "main", None), w, cx);
-            panel = Some(p.clone());
             cx.new(|_| Host(p))
-        })
-        .unwrap();
-        (window.0, panel.unwrap())
-    });
+        });
+    let panel = cx.update(|cx| host.read(cx).0.clone());
     cx.update_window(handle, |_, w, cx| {
         panel.update(cx, |p, cx| {
             let definition = "TEXT DEFAULT 'a\nb'";
