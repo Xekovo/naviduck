@@ -42,22 +42,20 @@ fn select_copy_and_edit(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, grid): (_, Entity<ResultGrid>) =
+        naviduck_test_support::open_window(cx, options, |window, cx| {
             cx.new(|cx| ResultGrid::new(window, cx))
-        })
-        .unwrap()
-    });
+        });
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
             let cell = |s: &str| Some(s.to_string().into());
@@ -249,22 +247,19 @@ fn wide_tables_scroll_horizontally(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, slot) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(600.), gpui_kit::px(300.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
-            let grid = cx.new(|cx| ResultGrid::new(window, cx));
-            cx.new(|_| ViewerSlot(grid))
-        })
-        .unwrap()
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(600.), gpui_kit::px(300.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, slot) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let grid = cx.new(|cx| ResultGrid::new(window, cx));
+        cx.new(|_| ViewerSlot(grid))
     });
     let grid = cx.update(|cx| slot.read(cx).0.clone());
     let columns = (0..30).map(|i| col(&format!("c{i}"), i == 0)).collect();
@@ -305,22 +300,20 @@ fn leaving_a_modified_row_requests_a_commit(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, grid): (_, Entity<ResultGrid>) =
+        naviduck_test_support::open_window(cx, options, |window, cx| {
             cx.new(|cx| ResultGrid::new(window, cx))
-        })
-        .unwrap()
-    });
+        });
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
             let cell = |s: &str| Some(s.to_string().into());
@@ -381,27 +374,23 @@ fn right_click_focuses_the_grid_so_the_menu_item_runs(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid, focus): (_, Entity<ResultGrid>, FocusHandle) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        let (handle, host) = gpui_kit::open_window(options, cx, |window, cx| {
-            let grid = cx.new(|cx| ResultGrid::new(window, cx));
-            let focus = cx.focus_handle();
-            cx.new(|_| MenuHost { focus, grid })
-        })
-        .unwrap();
-        let grid = host.read(cx).grid.clone();
-        let focus = host.read(cx).focus.clone();
-        (handle, grid, focus)
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let grid = cx.new(|cx| ResultGrid::new(window, cx));
+        let focus = cx.focus_handle();
+        cx.new(|_| MenuHost { focus, grid })
     });
+    let (grid, focus): (Entity<ResultGrid>, FocusHandle) =
+        cx.update(|cx| (host.read(cx).grid.clone(), host.read(cx).focus.clone()));
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
             let cell = |s: &str| Some(s.to_string().into());
@@ -489,27 +478,23 @@ fn header_right_click_keeps_focus_on_the_grid(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid, focus): (_, Entity<ResultGrid>, FocusHandle) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        let (handle, host) = gpui_kit::open_window(options, cx, |window, cx| {
-            let grid = cx.new(|cx| ResultGrid::new(window, cx));
-            let focus = cx.focus_handle();
-            cx.new(|_| MenuHost { focus, grid })
-        })
-        .unwrap();
-        let grid = host.read(cx).grid.clone();
-        let focus = host.read(cx).focus.clone();
-        (handle, grid, focus)
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let grid = cx.new(|cx| ResultGrid::new(window, cx));
+        let focus = cx.focus_handle();
+        cx.new(|_| MenuHost { focus, grid })
     });
+    let (grid, focus): (Entity<ResultGrid>, FocusHandle) =
+        cx.update(|cx| (host.read(cx).grid.clone(), host.read(cx).focus.clone()));
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
             let cell = |s: &str| Some(s.to_string().into());
@@ -593,22 +578,20 @@ fn click_past_the_last_column_selects_the_row(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
-        // raw-px: test window size; wide enough that the columns leave an empty tail
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
+    // raw-px: test window size; wide enough that the columns leave an empty tail
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, grid): (_, Entity<ResultGrid>) =
+        naviduck_test_support::open_window(cx, options, |window, cx| {
             cx.new(|cx| ResultGrid::new(window, cx))
-        })
-        .unwrap()
-    });
+        });
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
             let cell = |s: &str| Some(s.to_string().into());
@@ -679,8 +662,8 @@ fn refused_column_visibility_keeps_pending_values_and_the_editor(cx: &mut TestAp
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (handle, grid) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, grid) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
             cx.new(|cx| {
                 let mut grid = ResultGrid::new(window, cx);
                 grid.set_data(
@@ -690,9 +673,7 @@ fn refused_column_visibility_keeps_pending_values_and_the_editor(cx: &mut TestAp
                 );
                 grid
             })
-        })
-        .unwrap()
-    });
+        });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         grid.update(cx, |g, cx| {
@@ -746,21 +727,19 @@ fn hiding_a_column_keeps_a_pending_write(cx: &mut TestAppContext) {
         naviduck_ui::theme::init(cx);
         naviduck_grid::init(cx);
     });
-    let (_handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(400.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let (_handle, grid): (_, Entity<ResultGrid>) =
+        naviduck_test_support::open_window(cx, options, |window, cx| {
             cx.new(|cx| ResultGrid::new(window, cx))
-        })
-        .unwrap()
-    });
+        });
     let cell = |s: &str| Some(s.to_string().into());
     cx.update(|cx| {
         grid.update(cx, |g, cx| {
@@ -873,8 +852,8 @@ fn cell_formatters_display_bypass_raw_mode_preserve_copy_and_edit_and_unregister
         c
     };
 
-    let (handle, grid): (_, Entity<ResultGrid>) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, grid): (_, Entity<ResultGrid>) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             cx.new(|cx| {
                 let mut g = ResultGrid::new(window, cx);
                 g.set_data(
@@ -887,9 +866,7 @@ fn cell_formatters_display_bypass_raw_mode_preserve_copy_and_edit_and_unregister
                 );
                 g
             })
-        })
-        .unwrap()
-    });
+        });
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);

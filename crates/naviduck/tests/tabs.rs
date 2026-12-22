@@ -36,13 +36,10 @@ fn close_tabs(cx: &mut TestAppContext) {
             store.upsert(conn, &[], cx).unwrap();
         });
     });
-    let (handle, main) = cx.update(|cx| {
-        let mut options = naviduck::main_window_options(&AppState::default(), cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-        })
-        .unwrap()
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    let (handle, main) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
     });
     let dispatch = |cx: &mut TestAppContext, action: Box<dyn gpui_kit::Action>| {
         cx.update_window(handle, |_, window, cx| {

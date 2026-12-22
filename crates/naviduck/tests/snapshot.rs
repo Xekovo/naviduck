@@ -58,16 +58,14 @@ mod macos {
             cx.set_reduce_motion(true);
             seed(cx);
         });
-        let (handle, view) = cx
-            .update(|cx| {
-                let mut options = naviduck::main_window_options(&AppState::default(), cx);
-                options.show = false;
-                options.focus = false;
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-                })
-            })
-            .unwrap();
+        let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+        options.show = false;
+        options.focus = false;
+        let (handle, view) =
+            naviduck_test_support::open_headless_window(&mut cx, options, |window, cx| {
+                cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
+            });
+        let main_view = view.clone();
 
         let shot_of =
             |cx: &mut HeadlessAppContext, handle: gpui_kit::AnyWindowHandle, name: &str| {
@@ -103,11 +101,9 @@ mod macos {
             shot(&mut cx, name);
         }
         // Command palette (Stage 2): grouped overview and filtered results in light and dark mode.
-        cx.update_window(handle, |root, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
-            if let Ok(main_view) = root.downcast::<MainWindow>() {
-                window.focus(&main_view.focus_handle(cx), cx);
-            }
+            window.focus(&view.focus_handle(cx), cx);
             window.dispatch_action(Box::new(naviduck::actions::OpenCommandPalette), cx);
         })
         .unwrap();
@@ -667,28 +663,23 @@ mod macos {
         // Open a genuinely narrow designer viewport instead of cropping the full-size frame.
         // raw-px: headless window rem size resolved from the shared font token.
         let snapshot_rem = gpui_kit::px(naviduck_ui::tokens::font::SIZE_BODY.value());
-        let small = cx
-            .update(|cx| {
-                gpui_kit::open_window(
-                    gpui_kit::WindowOptions {
-                        show: false,
-                        focus: false,
-                        window_bounds: Some(gpui_kit::WindowBounds::Windowed(
-                            gpui_kit::Bounds::new(
-                                gpui_kit::point(gpui_kit::Pixels::ZERO, gpui_kit::Pixels::ZERO),
-                                gpui_kit::size(
-                                    naviduck_ui::tokens::window::MIN_WIDTH.to_pixels(snapshot_rem),
-                                    naviduck_ui::tokens::window::MIN_HEIGHT.to_pixels(snapshot_rem),
-                                ),
-                            ),
-                        )),
-                        ..Default::default()
-                    },
-                    cx,
-                    |w, cx| naviduck_designer::TableDesigner::open(actor_ref.clone(), w, cx),
-                )
-            })
-            .unwrap();
+        let small_options = gpui_kit::WindowOptions {
+            show: false,
+            focus: false,
+            window_bounds: Some(gpui_kit::WindowBounds::Windowed(gpui_kit::Bounds::new(
+                gpui_kit::point(gpui_kit::Pixels::ZERO, gpui_kit::Pixels::ZERO),
+                gpui_kit::size(
+                    naviduck_ui::tokens::window::MIN_WIDTH.to_pixels(snapshot_rem),
+                    naviduck_ui::tokens::window::MIN_HEIGHT.to_pixels(snapshot_rem),
+                ),
+            ))),
+            ..Default::default()
+        };
+        let small_ref = actor_ref.clone();
+        let small =
+            naviduck_test_support::open_headless_window(&mut cx, small_options, move |w, cx| {
+                naviduck_designer::TableDesigner::open(small_ref, w, cx)
+            });
         wait(&mut cx, |_| false);
         shot_of(&mut cx, small.0, "designer-minimum-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
@@ -942,11 +933,9 @@ mod macos {
         .unwrap();
         cx.run_until_parked();
 
-        cx.update_window(handle, |root, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
-            if let Ok(main_view) = root.downcast::<MainWindow>() {
-                window.focus(&main_view.focus_handle(cx), cx);
-            }
+            window.focus(&main_view.focus_handle(cx), cx);
             window.dispatch_action(Box::new(naviduck::actions::OpenCommandPalette), cx);
         })
         .unwrap();
@@ -1190,24 +1179,21 @@ mod macos {
                     Sessions::global(cx).read(cx).state(&id).is_open()
                 });
                 assert!(cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open()));
-                let mut panel = None;
-                let options_window = cx
-                    .update(|cx| {
-                        gpui_kit::open_window(
-                            naviduck::main_window_options(&AppState::default(), cx),
+                let designer_opts =
+                    cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+                let designer_conn = id.clone();
+                let designer_db = database.to_string();
+                let options_window = naviduck_test_support::open_headless_window(
+                    &mut cx,
+                    designer_opts,
+                    move |w, cx| {
+                        naviduck_designer::TableDesigner::new(
+                            Scope::new(designer_conn, designer_db, Some("public".into())),
+                            w,
                             cx,
-                            |w, cx| {
-                                let p = naviduck_designer::TableDesigner::new(
-                                    Scope::new(id.clone(), database, Some("public".into())),
-                                    w,
-                                    cx,
-                                );
-                                panel = Some(p.clone());
-                                p
-                            },
                         )
-                    })
-                    .unwrap();
+                    },
+                );
                 cx.update_window(options_window.0, |_, w, cx| {
                     w.render_frame(cx);
                     w.click("designer-table-name", cx);
@@ -1311,8 +1297,7 @@ mod macos {
                 }
                 cx.update(|cx| {
                     use gpui_kit::component::dock::{BasePanel as _, PanelInfo};
-                    let PanelInfo::Panel(value) = panel.as_ref().unwrap().read(cx).dump(cx).info
-                    else {
+                    let PanelInfo::Panel(value) = options_window.1.read(cx).dump(cx).info else {
                         panic!("table draft");
                     };
                     if driver == "mysql" {
@@ -1368,33 +1353,31 @@ mod macos {
                         .block_on(job)
                         .unwrap()
                         .unwrap();
-                    let mut comments = None;
-                    let comments_window = cx
-                        .update(|cx| {
-                            gpui_kit::open_window(
-                                naviduck::main_window_options(&AppState::default(), cx),
-                                cx,
-                                |w, cx| {
-                                    let p = naviduck_designer::TableDesigner::open(
-                                        ObjectRef {
-                                            scope: Scope::new(
-                                                id.clone(),
-                                                database,
-                                                Some("public".into()),
-                                            ),
-                                            kind: ObjectKind::Table,
-                                            name: name.clone(),
-                                        },
-                                        w,
-                                        cx,
-                                    );
-                                    comments = Some(p.clone());
-                                    p
+                    let comments_opts =
+                        cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+                    let comments_conn = id.clone();
+                    let comments_db = database.to_string();
+                    let comments_table = name.clone();
+                    let comments_window = naviduck_test_support::open_headless_window(
+                        &mut cx,
+                        comments_opts,
+                        move |w, cx| {
+                            naviduck_designer::TableDesigner::open(
+                                ObjectRef {
+                                    scope: Scope::new(
+                                        comments_conn,
+                                        comments_db,
+                                        Some("public".into()),
+                                    ),
+                                    kind: ObjectKind::Table,
+                                    name: comments_table,
                                 },
+                                w,
+                                cx,
                             )
-                        })
-                        .unwrap();
-                    let comments = comments.unwrap();
+                        },
+                    );
+                    let comments = comments_window.1;
                     wait(&mut cx, |cx| match comments.read(cx).dump(cx).info {
                         PanelInfo::Panel(value) => value["baseline"].is_object(),
                         _ => false,

@@ -35,4 +35,5 @@ async-channel = "2"
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-test-support = { path = "../naviduck-test-support" }
 tempfile = "3"

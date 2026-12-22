@@ -29,7 +29,7 @@ git merge-base HEAD main && git log --oneline main..HEAD && git diff --stat main
 ## 背景
 仓库 /Users/ekovovo/code/i/naviduck：用 gpui-kit 复刻 Navicat Premium 17 的 Rust workspace。分支 <分支>，相对 main 有 <N> 个提交。
 审查命令：git diff main...HEAD -- <路径>；行号以 HEAD 下的文件为准。
-gpui-kit 源码在 ~/.cargo/git/checkouts/gpui-kit-*/<rev>/crates，gpui 在 ~/.cargo/registry/src/*/gpui-pre-<版本>/src，确认组件行为时去读。
+gpui-kit 源码在 ~/.cargo/registry/src/*/gpui-kit-*/ 与 gpui-component-*/，底层 gpui 在 ~/.cargo/registry/src/*/gpui-fast-<版本>/src，确认组件行为时去读。
 
 ## 你负责的范围
 <文件列表，各写一句这块是做什么的>

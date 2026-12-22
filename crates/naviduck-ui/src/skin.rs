@@ -392,12 +392,23 @@ mod tests {
         }
     }
 
+    fn ready<T: 'static>(task: gpui_kit::Task<T>) -> T {
+        use std::future::Future as _;
+        let mut task = std::pin::pin!(task);
+        match task
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output,
+            std::task::Poll::Pending => panic!("the task has not finished; run the executor first"),
+        }
+    }
+
     fn laid_out(
         cx: &mut TestAppContext,
         limited: bool,
     ) -> (gpui_kit::AnyWindowHandle, Entity<EditorState>) {
-        let mut editor = None;
-        let handle = cx.update(|cx| {
+        let opening = cx.update(|cx| {
             gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -408,7 +419,7 @@ mod tests {
                     ..Default::default()
                 },
                 cx,
-                |window, cx| {
+                move |window, cx| {
                     let state = cx.new(|cx| {
                         let state = EditorState::new(window, cx)
                             .language("sql")
@@ -419,17 +430,17 @@ mod tests {
                             state
                         }
                     });
-                    editor = Some(state.clone());
                     cx.new(|_| LineHost {
                         editor: state,
                         limited,
                     })
                 },
             )
-            .unwrap()
-            .0
         });
-        (handle, editor.unwrap())
+        cx.run_until_parked();
+        let (handle, host) = ready(opening).unwrap();
+        let editor = cx.update(|cx| host.read(cx).editor.clone());
+        (handle, editor)
     }
 
     fn scroll_y(cx: &mut TestAppContext, limited: bool) -> gpui_kit::Pixels {

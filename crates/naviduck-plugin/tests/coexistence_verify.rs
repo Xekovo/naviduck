@@ -75,11 +75,26 @@ impl Render for TestScriptDockPanel {
 struct DockHost {
     dock: Entity<DockArea>,
     _skin: Rc<DockSkin>,
+    runtime: Option<Rc<ShellRuntime>>,
+    bg_view: Option<Entity<ScriptView>>,
+    panel_view: Option<Entity<ScriptView>>,
 }
 
 impl DockHost {
-    fn new(dock: Entity<DockArea>, skin: Rc<DockSkin>) -> Self {
-        Self { dock, _skin: skin }
+    fn new(
+        dock: Entity<DockArea>,
+        skin: Rc<DockSkin>,
+        runtime: Rc<ShellRuntime>,
+        bg_view: Entity<ScriptView>,
+        panel_view: Entity<ScriptView>,
+    ) -> Self {
+        Self {
+            dock,
+            _skin: skin,
+            runtime: Some(runtime),
+            bg_view: Some(bg_view),
+            panel_view: Some(panel_view),
+        }
     }
 }
 
@@ -140,35 +155,35 @@ export default class Nested extends View {
         naviduck_ui::theme::init(cx);
     });
 
-    let (handle, probe) = cx
-        .update(|cx| {
-            let opts = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    // raw-px: headless verification window bounds
-                    size(px(800.), px(600.)),
-                    cx,
-                ))),
-                show: false,
-                ..Default::default()
-            };
-            gpui_kit::open_window(opts, cx, |window, cx| {
-                let runtime = ShellRuntime::new_isolated().unwrap();
-                let policy = Policy::new()
-                    .with_application("verify.nested")
-                    .with_capabilities(Capabilities::new());
-                policy::set_default(policy);
-                let _guard = PolicyReset;
-                let loaded = runtime.load_application(&dir, "main.js").unwrap();
-                let script_view = runtime.mount_application(&loaded, window, cx).unwrap();
-                let shell_root = cx.new(|cx| ShellRoot::new(script_view.into(), window, cx));
-                cx.new(|_| NestedShellRootProbe {
-                    shell_root,
-                    found_tooltip_overlay: true,
-                })
-            })
+    let bounds = cx.update(|cx| {
+        Bounds::centered(
+            None,
+            // raw-px: headless verification window bounds
+            size(px(800.), px(600.)),
+            cx,
+        )
+    });
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        show: false,
+        ..Default::default()
+    };
+    let plugin_dir = dir.clone();
+    let (handle, probe) = naviduck_test_support::open_window(cx, opts, move |window, cx| {
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        let policy = Policy::new()
+            .with_application("verify.nested")
+            .with_capabilities(Capabilities::new());
+        policy::set_default(policy);
+        let _guard = PolicyReset;
+        let loaded = runtime.load_application(&plugin_dir, "main.js").unwrap();
+        let script_view = runtime.mount_application(&loaded, window, cx).unwrap();
+        let shell_root = cx.new(|cx| ShellRoot::new(script_view.into(), window, cx));
+        cx.new(|_| NestedShellRootProbe {
+            shell_root,
+            found_tooltip_overlay: true,
         })
-        .unwrap();
+    });
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -258,67 +273,66 @@ export default class ExplorerPanel extends View {
         cx.set_reduce_motion(true);
     });
 
-    let mut runtime_slot: Option<Rc<ShellRuntime>> = None;
-    let mut bg_view_slot: Option<Entity<ScriptView>> = None;
-    let mut panel_view_slot: Option<Entity<ScriptView>> = None;
-    let mut dock_slot: Option<Entity<DockArea>> = None;
+    let bounds = cx.update(|cx| {
+        Bounds::centered(
+            None,
+            // raw-px: headless verification window bounds
+            size(px(1024.), px(768.)),
+            cx,
+        )
+    });
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        show: false,
+        ..Default::default()
+    };
+    let plugin_dir = dir.clone();
+    let (handle, host) = naviduck_test_support::open_window(cx, opts, move |window, cx| {
+        let (dock, skin) = DockSkin::dock_area("verify-dock", Some(1), window, cx);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        let policy = Policy::new()
+            .with_application("verify.dock")
+            .with_capabilities(Capabilities::new());
+        policy::set_default(policy);
+        let _guard = PolicyReset;
 
-    let (handle, _) = cx
-        .update(|cx| {
-            let opts = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    // raw-px: headless verification window bounds
-                    size(px(1024.), px(768.)),
-                    cx,
-                ))),
-                show: false,
-                ..Default::default()
-            };
-            gpui_kit::open_window(opts, cx, |window, cx| {
-                let (dock, skin) = DockSkin::dock_area("verify-dock", Some(1), window, cx);
-                let runtime = ShellRuntime::new_isolated().unwrap();
-                let policy = Policy::new()
-                    .with_application("verify.dock")
-                    .with_capabilities(Capabilities::new());
-                policy::set_default(policy);
-                let _guard = PolicyReset;
+        let loaded_bg = runtime.load_application(&plugin_dir, "main.js").unwrap();
+        let bg_view = runtime.mount_application(&loaded_bg, window, cx).unwrap();
 
-                let loaded_bg = runtime.load_application(&dir, "main.js").unwrap();
-                let bg_view = runtime.mount_application(&loaded_bg, window, cx).unwrap();
+        let loaded_panel = runtime
+            .load_application(&plugin_dir, "panels/explorer.js")
+            .unwrap();
+        let panel_view = runtime
+            .mount_application(&loaded_panel, window, cx)
+            .unwrap();
+        let dock_panel = cx.new(|cx| {
+            TestScriptDockPanel::new("plugin:verify.dock/explorer", panel_view.clone(), cx)
+        });
 
-                let loaded_panel = runtime
-                    .load_application(&dir, "panels/explorer.js")
-                    .unwrap();
-                let panel_view = runtime
-                    .mount_application(&loaded_panel, window, cx)
-                    .unwrap();
-                let dock_panel = cx.new(|cx| {
-                    TestScriptDockPanel::new("plugin:verify.dock/explorer", panel_view.clone(), cx)
-                });
+        dock.update(cx, |area, cx| {
+            area.set_dock(
+                DockPlacement::Right,
+                DockLayout::tabs().panel_view(panel_handle(dock_panel), cx),
+                window,
+                cx,
+            );
+            // raw-px: test dock width
+            area.set_dock_size(DockPlacement::Right, px(280.), window, cx);
+        });
 
-                dock.update(cx, |area, cx| {
-                    area.set_dock(
-                        DockPlacement::Right,
-                        DockLayout::tabs().panel_view(panel_handle(dock_panel), cx),
-                        window,
-                        cx,
-                    );
-                    // raw-px: test dock width
-                    area.set_dock_size(DockPlacement::Right, px(280.), window, cx);
-                });
+        cx.new(|_| DockHost::new(dock, skin, runtime, bg_view, panel_view))
+    });
 
-                runtime_slot = Some(runtime);
-                bg_view_slot = Some(bg_view);
-                panel_view_slot = Some(panel_view);
-                dock_slot = Some(dock.clone());
-                cx.new(|_| DockHost::new(dock, skin))
-            })
+    let (runtime_slot, bg_view_slot, panel_view, dock) = cx.update(|cx| {
+        host.update(cx, |h, _| {
+            (
+                h.runtime.take(),
+                h.bg_view.take(),
+                h.panel_view.take().unwrap(),
+                h.dock.clone(),
+            )
         })
-        .unwrap();
-
-    let panel_view = panel_view_slot.unwrap();
-    let dock = dock_slot.unwrap();
+    });
 
     // 1. Render and click JS button inside DockArea without ShellRoot.
     cx.update_window(handle, |_, window, cx| {

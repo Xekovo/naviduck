@@ -2207,7 +2207,7 @@ impl DiagramView {
 
 struct PaintOps {
     quads: Vec<PaintQuad>,
-    paths: Vec<(Path<Pixels>, Hsla)>,
+    paths: Vec<(Path, Hsla)>,
 }
 
 impl Render for DiagramView {

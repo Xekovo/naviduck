@@ -20,13 +20,10 @@ fn about_shows_its_dialog_when_dispatched_from_a_window_update(cx: &mut TestAppC
         naviduck::init(cx);
         naviduck::register_app_actions(cx);
     });
-    let (handle, view) = cx.update(|cx| {
-        let mut options = naviduck::main_window_options(&AppState::default(), cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-        })
-        .unwrap()
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    let (handle, view) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
     });
     cx.executor().allow_parking();
 

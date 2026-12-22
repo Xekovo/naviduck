@@ -102,13 +102,9 @@ impl ResumeMeta {
             (Some(_), None) | (None, Some(_)) => return false,
             _ => {}
         }
-        if !asset.updated_at.is_empty()
-            && !self.updated_at.is_empty()
-            && self.updated_at != asset.updated_at
-        {
-            return false;
-        }
-        true
+        asset.updated_at.is_empty()
+            || self.updated_at.is_empty()
+            || self.updated_at == asset.updated_at
     }
 
     /// Strong ETag takes precedence per RFC 9110 §13.1.5; weak ETags must not be sent in `If-Range`.

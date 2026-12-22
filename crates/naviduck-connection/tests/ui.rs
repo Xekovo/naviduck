@@ -64,23 +64,20 @@ fn creates_and_opens_sqlite_connection(cx: &mut TestAppContext) {
         // entrance still sliding on the real clock lands it on the row above.
         cx.set_reduce_motion(true);
     });
-    let (handle, host) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(1000.), gpui_kit::px(700.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |_, cx| {
-            cx.new(|cx| Host {
-                focus: cx.focus_handle(),
-            })
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |_, cx| {
+        cx.new(|cx| Host {
+            focus: cx.focus_handle(),
         })
-        .unwrap()
     });
     let dispatch = |cx: &mut TestAppContext, action: Box<dyn gpui_kit::Action>| {
         cx.update_window(handle, |_, window, cx| {

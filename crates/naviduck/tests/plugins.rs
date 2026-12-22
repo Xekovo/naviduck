@@ -169,13 +169,10 @@ fn find_prefs_window(main: AnyWindowHandle, cx: &mut TestAppContext) -> AnyWindo
 }
 
 fn open_main(cx: &mut TestAppContext) -> (AnyWindowHandle, gpui_kit::Entity<MainWindow>) {
-    cx.update(|cx| {
-        let mut options = naviduck::main_window_options(&AppState::default(), cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-        })
-        .unwrap()
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    naviduck_test_support::open_window(cx, options, |window, cx| {
+        cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
     })
 }
 

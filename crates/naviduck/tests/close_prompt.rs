@@ -107,13 +107,10 @@ fn closing_a_tab_with_an_edit_asks_and_commits(cx: &mut TestAppContext) {
             id
         })
     });
-    let (handle, main) = cx.update(|cx| {
-        let mut options = naviduck::main_window_options(&AppState::default(), cx);
-        options.show = false;
-        gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
-        })
-        .unwrap()
+    let mut options = cx.update(|cx| naviduck::main_window_options(&AppState::default(), cx));
+    options.show = false;
+    let (handle, main) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        cx.new(|cx| MainWindow::new(AppState::default(), window, cx))
     });
     cx.executor().allow_parking();
     cx.update(|cx| {
@@ -186,13 +183,11 @@ fn closing_a_tab_with_an_edit_asks_and_commits(cx: &mut TestAppContext) {
         [vec![Some("a".to_string())]]
     );
 
-    // Confirm writes the edit, then the tab closes. The prompt's OK action is Enter
-    // (`on_ok`); a headless click on the footer button does not reach it. Let the
-    // dialog finish sliding in before the key, or the entrance frame eats it.
-    cx.executor().advance_clock(Duration::from_millis(300));
+    // Confirm writes the edit, then the tab closes. `gpui-component` 1.x focuses the
+    // first button in the footer (`close-keep`), so click `close-commit` directly.
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.press("enter", cx);
+        window.click("close-commit", cx);
     })
     .unwrap();
     wait(cx, "the commit and the tab to close", |cx| {

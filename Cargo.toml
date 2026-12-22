@@ -6,7 +6,7 @@ default-members = ["crates/naviduck"]
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "Apache-2.0"
 repository = "https://github.com/ekovovo/naviduck"
 
@@ -29,8 +29,8 @@ naviduck-transfer = { version = "0.0.1", path = "crates/naviduck-transfer" }
 naviduck-plugin = { version = "0.0.1", path = "crates/naviduck-plugin" }
 naviduck-er = { version = "0.0.1", path = "crates/naviduck-er" }
 
-gpui-kit = { version = "0.8", features = ["gpui-fast"] }
-gpui-shell = { version = "0.8.1", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
+gpui-kit = { version = "1.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "web-threads"] }
+gpui-shell = { version = "1.0", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
 rust-i18n = "4"
 anyhow = "1"
 thiserror = "2"
@@ -45,7 +45,7 @@ regex = "1"
 hex = "0.4"
 
 # Recommended by the gpui-kit docs: optimize the rendering dependencies in debug builds so the UI stays smooth
-[profile.dev.package.gpui-pre]
+[profile.dev.package.gpui-fast]
 opt-level = 3
 [profile.dev.package.gpui-component]
 opt-level = 3

@@ -64,25 +64,22 @@ fn reopening_requires_confirmation_and_preserves_the_editor_lifecycle(cx: &mut T
             .unwrap();
         id
     });
-    let (handle, host) = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // raw-px: headless test window size
-                    size(px(900.), px(600.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                cx.new(|cx| Host {
-                    focus: cx.focus_handle(),
-                })
-            },
-        )
-        .unwrap()
-    });
+    let (handle, host) = naviduck_test_support::open_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                // raw-px: headless test window size
+                size(px(900.), px(600.)),
+            ))),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|cx| Host {
+                focus: cx.focus_handle(),
+            })
+        },
+    );
     let reopenings = Rc::new(Cell::new(0));
     let closings = Rc::new(Cell::new(0));
     let reopened = reopenings.clone();

@@ -39,23 +39,20 @@ impl Render for Host {
 }
 
 fn open_viewer(cx: &mut TestAppContext, object: ObjectRef) -> AnyWindowHandle {
-    cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(900.), gpui_kit::px(500.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
-            let viewer = TableViewer::new(object, window, cx);
-            cx.new(|_| Host { viewer })
-        })
-        .unwrap()
-        .0
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(900.), gpui_kit::px(500.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    naviduck_test_support::open_window(cx, options, move |window, cx| {
+        let viewer = TableViewer::new(object, window, cx);
+        cx.new(|_| Host { viewer })
     })
+    .0
 }
 
 fn has_rows(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {

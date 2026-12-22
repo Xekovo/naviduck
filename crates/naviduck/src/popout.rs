@@ -62,10 +62,10 @@ pub(crate) fn open(
     main: WeakEntity<MainWindow>,
     main_window: AnyWindowHandle,
     cx: &mut App,
-) -> Option<AnyWindowHandle> {
+) -> gpui_kit::Task<Option<AnyWindowHandle>> {
     let mut options = crate::main_window_options(&AppState::default(), cx);
     options.window_bounds = None;
-    let (handle, _) = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
         let back = panel.clone();
         window.on_window_should_close(cx, move |_, cx| {
             let panel = back.clone();
@@ -78,7 +78,6 @@ pub(crate) fn open(
             true
         });
         cx.new(|_| PoppedOut { panel })
-    })
-    .ok()?;
-    Some(handle)
+    });
+    cx.spawn(async move |_| opening.await.ok().map(|(handle, _)| handle))
 }

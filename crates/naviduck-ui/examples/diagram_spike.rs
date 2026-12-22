@@ -38,24 +38,40 @@ mod macos {
         );
     }
 
+    fn open_headless_window<V: gpui_kit::Render>(
+        cx: &mut HeadlessAppContext,
+        options: WindowOptions,
+        build: impl FnOnce(&mut gpui_kit::Window, &mut gpui_kit::App) -> Entity<V> + 'static,
+    ) -> (gpui_kit::AnyWindowHandle, Entity<V>) {
+        use std::future::Future as _;
+        let opening = cx.update(|cx| gpui_kit::open_window(options, cx, build));
+        cx.run_until_parked();
+        let mut task = std::pin::pin!(opening);
+        match task
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        {
+            std::task::Poll::Ready(output) => output.unwrap(),
+            std::task::Poll::Pending => panic!("open_window did not finish"),
+        }
+    }
+
     fn run_mode(cx: &mut HeadlessAppContext, mode: RenderMode, out: &std::path::Path) {
-        let (handle, view): (_, Entity<SampleDiagram>) = cx.update(|cx| {
-            // raw-px: window size of the check
-            let window_size = size(px(1440.), px(900.));
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Default::default(),
-                    size: window_size,
-                })),
-                show: false,
-                focus: false,
-                ..Default::default()
-            };
-            gpui_kit::open_window(options, cx, |_, cx| {
+        // raw-px: window size of the check
+        let window_size = size(px(1440.), px(900.));
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: Default::default(),
+                size: window_size,
+            })),
+            show: false,
+            focus: false,
+            ..Default::default()
+        };
+        let (handle, view): (_, Entity<SampleDiagram>) =
+            open_headless_window(cx, options, move |_, cx| {
                 cx.new(|cx| SampleDiagram::benchmark(cx, mode))
-            })
-            .unwrap()
-        });
+            });
         cx.update(|cx| {
             gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
             view.update(cx, |view, cx| {
@@ -164,45 +180,39 @@ mod macos {
             .unwrap();
 
             // Offscreen export of a small scene with Chinese text, a path and an image.
-            let (export_handle, export_view) = cx.update(|cx| {
-                // raw-px: window size of the check
-                let window_size = size(px(800.), px(600.));
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds {
-                        origin: Default::default(),
-                        size: window_size,
-                    })),
-                    show: false,
-                    focus: false,
-                    ..Default::default()
-                };
-                gpui_kit::open_window(options, cx, |_, cx| {
-                    cx.new(|cx| {
-                        SampleDiagram::new(
-                            cx,
-                            vec![
-                                SampleNode {
-                                    id: 1,
-                                    title: "订单 orders".into(),
-                                    rows: vec![
-                                        "id INT PRIMARY KEY".into(),
-                                        "名称 VARCHAR(255)".into(),
-                                    ],
-                                    rect: Rect::new(40.0, 40.0, 180.0, 60.0),
-                                },
-                                SampleNode {
-                                    id: 2,
-                                    title: "客户 customer".into(),
-                                    rows: vec!["id INT PRIMARY KEY".into()],
-                                    rect: Rect::new(300.0, 200.0, 180.0, 42.0),
-                                },
-                            ],
-                            vec![SampleEdge { from: 1, to: 2 }],
-                            RenderMode::Hybrid,
-                        )
-                    })
+            // raw-px: window size of the check
+            let window_size = size(px(800.), px(600.));
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Default::default(),
+                    size: window_size,
+                })),
+                show: false,
+                focus: false,
+                ..Default::default()
+            };
+            let (export_handle, export_view) = open_headless_window(cx, options, |_, cx| {
+                cx.new(|cx| {
+                    SampleDiagram::new(
+                        cx,
+                        vec![
+                            SampleNode {
+                                id: 1,
+                                title: "订单 orders".into(),
+                                rows: vec!["id INT PRIMARY KEY".into(), "名称 VARCHAR(255)".into()],
+                                rect: Rect::new(40.0, 40.0, 180.0, 60.0),
+                            },
+                            SampleNode {
+                                id: 2,
+                                title: "客户 customer".into(),
+                                rows: vec!["id INT PRIMARY KEY".into()],
+                                rect: Rect::new(300.0, 200.0, 180.0, 42.0),
+                            },
+                        ],
+                        vec![SampleEdge { from: 1, to: 2 }],
+                        RenderMode::Hybrid,
+                    )
                 })
-                .unwrap()
             });
             let scene: Scene = cx
                 .update_window(export_handle, |_, window, cx| {

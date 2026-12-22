@@ -457,7 +457,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 
 | 项目 | 引入于 | 计划处理 |
 | --- | --- | --- |
-| 根 `Cargo.toml` 暂以 `vendor/quickjs-jit-stdlib` 补丁覆盖 `quickjs-jit-stdlib 0.14.1`（应用上游 PR #46 将 `rsa` 升至 `0.10.0`），配合 `naviduck-db` 升级 `russh 0.66`，解决 `gpui-shell 0.8.1` 与 `russh` 间的 `rsa 0.10.0-rc.*` 冲突 | M5 切片 1 | 待 `quickjs-jit-stdlib` 发布包含 `rsa 0.10.0` 正式版且 `gpui-shell` 更新依赖后，删除 `vendor/quickjs-jit-stdlib` 与根 `Cargo.toml` 中对应 `[patch.crates-io]` 行；[本地依赖审计已通过](pr/acceptance-m6-live.md) |
+| 根 `Cargo.toml` 暂以 `vendor/quickjs-jit-stdlib` 补丁覆盖 `quickjs-jit-stdlib 0.14.1`（应用上游 PR #46 将 `rsa` 升至 `0.10.0`），配合 `naviduck-db` 升级 `russh 0.66`，解决 `gpui-shell 1.0.0`（`0.8.1` 起）与 `russh` 间的 `rsa 0.10.0-rc.*` 冲突；工作区已升级到 `gpui-kit 1.1.0` + `Rust 1.100.1`，`gpui-shell` 暂锁 `1.0.0`（`1.1.0` 要求 `quickjs-jit-stdlib =0.15.0`） | M5 切片 1 | 待 `gpui-shell 1.1+` 与 `quickjs-jit-stdlib 0.15+` 含 `rsa 0.10.0` 正式版对齐后，升级 `gpui-shell` 并删除 `vendor/quickjs-jit-stdlib` 与根 `Cargo.toml` 中对应 `[patch.crates-io]` 行；[本地依赖审计已通过](pr/acceptance-m6-live.md)、[升级验收](pr/acceptance-gpui-kit-1.1.md) |
 | 中文 `.ncx` 导入预览仍展示英文的缺失路径、HTTP 隧道和未知驱动诊断 | M6 批次 B | 将解析器诊断与界面文案分离，补齐中英文映射和预览回归；见[截图复核](pr/acceptance-m6-live.md#未覆盖范围) |
 | `reference/` 无真实 Navicat `.ncx` 样本，部分版本的嵌套分组 XML 变体待实测 | M6 批次 B | 当前仅用脱敏 fixture 验证。拿到授权的脱敏样本后核对分组与多配置映射；[三库实测与审计已完成](pr/acceptance-m6-live.md) |
 | Oracle Thin beta.6 未公开 cancel/break，超时恢复失败可使会话失效；TLS/SSH 尚未实测，时区值转 UTC | M14 基础接入 | 已完成基础接入，停止/设计入口按能力禁用，会话失效与结果未知不重放 SQL；取消/TLS/SSH/设计器/复杂类型/大值写回/原始时区及其他版本平台暂缓，见 [验收记录](pr/acceptance-oracle-integration.md) |

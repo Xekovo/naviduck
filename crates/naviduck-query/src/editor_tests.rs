@@ -39,8 +39,8 @@ fn stop_action_preserves_running_state_without_a_cancel_handle(cx: &mut TestAppC
         naviduck_grid::init(cx);
         crate::init(cx);
     });
-    let (handle, host) = cx.update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
             let editor = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target::default(),
@@ -49,9 +49,7 @@ fn stop_action_preserves_running_state_without_a_cancel_handle(cx: &mut TestAppC
                 cx,
             );
             cx.new(|_| Host { editor })
-        })
-        .unwrap()
-    });
+        });
     cx.update_window(handle, |_, window, cx| {
         let editor = host.read(cx).editor.clone();
         editor.update(cx, |e, cx| {
@@ -258,13 +256,13 @@ fn closing_query_and_console_windows_preserves_in_flight_refreshes(cx: &mut Test
         });
     };
 
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let conn_id = id.clone();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let view = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target {
-                    connection: Some(id.clone()),
+                    connection: Some(conn_id),
                     database: Some("main".into()),
                     schema: None,
                 },
@@ -272,12 +270,10 @@ fn closing_query_and_console_windows_preserves_in_flight_refreshes(cx: &mut Test
                 window,
                 cx,
             );
-            editor = Some(view.clone());
             cx.new(|_| Host { editor: view })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
-    });
+        });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     run(cx, handle, &editor, RunKind::All);
     idle(cx, &editor);
     wait(cx, "the query setup notification", |_| {
@@ -300,6 +296,7 @@ fn closing_query_and_console_windows_preserves_in_flight_refreshes(cx: &mut Test
     cx.update_window(handle, |_, window, _| window.remove_window())
         .unwrap();
     drop(editor);
+    cx.update(|_| {});
     cx.run_until_parked();
     assert!(
         closed.upgrade().is_none(),
@@ -320,16 +317,11 @@ fn closing_query_and_console_windows_preserves_in_flight_refreshes(cx: &mut Test
     );
 
     changes.borrow_mut().clear();
-    let (handle, console) = cx.update(|cx| {
-        let mut console = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = crate::Console::new(id.clone(), Some("main".into()), window, cx);
-            console = Some(view.clone());
-            view
-        })
-        .unwrap();
-        (handle.0, console.unwrap())
-    });
+    let conn_id = id.clone();
+    let (handle, console) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            crate::Console::new(conn_id, Some("main".into()), window, cx)
+        });
     wait(cx, "the console session", |cx| {
         cx.update(|cx| console.read(cx).has_session())
     });
@@ -353,6 +345,7 @@ fn closing_query_and_console_windows_preserves_in_flight_refreshes(cx: &mut Test
     cx.update_window(handle, |_, window, _| window.remove_window())
         .unwrap();
     drop(console);
+    cx.update(|_| {});
     cx.run_until_parked();
     assert!(
         closed.upgrade().is_none(),
@@ -422,13 +415,13 @@ fn query_runs_publish_one_refresh_for_the_original_connection(cx: &mut TestAppCo
                 .all(|id| Sessions::global(cx).read(cx).state(id).is_open())
         })
     });
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let conn_id = ids[0].clone();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let view = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target {
-                    connection: Some(ids[0].clone()),
+                    connection: Some(conn_id),
                     database: Some("main".into()),
                     schema: None,
                 },
@@ -436,12 +429,10 @@ fn query_runs_publish_one_refresh_for_the_original_connection(cx: &mut TestAppCo
                 window,
                 cx,
             );
-            editor = Some(view.clone());
             cx.new(|_| Host { editor: view })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
-    });
+        });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     let changes = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let observed = changes.clone();
     let _subscription = cx.update(|cx| {
@@ -612,13 +603,13 @@ fn accepted_results_keep_their_rows_and_original_source(cx: &mut TestAppContext)
                 .all(|id| Sessions::global(cx).read(cx).state(id).is_open())
         })
     });
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let conn_id = ids[0].clone();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let view = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target {
-                    connection: Some(ids[0].clone()),
+                    connection: Some(conn_id),
                     database: Some("main".into()),
                     schema: None,
                 },
@@ -626,12 +617,10 @@ fn accepted_results_keep_their_rows_and_original_source(cx: &mut TestAppContext)
                 window,
                 cx,
             );
-            editor = Some(view.clone());
             cx.new(|_| Host { editor: view })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
-    });
+        });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     run(cx, handle, &editor, RunKind::All);
     idle(cx, &editor);
     let view = cx.update(|cx| {
@@ -1234,35 +1223,33 @@ fn runs_scripts_into_messages_summary_and_editable_results(cx: &mut TestAppConte
                   UPDATE t SET name = 'B' WHERE id = 2;\n\
                   SELECT * FROM nope;\n\
                   SELECT 1 + 1";
-    let (handle, editor) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(1000.), gpui_kit::px(700.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        let mut editor = None;
-        let handle = gpui_kit::open_window(options, cx, |window, cx| {
-            let e = QueryEditor::new(
-                QuerySource::Untitled(1),
-                Target {
-                    connection: Some(id.clone()),
-                    database: Some("main".into()),
-                    schema: None,
-                },
-                script.to_string(),
-                window,
-                cx,
-            );
-            editor = Some(e.clone());
-            cx.new(|_| Host { editor: e })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(1000.), gpui_kit::px(700.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let conn_id = id.clone();
+    let sql_text = script.to_string();
+    let (handle, host) = naviduck_test_support::open_window(cx, options, move |window, cx| {
+        let e = QueryEditor::new(
+            QuerySource::Untitled(1),
+            Target {
+                connection: Some(conn_id),
+                database: Some("main".into()),
+                schema: None,
+            },
+            sql_text,
+            window,
+            cx,
+        );
+        cx.new(|_| Host { editor: e })
     });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
 
     // Stops at the failing statement and marks it
     run(cx, handle, &editor, RunKind::All);
@@ -1607,9 +1594,8 @@ fn typing_a_character_does_not_reenter_the_editor(cx: &mut TestAppContext) {
         naviduck_grid::init(cx);
         crate::init(cx);
     });
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), |window, cx| {
             let e = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target::default(),
@@ -1617,12 +1603,10 @@ fn typing_a_character_does_not_reenter_the_editor(cx: &mut TestAppContext) {
                 window,
                 cx,
             );
-            editor = Some(e.clone());
             cx.new(|_| Host { editor: e })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
-    });
+        });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     // The same path as macOS insertText: inside the editor update, while completion is on.
     cx.update_window(handle, |_, window, cx| {
         let state = editor.read(cx).editor.clone();
@@ -1645,22 +1629,20 @@ fn format_commands_undo_in_one_step_and_the_stack_cycles(cx: &mut TestAppContext
         crate::init(cx);
     });
     let original = "select a\nselect b";
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let sql_text = original.to_string();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let e = QueryEditor::new(
                 QuerySource::Untitled(1),
                 Target::default(),
-                original.to_string(),
+                sql_text,
                 window,
                 cx,
             );
-            editor = Some(e.clone());
             cx.new(|_| Host { editor: e })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
-    });
+        });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     let text = |cx: &mut TestAppContext| cx.update(|cx| editor.read(cx).text(cx));
     let state = cx.update(|cx| editor.read(cx).editor.clone());
     let undo = |cx: &mut TestAppContext| {
@@ -1782,35 +1764,31 @@ fn saves_untitled_queries_reloads_outside_edits_and_recovers(cx: &mut TestAppCon
     let scope = naviduck_model::object::Scope::new("save-test", "main", None);
     let _ = naviduck_model::queries::delete(&scope, "first");
     naviduck_model::queries::write(&scope, "taken", "SELECT 0").unwrap();
-    let (handle, editor) = cx.update(|cx| {
-        // raw-px: wider than the 870pt recovery dialog, so OK is not on the mask
-        let test_size = size(gpui_kit::px(1200.), gpui_kit::px(800.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        let mut editor = None;
-        let handle = gpui_kit::open_window(options, cx, |window, cx| {
-            let e = QueryEditor::new(
-                QuerySource::Untitled(1),
-                Target {
-                    connection: Some("save-test".into()),
-                    database: Some("main".into()),
-                    schema: None,
-                },
-                "SELECT 1".to_string(),
-                window,
-                cx,
-            );
-            editor = Some(e.clone());
-            cx.new(|_| Host { editor: e })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
+    // raw-px: wider than the 870pt recovery dialog, so OK is not on the mask
+    let test_size = size(gpui_kit::px(1200.), gpui_kit::px(800.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let e = QueryEditor::new(
+            QuerySource::Untitled(1),
+            Target {
+                connection: Some("save-test".into()),
+                database: Some("main".into()),
+                schema: None,
+            },
+            "SELECT 1".to_string(),
+            window,
+            cx,
+        );
+        cx.new(|_| Host { editor: e })
     });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     cx.update(|cx| editor.update(cx, |e, _| e.dirty = true));
 
     // A taken name is refused; a free one saves and binds the tab to the query
@@ -1855,7 +1833,7 @@ fn saves_untitled_queries_reloads_outside_edits_and_recovers(cx: &mut TestAppCon
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.press("enter", cx);
+        window.click("ok", cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -1942,17 +1920,16 @@ fn history_log_follows_the_log_and_the_console_runs_statements(cx: &mut TestAppC
                 .child(self.console.clone())
         }
     }
-    let (handle, log, console) = cx.update(|cx| {
-        let mut out = None;
-        let h = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+    let conn_id = id.clone();
+    let (handle, two) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
             let log = crate::HistoryLog::new(window, cx);
-            let console = crate::Console::new(id.clone(), Some("main".into()), window, cx);
-            out = Some((log.clone(), console.clone()));
+            let console = crate::Console::new(conn_id, Some("main".into()), window, cx);
             cx.new(|_| Two { log, console })
-        })
-        .unwrap();
-        let (l, c) = out.unwrap();
-        (h.0, l, c)
+        });
+    let (log, console) = cx.update(|cx| {
+        let two = two.read(cx);
+        (two.log.clone(), two.console.clone())
     });
     wait(cx, "the console session", |cx| {
         cx.update(|cx| console.read(cx).has_session())
@@ -2131,26 +2108,25 @@ fn live_editor_runs_selection_current_errors_and_stop(cx: &mut TestAppContext) {
         wait(cx, "the live connection", |cx| {
             cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
         });
-        let (handle, editor) = cx.update(|cx| {
-            let mut editor = None;
-            let handle = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let conn_id = id.clone();
+        let db = database.to_string();
+        let (handle, host) =
+            naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
                 let e = QueryEditor::new(
                     QuerySource::Untitled(1),
                     Target {
-                        connection: Some(id.clone()),
-                        database: Some(database.into()),
+                        connection: Some(conn_id),
+                        database: Some(db),
                         schema: None,
                     },
                     String::new(),
                     window,
                     cx,
                 );
-                editor = Some(e.clone());
                 cx.new(|_| Host { editor: e })
-            })
-            .unwrap();
-            (handle.0, editor.unwrap())
-        });
+            });
+        let editor = cx.update(|cx| host.read(cx).editor.clone());
+        drop(host);
         for (kind, range, value) in [
             (RunKind::Selected, 11..20, "22"),
             (RunKind::Current, 25..25, "33"),
@@ -2424,35 +2400,32 @@ fn a_dirty_result_keeps_its_sort_arrow(cx: &mut TestAppContext) {
     wait(cx, "the sort connection", |cx| {
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
-    let (handle, editor) = cx.update(|cx| {
-        let mut editor = None;
-        // raw-px: tall enough that the result header is in the frame
-        let test_size = size(gpui_kit::px(1000.), gpui_kit::px(800.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        let handle = gpui_kit::open_window(options, cx, |window, cx| {
-            let view = QueryEditor::new(
-                QuerySource::Untitled(1),
-                Target {
-                    connection: Some(id.clone()),
-                    database: Some("main".into()),
-                    schema: None,
-                },
-                "SELECT id, name FROM t ORDER BY id".into(),
-                window,
-                cx,
-            );
-            editor = Some(view.clone());
-            cx.new(|_| Host { editor: view })
-        })
-        .unwrap();
-        (handle.0, editor.unwrap())
+    // raw-px: tall enough that the result header is in the frame
+    let test_size = size(gpui_kit::px(1000.), gpui_kit::px(800.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let conn_id = id.clone();
+    let (handle, host) = naviduck_test_support::open_window(cx, options, move |window, cx| {
+        let view = QueryEditor::new(
+            QuerySource::Untitled(1),
+            Target {
+                connection: Some(conn_id),
+                database: Some("main".into()),
+                schema: None,
+            },
+            "SELECT id, name FROM t ORDER BY id".into(),
+            window,
+            cx,
+        );
+        cx.new(|_| Host { editor: view })
     });
+    let editor = cx.update(|cx| host.read(cx).editor.clone());
+    drop(host);
     run(cx, handle, &editor, RunKind::All);
     idle(cx, &editor);
     let view = cx.update(|cx| {
@@ -2582,16 +2555,13 @@ fn console_enter_confirms_completion_instead_of_running(cx: &mut TestAppContext)
             div().size_full().child(self.console.clone())
         }
     }
-    let (handle, console) = cx.update(|cx| {
-        let mut console = None;
-        let h = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = crate::Console::new(id.clone(), Some("main".into()), window, cx);
-            console = Some(view.clone());
+    let conn_id = id.clone();
+    let (handle, host) =
+        naviduck_test_support::open_window(cx, WindowOptions::default(), move |window, cx| {
+            let view = crate::Console::new(conn_id, Some("main".into()), window, cx);
             cx.new(|_| Host { console: view })
-        })
-        .unwrap();
-        (h.0, console.unwrap())
-    });
+        });
+    let console = cx.update(|cx| host.read(cx).console.clone());
     wait(cx, "the console session", |cx| {
         cx.update(|cx| console.read(cx).has_session())
     });

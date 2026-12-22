@@ -130,24 +130,22 @@ fn database_changes_reload_cached_metadata_and_open_ddl_without_touching_other_c
     };
     let first_view = view(&scope);
     let other_view = view(&other_scope);
-    let (handle, _host) = cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // raw-px: fixed headless test viewport, independent of product geometry.
-                    size(px(800.), px(500.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let ddl = DdlPanel::new(first_view.clone(), window, cx);
-                cx.new(|_| Host { ddl })
-            },
-        )
-        .unwrap()
-    });
+    let ddl_target = first_view.clone();
+    let (handle, _host) = naviduck_test_support::open_window(
+        cx,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                Default::default(),
+                // raw-px: fixed headless test viewport, independent of product geometry.
+                size(px(800.), px(500.)),
+            ))),
+            ..Default::default()
+        },
+        move |window, cx| {
+            let ddl = DdlPanel::new(ddl_target, window, cx);
+            cx.new(|_| Host { ddl })
+        },
+    );
     cx.update(|cx| {
         Catalog::global(cx).update(cx, |catalog, cx| {
             for scope in [&scope, &other_scope] {

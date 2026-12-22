@@ -8,7 +8,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderScale, SliderState, SliderValue};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue, ValueMapping};
 use gpui_kit::component::{Disableable as _, IndexPath, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -517,7 +517,7 @@ impl AutoLayoutDialog {
                 .min(1.0)
                 .max(5.0)
                 .step(1.0)
-                .scale(SliderScale::Linear)
+                .mapping(ValueMapping::Linear)
                 .default_value(SliderValue::Single(f32::from(current.quality)))
         });
         let distance_slider = cx.new(|_| {
@@ -525,7 +525,7 @@ impl AutoLayoutDialog {
                 .min(1.0)
                 .max(7.0)
                 .step(1.0)
-                .scale(SliderScale::Linear)
+                .mapping(ValueMapping::Linear)
                 .default_value(SliderValue::Single(f32::from(current.distance)))
         });
         let view = cx.new(|cx| {

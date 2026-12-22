@@ -544,6 +544,10 @@ impl TableDelegate for GridDelegate {
                 .text_color(p.label_secondary)
                 .when(state == RowState::Inserted, |d| d.bg(p.grid_inserted))
                 .when(state == RowState::Deleted, |d| d.bg(p.grid_deleted))
+                .on_mouse_down(
+                    gpui_kit::MouseButton::Left,
+                    cx.listener(move |_, _, _, cx| cx.emit(TableEvent::SelectRow(r))),
+                )
                 .child(mark)
                 .into_any_element();
         };

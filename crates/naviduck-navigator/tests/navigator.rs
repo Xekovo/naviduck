@@ -60,25 +60,22 @@ fn multi_select_drag_and_rename(cx: &mut TestAppContext) {
             (group, a, b)
         })
     });
-    let (handle, host) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(400.), gpui_kit::px(600.));
-        let bounds = gpui_kit::Bounds {
-            origin: Default::default(),
-            size: test_size,
-        };
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |window, cx| {
-            let navigator = NavigatorPanel::shared(window, cx);
-            cx.new(|cx| Host {
-                focus: cx.focus_handle(),
-                navigator,
-            })
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(400.), gpui_kit::px(600.));
+    let bounds = gpui_kit::Bounds {
+        origin: Default::default(),
+        size: test_size,
+    };
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (handle, host) = naviduck_test_support::open_window(cx, options, |window, cx| {
+        let navigator = NavigatorPanel::shared(window, cx);
+        cx.new(|cx| Host {
+            focus: cx.focus_handle(),
+            navigator,
         })
-        .unwrap()
     });
     let (row_a, row_b, row_g) = (format!("c:{a}"), format!("c:{b}"), format!("g:{group}"));
     let selections = |cx: &mut TestAppContext| {

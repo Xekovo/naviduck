@@ -54,18 +54,16 @@ fn a_failed_save_still_connects_once(cx: &mut TestAppContext) {
 
     let hits = Rc::new(Cell::new(0usize));
     let password = Rc::new(RefCell::new(None));
-    let (handle, _) = cx.update(|cx| {
-        // raw-px: test window size
-        let test_size = size(gpui_kit::px(800.), gpui_kit::px(600.));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
-                origin: Default::default(),
-                size: test_size,
-            })),
-            ..Default::default()
-        };
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Host)).unwrap()
-    });
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(800.), gpui_kit::px(600.));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let (handle, _) = naviduck_test_support::open_window(cx, options, |_, cx| cx.new(|_| Host));
     let seen = hits.clone();
     let saved = password.clone();
     cx.update_window(handle, |_, window, cx| {

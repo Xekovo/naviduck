@@ -23,8 +23,8 @@ fn oracle_form_requires_and_preserves_service_name(cx: &mut gpui_kit::TestAppCon
         naviduck_session::init(cx);
         naviduck_ui::theme::init(cx);
     });
-    let (handle, form) = cx.update(|cx| {
-        gpui_kit::open_window(Default::default(), cx, |window, cx| {
+    let (handle, form) =
+        naviduck_test_support::open_window(cx, Default::default(), |window, cx| {
             cx.new(|cx| {
                 ConnectionForm::new(
                     naviduck_model::connection::Connection::new("oracle"),
@@ -33,9 +33,7 @@ fn oracle_form_requires_and_preserves_service_name(cx: &mut gpui_kit::TestAppCon
                     cx,
                 )
             })
-        })
-        .unwrap()
-    });
+        });
     cx.update_window(handle, |_, window, cx| {
         form.update(cx, |f, cx| {
             assert!(!f.tabs(cx).contains(&Tab_::Ssl));

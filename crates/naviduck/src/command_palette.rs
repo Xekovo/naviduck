@@ -472,7 +472,6 @@ impl CommandPalette {
                 h_flex()
                     .id(SharedString::from(format!("palette-cmd-{id}")))
                     .test_support()
-                    .aria_label(title.clone())
                     .w_full()
                     .min_w_0()
                     .items_center()

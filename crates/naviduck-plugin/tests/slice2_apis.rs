@@ -47,20 +47,19 @@ fn init_env(home: &Path, cx: &mut TestAppContext) -> gpui_kit::AnyWindowHandle {
         });
         naviduck_plugin::init_in(home.to_path_buf(), cx);
     });
-    let (win, _) = cx
-        .update(|cx| {
-            let opts = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    // raw-px: headless test window bounds
-                    size(px(400.), px(300.)),
-                    cx,
-                ))),
-                ..Default::default()
-            };
-            gpui_kit::open_window(opts, cx, |_, cx| cx.new(|_| BlankWindow))
-        })
-        .unwrap();
+    let bounds = cx.update(|cx| {
+        Bounds::centered(
+            None,
+            // raw-px: headless test window bounds
+            size(px(400.), px(300.)),
+            cx,
+        )
+    });
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        ..Default::default()
+    };
+    let (win, _) = naviduck_test_support::open_window(cx, opts, |_, cx| cx.new(|_| BlankWindow));
     cx.update(|cx| {
         win.update(cx, |_, window, cx| {
             naviduck_plugin::attach_window(window, cx);
@@ -818,8 +817,13 @@ export default class NdjsonFormat extends View {
         )
     });
 
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !worker.is_finished() {
         cx.run_until_parked();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for streaming format worker"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     let (sink, stats, file_stats, inspection, imported_rows, imported_count) =
@@ -857,8 +861,13 @@ export default class NdjsonFormat extends View {
             )
         })
     };
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !cancel_worker.is_finished() {
         cx.run_until_parked();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for cancelled streaming format worker"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(matches!(

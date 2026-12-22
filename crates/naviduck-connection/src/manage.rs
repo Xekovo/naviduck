@@ -21,7 +21,11 @@ use naviduck_ui::skin::highlighted;
 use naviduck_ui::{palette, tokens};
 use rust_i18n::t;
 
-struct ManageWindow(AnyWindowHandle);
+#[derive(Clone, Copy)]
+enum ManageWindow {
+    Opening,
+    Open(AnyWindowHandle),
+}
 impl Global for ManageWindow {}
 
 /// Star column plus six fixed columns, plus the row padding. `px_3` is 0.75rem on each side
@@ -35,12 +39,16 @@ fn table_width() -> gpui_kit::Rems {
 }
 
 pub fn open(cx: &mut App) {
-    if let Some(handle) = cx.try_global::<ManageWindow>().map(|w| w.0)
-        && handle
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    {
-        return;
+    match cx.try_global::<ManageWindow>().copied() {
+        Some(ManageWindow::Opening) => return,
+        Some(ManageWindow::Open(handle))
+            if handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok() =>
+        {
+            return;
+        }
+        _ => {}
     }
     let size = tokens::window_size(tokens::manage_conn::WIDTH, tokens::manage_conn::HEIGHT);
     let options = WindowOptions {
@@ -49,11 +57,20 @@ pub fn open(cx: &mut App) {
         ))),
         ..TitleBar::window_options()
     };
-    if let Ok((handle, _)) = gpui_kit::open_window(options, cx, |window, cx| {
+    cx.set_global(ManageWindow::Opening);
+    let opening = gpui_kit::open_window(options, cx, |window, cx| {
         cx.new(|cx| Manage::new(window, cx))
-    }) {
-        cx.set_global(ManageWindow(handle));
-    }
+    });
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| match result {
+            Ok((handle, _)) => cx.set_global(ManageWindow::Open(handle)),
+            Err(_) => {
+                cx.remove_global::<ManageWindow>();
+            }
+        });
+    })
+    .detach();
 }
 
 pub(crate) struct Manage {

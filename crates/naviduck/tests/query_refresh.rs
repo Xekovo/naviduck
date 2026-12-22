@@ -136,38 +136,32 @@ fn query_toolbar_refreshes_open_tables_and_view_definitions(cx: &mut TestAppCont
         cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
     });
     let scope = Scope::new(id.clone(), "main", None);
-    let viewer: AnyWindowHandle = cx.update(|cx| {
-        gpui_kit::open_window(options(), cx, |window, cx| {
-            TableViewer::new(
-                ObjectRef {
-                    scope: scope.clone(),
-                    kind: ObjectKind::Table,
-                    name: "items".into(),
-                },
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .0
+    let viewer_scope = scope.clone();
+    let (viewer, _) = naviduck_test_support::open_window(cx, options(), move |window, cx| {
+        TableViewer::new(
+            ObjectRef {
+                scope: viewer_scope,
+                kind: ObjectKind::Table,
+                name: "items".into(),
+            },
+            window,
+            cx,
+        )
     });
     wait(cx, "the original table data", |cx| {
         copy_table(cx, viewer).is_some_and(|text| text.contains("before"))
     });
-    let ddl: AnyWindowHandle = cx.update(|cx| {
-        gpui_kit::open_window(options(), cx, |window, cx| {
-            DdlPanel::new(
-                ObjectRef {
-                    scope: scope.clone(),
-                    kind: ObjectKind::View,
-                    name: "shown".into(),
-                },
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .0
+    let ddl_scope = scope.clone();
+    let (ddl, _) = naviduck_test_support::open_window(cx, options(), move |window, cx| {
+        DdlPanel::new(
+            ObjectRef {
+                scope: ddl_scope,
+                kind: ObjectKind::View,
+                name: "shown".into(),
+            },
+            window,
+            cx,
+        )
     });
     let ddl_value = |cx: &mut TestAppContext| {
         cx.update_window(ddl, |_, window, cx| {
@@ -185,17 +179,14 @@ fn query_toolbar_refreshes_open_tables_and_view_definitions(cx: &mut TestAppCont
     wait(cx, "the original view definition", |cx| {
         ddl_value(cx).contains("SELECT id")
     });
-    let query: AnyWindowHandle = cx.update(|cx| {
-        gpui_kit::open_window(options(), cx, |window, cx| {
-            QueryEditor::from_sql(
-                Target { connection: Some(id.clone()), database: Some("main".into()), schema: None },
-                "UPDATE items SET name = 'after'; DROP VIEW shown; CREATE VIEW shown AS SELECT name FROM items".into(),
-                window,
-                cx,
-            )
-        })
-        .unwrap()
-        .0
+    let query_conn = id.clone();
+    let (query, _) = naviduck_test_support::open_window(cx, options(), move |window, cx| {
+        QueryEditor::from_sql(
+            Target { connection: Some(query_conn), database: Some("main".into()), schema: None },
+            "UPDATE items SET name = 'after'; DROP VIEW shown; CREATE VIEW shown AS SELECT name FROM items".into(),
+            window,
+            cx,
+        )
     });
     cx.update_window(query, |_, window, cx| {
         window.render_frame(cx);

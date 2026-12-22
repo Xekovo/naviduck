@@ -108,38 +108,34 @@ mod macos {
             gpui_kit::init(cx);
             naviduck_ui::theme::init(cx);
         });
-        let (handle, view) = cx
-            .update(|cx| {
-                // raw-px: spike window size (navigator pane height of a maximized window)
-                let window_size = size(gpui_kit::px(280.), gpui_kit::px(900.));
-                let bounds = gpui_kit::Bounds {
-                    origin: Default::default(),
-                    size: window_size,
-                };
-                let options = WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    show: false,
-                    focus: false,
-                    ..Default::default()
-                };
-                gpui_kit::open_window(options, cx, |window, cx| {
-                    let objects = (0..OBJECTS)
-                        .map(|i| TreeItem::new(format!("o:{i}"), format!("table_{i:05}")));
-                    let root = TreeItem::new("k:tables", "表")
-                        .expanded(true)
-                        .children(objects);
-                    let db = TreeItem::new("d:main", "main").expanded(true).child(root);
-                    let state = cx.new(|cx| TreeState::new(cx).items(vec![db]));
-                    let rename =
-                        cx.new(|cx| InputState::new(window, cx).default_value("table_00000"));
-                    cx.new(|_| Spike {
-                        tree: state,
-                        selected: HashSet::new(),
-                        rename,
-                    })
+        // raw-px: spike window size (navigator pane height of a maximized window)
+        let window_size = size(gpui_kit::px(280.), gpui_kit::px(900.));
+        let bounds = gpui_kit::Bounds {
+            origin: Default::default(),
+            size: window_size,
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            show: false,
+            focus: false,
+            ..Default::default()
+        };
+        let (handle, view) =
+            naviduck_test_support::open_headless_window(&mut cx, options, |window, cx| {
+                let objects =
+                    (0..OBJECTS).map(|i| TreeItem::new(format!("o:{i}"), format!("table_{i:05}")));
+                let root = TreeItem::new("k:tables", "表")
+                    .expanded(true)
+                    .children(objects);
+                let db = TreeItem::new("d:main", "main").expanded(true).child(root);
+                let state = cx.new(|cx| TreeState::new(cx).items(vec![db]));
+                let rename = cx.new(|cx| InputState::new(window, cx).default_value("table_00000"));
+                cx.new(|_| Spike {
+                    tree: state,
+                    selected: HashSet::new(),
+                    rename,
                 })
-            })
-            .unwrap();
+            });
 
         let frame = |cx: &mut HeadlessAppContext| {
             let t = Instant::now();
