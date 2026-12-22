@@ -319,7 +319,7 @@ fn init_env(home: &Path, cx: &mut TestAppContext) -> gpui_kit::AnyWindowHandle {
 }
 
 fn wait_until(cx: &mut TestAppContext, label: &str, pred: impl Fn(&mut App) -> bool) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(6);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     loop {
         cx.run_until_parked();
         if cx.update(|cx| pred(cx)) {

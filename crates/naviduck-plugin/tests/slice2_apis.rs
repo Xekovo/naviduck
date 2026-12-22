@@ -817,8 +817,13 @@ export default class NdjsonFormat extends View {
         )
     });
 
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !worker.is_finished() {
         cx.run_until_parked();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for streaming format worker"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     let (sink, stats, file_stats, inspection, imported_rows, imported_count) =
@@ -856,8 +861,13 @@ export default class NdjsonFormat extends View {
             )
         })
     };
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !cancel_worker.is_finished() {
         cx.run_until_parked();
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for cancelled streaming format worker"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(matches!(
