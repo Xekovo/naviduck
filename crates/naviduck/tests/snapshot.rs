@@ -547,6 +547,24 @@ mod macos {
         .unwrap();
         cx.update_window(handle, |_, window, cx| {
             editor.update(cx, |e, cx| {
+                e.set_text("SELECT a.first_name FROM actor AS a", window, cx);
+            });
+            window.render_frame(cx);
+            window.click("query-builder", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot(&mut cx, "query-builder.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot(&mut cx, "query-builder-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.dispatch_action(Box::new(naviduck_query::ToggleBuilder), cx);
+        })
+        .unwrap();
+        cx.update_window(handle, |_, window, cx| {
+            editor.update(cx, |e, cx| {
                 e.set_text("SELECT a.first_name, f.title FROM actor a JOIN film_actor fa ON fa.actor_id = a.id JOIN film f ON f.id = fa.film_id WHERE a.id = 1", window, cx);
                 e.explain_all(window, cx);
             })

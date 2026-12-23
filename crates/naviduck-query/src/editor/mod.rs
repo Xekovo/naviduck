@@ -1,5 +1,8 @@
 //! Query editor tab (30-query-editor.md §2): toolbar, SQL editor and the results area.
 
+mod builder_ui;
+#[cfg(test)]
+mod builder_ui_tests;
 mod editing;
 mod render;
 mod session;
@@ -63,6 +66,7 @@ actions!(
         ShowMessagesAfterRun,
         ShowSummaryAfterRun,
         ToggleProfile,
+        ToggleBuilder,
         UpdateOutline,
     ]
 );
@@ -104,8 +108,43 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("alt-cmd-f", ShowReplace, Some(CONTEXT)),
         KeyBinding::new("cmd-g", FindNext, Some(IN_EDITOR)),
         KeyBinding::new("shift-cmd-g", FindPrevious, Some(IN_EDITOR)),
+        KeyBinding::new("alt-cmd-b", ToggleBuilder, Some(CONTEXT)),
         KeyBinding::new("cmd-/", ToggleComment, Some(IN_EDITOR)),
         KeyBinding::new("shift-cmd-v", PasteFromStack, Some(IN_EDITOR)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-z", gpui_kit::component::input::Undo, Some(CONTEXT)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new(
+            "cmd-shift-z",
+            gpui_kit::component::input::Redo,
+            Some(CONTEXT),
+        ),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new("ctrl-z", gpui_kit::component::input::Undo, Some(CONTEXT)),
+        KeyBinding::new("ctrl-y", gpui_kit::component::input::Redo, Some(CONTEXT)),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new(
+            "cmd-z",
+            gpui_kit::component::input::Undo,
+            Some("QueryBuilder"),
+        ),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new(
+            "cmd-shift-z",
+            gpui_kit::component::input::Redo,
+            Some("QueryBuilder"),
+        ),
+        #[cfg(not(target_os = "macos"))]
+        KeyBinding::new(
+            "ctrl-z",
+            gpui_kit::component::input::Undo,
+            Some("QueryBuilder"),
+        ),
+        KeyBinding::new(
+            "ctrl-y",
+            gpui_kit::component::input::Redo,
+            Some("QueryBuilder"),
+        ),
         KeyBinding::new("cmd-s", crate::save::SaveQuery, Some(CONTEXT)),
         KeyBinding::new("shift-cmd-s", crate::save::SaveQueryAs, Some(CONTEXT)),
         KeyBinding::new("cmd-=", ZoomIn, Some(CONTEXT)),
@@ -215,6 +254,10 @@ pub struct QueryEditor {
     /// Zoomed font size; `None` follows the preferences
     pub(crate) zoom: Option<f32>,
     pub(crate) word_wrap: bool,
+    pub(crate) builder: Option<crate::builder::SelectQuery>,
+    pub(crate) builder_focus: FocusHandle,
+    pub(crate) syncing_builder: bool,
+    pub(crate) builder_echo: Option<String>,
     /// The user answered the close prompt
     close_approved: bool,
     pub(crate) task: Option<Task<()>>,
@@ -285,6 +328,7 @@ impl BasePanel for QueryEditor {
             tabs::TableMenu::default(),
             cx,
         );
+        tabs::set_query_builder_menu(panel, active && self.builder.is_some(), cx);
         if active {
             set_active_editor(cx.entity().downgrade(), cx);
             self.publish_context(cx);
@@ -353,7 +397,7 @@ impl Render for QueryEditor {
         let editor_panel = resizable_panel()
             // raw-px: the divider position the user dragged to, saved in pixels
             .when_some(split, |p, size| p.size(px(size)))
-            .child(self.render_editor(cx));
+            .child(self.render_sql_area(cx));
         let body = match position {
             ResultsPosition::Below => v_resizable("query-split")
                 .on_resize(remember)
@@ -366,7 +410,7 @@ impl Render for QueryEditor {
                 .child(resizable_panel().child(results))
                 .into_any_element(),
             ResultsPosition::NewPage if self.results_page => results,
-            ResultsPosition::NewPage => self.render_editor(cx).into_any_element(),
+            ResultsPosition::NewPage => self.render_sql_area(cx),
         };
         v_flex()
             .id("query-editor")
@@ -422,11 +466,36 @@ impl Render for QueryEditor {
             .on_action(cx.listener(|this, a: &PickConnection, window, cx| {
                 this.pick_connection(a.id.to_string(), window, cx)
             }))
-            .on_action(cx.listener(|this, a: &PickDatabase, _, cx| {
-                this.pick_database(a.name.to_string(), cx)
+            .on_action(cx.listener(|this, a: &PickDatabase, window, cx| {
+                this.pick_database(a.name.to_string(), window, cx)
+            }))
+            .on_action(cx.listener(|this, a: &PickSchema, window, cx| {
+                this.pick_schema(a.name.to_string(), window, cx)
             }))
             .on_action(
-                cx.listener(|this, a: &PickSchema, _, cx| this.pick_schema(a.name.to_string(), cx)),
+                cx.listener(|this, _: &ToggleBuilder, window, cx| this.toggle_builder(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &gpui_kit::component::input::Undo, window, cx| {
+                    if this.builder.is_none() {
+                        cx.propagate();
+                        return;
+                    }
+                    cx.stop_propagation();
+                    this.editor.update(cx, |e, cx| e.focus(window, cx));
+                    window.dispatch_action(Box::new(gpui_kit::component::input::Undo), cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &gpui_kit::component::input::Redo, window, cx| {
+                    if this.builder.is_none() {
+                        cx.propagate();
+                        return;
+                    }
+                    cx.stop_propagation();
+                    this.editor.update(cx, |e, cx| e.focus(window, cx));
+                    window.dispatch_action(Box::new(gpui_kit::component::input::Redo), cx);
+                }),
             )
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_by(1., cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_by(-1., cx)))
@@ -801,6 +870,10 @@ impl QueryEditor {
                 bracket_caret: None,
                 zoom: None,
                 word_wrap: s.word_wrap,
+                builder: None,
+                builder_focus: cx.focus_handle(),
+                syncing_builder: false,
+                builder_echo: None,
                 close_approved: false,
                 task: None,
                 _subscriptions: subs,

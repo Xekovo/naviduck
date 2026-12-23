@@ -103,6 +103,16 @@ impl QueryEditor {
         if self.target.connection.as_deref() == Some(id.as_str()) {
             return;
         }
+        self.guard_target_switch(
+            window,
+            cx,
+            Box::new(move |this, window, cx| {
+                this.apply_connection(id.clone(), window, cx);
+            }),
+        );
+    }
+
+    fn apply_connection(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let default_db = ConnectionStore::global(cx)
             .read(cx)
             .get(&id)
@@ -126,10 +136,25 @@ impl QueryEditor {
         cx.notify();
     }
 
-    pub(crate) fn pick_database(&mut self, name: String, cx: &mut Context<Self>) {
+    pub(crate) fn pick_database(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.target.database.as_deref() == Some(name.as_str()) {
             return;
         }
+        self.guard_target_switch(
+            window,
+            cx,
+            Box::new(move |this, _window, cx| {
+                this.apply_database(name.clone(), cx);
+            }),
+        );
+    }
+
+    fn apply_database(&mut self, name: String, cx: &mut Context<Self>) {
         self.target.database = Some(name);
         self.target.schema = None;
         self.schemas.clear();
@@ -139,7 +164,25 @@ impl QueryEditor {
         cx.notify();
     }
 
-    pub(crate) fn pick_schema(&mut self, name: String, cx: &mut Context<Self>) {
+    pub(crate) fn pick_schema(
+        &mut self,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.target.schema.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        self.guard_target_switch(
+            window,
+            cx,
+            Box::new(move |this, _window, cx| {
+                this.apply_schema(name.clone(), cx);
+            }),
+        );
+    }
+
+    fn apply_schema(&mut self, name: String, cx: &mut Context<Self>) {
         self.target.schema = Some(name);
         self.ensure_outline(false, cx);
         self.target_changed(cx);

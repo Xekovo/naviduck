@@ -558,6 +558,12 @@ fn commands() -> Vec<Spec> {
             Box::new(naviduck_query::ToggleKeepResults)
         })
         .target(Target::Panel),
+        Spec::new("query.builder", G::Query, "menu.query_builder", || {
+            Box::new(naviduck_query::ToggleBuilder)
+        })
+        .shortcut("alt-cmd-b")
+        .target(Target::Panel)
+        .keywords(&["query builder", "visual", "select"]),
         // Format
         Spec::new(
             "format.comment_lines",

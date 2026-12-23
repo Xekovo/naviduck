@@ -45,6 +45,30 @@ query:
   builder:
     en: Query Builder
     zh-CN: 查询创建工具
+  builder_replace_confirm_title:
+    en: The current SQL cannot be edited in the Query Builder
+    zh-CN: 当前 SQL 无法在查询创建工具中编辑
+  builder_replace_empty:
+    en: Replace with Empty Query
+    zh-CN: 替换为空查询
+  builder_target_clear_title:
+    en: Changing the target clears the objects in the Query Builder
+    zh-CN: 更换目标将清除查询创建工具中的对象
+  builder_clear_and_switch:
+    en: Clear and Change
+    zh-CN: 清空并更换
+  builder_select_target:
+    en: Select a connection, database and schema in the toolbar first
+    zh-CN: 请先在工具栏选择连接、数据库和模式
+  builder_ready_hint:
+    en: The query can run. Structured changes write to the SQL text.
+    zh-CN: 查询可以运行，结构化修改会写入 SQL 文本。
+  builder_incomplete_hint:
+    en: Complete the objects or conditions before running the query.
+    zh-CN: 补全对象或条件后才能运行查询。
+  builder_placeholder_note:
+    en: Three-pane design canvas and criteria tabs are added in the next slice.
+    zh-CN: 三栏设计画布与准则页签将在下一切片提供。
   focus_mode:
     en: Focus Mode
     zh-CN: 专注模式

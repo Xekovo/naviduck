@@ -203,6 +203,7 @@ pub struct ActiveMenu {
     pub table_in_transaction: bool,
     pub filter_open: bool,
     pub model: ModelMenu,
+    pub query_builder: bool,
 }
 
 impl Global for ActiveMenu {}
@@ -228,6 +229,7 @@ pub fn set_surface(
             table_in_transaction: table.in_transaction,
             filter_open: table.filter_open,
             model: ModelMenu::default(),
+            query_builder: false,
         }
     } else if current.panel == Some(panel) {
         ActiveMenu::default()
@@ -249,6 +251,7 @@ pub fn set_model_surface(panel: PanelId, active: bool, model: ModelMenu, cx: &mu
             table_in_transaction: false,
             filter_open: false,
             model,
+            query_builder: false,
         }
     } else if current.panel == Some(panel) {
         ActiveMenu::default()
@@ -258,6 +261,18 @@ pub fn set_model_surface(panel: PanelId, active: bool, model: ModelMenu, cx: &mu
     if current != next {
         cx.set_global(next);
     }
+}
+
+/// Query builder toggle checkmark while this query editor stays active.
+pub fn set_query_builder_menu(panel: PanelId, on: bool, cx: &mut App) {
+    let current = active_menu(cx);
+    if current.panel != Some(panel) || current.query_builder == on {
+        return;
+    }
+    cx.set_global(ActiveMenu {
+        query_builder: on,
+        ..current
+    });
 }
 
 /// Table-only menu checks (transaction, filter pane) while that table stays active.
@@ -502,5 +517,22 @@ mod tests {
         assert_eq!(object_label("actor", None, Some("本地")), "actor");
         assert_eq!(object_label("actor", Some(""), Some("本地")), "actor");
         assert_eq!(object_label("actor", Some("sakila"), None), "actor");
+    }
+
+    #[gpui_kit::test]
+    fn query_builder_menu_check_tracks_only_the_active_panel(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(|cx| {
+            let p1 = PanelId::from_u64(1);
+            let p2 = PanelId::from_u64(2);
+            set_surface(p1, true, MenuSurface::Query, TableMenu::default(), cx);
+            set_query_builder_menu(p1, true, cx);
+            assert!(active_menu(cx).query_builder);
+
+            set_query_builder_menu(p2, false, cx);
+            assert!(active_menu(cx).query_builder);
+
+            set_surface(p2, true, MenuSurface::Query, TableMenu::default(), cx);
+            assert!(!active_menu(cx).query_builder);
+        });
     }
 }

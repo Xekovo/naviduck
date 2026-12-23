@@ -19,7 +19,7 @@
 | M4 表设计器及其他对象设计器 | 完成 | `feat/m4-remainder` | 40、41、42、43 | 查询创建工具留在 M7。偏差见第 4 节。见 [验收记录](pr/acceptance-m4-remainder.md) |
 | M5 插件体系 | 完成 | `m5-slice-1-plugin-skeleton`、`m5-slice-2-menus-formats-apis`、`m5-slice-3-panels-formatters`、`m5-slice-4-js-drivers` | [03-plugin-api](design/03-plugin-api.md) | 切片 1（目录发现、授权、插件页与命令面板闭环，见 [验收记录](pr/acceptance-m5-slice-1.md)）、切片 2（主菜单/右键菜单锚点与 `when` 谓词、`connections.read`/`query.execute`/`grid.read`/`editor.write` 领域 API、M6 `FormatRegistry` 流式桥接，见 [验收记录](pr/acceptance-m5-slice-2.md)）、切片 3（Dock 面板 `PluginPanel` / 占位恢复与声明式 `cell_formatters`，见 [验收记录](pr/acceptance-m5-slice-3.md)）与切片 4（`JsDriver`/`JsSession`/`JsDialect` 关系型 JS 数据库驱动、本地 SVG/栅格图标 `plugin-asset://`、凭据隔离及停用自动关连，见 [验收记录](pr/acceptance-m5-slice-4.md)）已全部完成并经单测、Mock HTTP SQL + QuickJS 端到端、headless UI、浅深色截图与静态检查验收 |
 | M6 导入导出 | 完成 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c`、`m6-live-verification` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；[实库收尾](pr/acceptance-m6-live.md) 补齐 MySQL、MariaDB、PostgreSQL 回归、51 MiB 脚本和依赖审计。`.ncx` 样本与诊断文案限制见第 4 节 |
-| M7 模型和 ER 图 | 进行中 | `m7-slice-0-canvas`、`m7-slice-1-workspace-canvas`、`m7-slice-2-reverse-er`、`m7-slice-3-engineering-compare`、`m7-slice-4-export-dict-recovery` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs`）；切片 0 画布技术验证（[验收记录](pr/acceptance-m7-slice-0.md)）、切片 1 工作区与画布（`F-MDL-001`–`004`，[验收记录](pr/acceptance-m7-slice-1.md)）、切片 2 逆向与 ER 图表（`F-MDL-005`、`F-OBJ-003`，[验收记录](pr/acceptance-m7-slice-2.md)）、切片 3 工程与比较（`F-MDL-003`/`004` 模型转换、`F-MDL-006`–`008`，[验收记录](pr/acceptance-m7-slice-3.md)）与切片 4 图表导出打印、数据字典、维度/数仓图表角色及模型自动恢复（`F-MDL-009`/`010`、`F-PREF-008`，[验收记录](pr/acceptance-m7-slice-4.md)）已完成；后续继续查询创建工具（`F-QRY-013`） |
+| M7 模型和 ER 图 | 进行中 | `m7-slice-0-canvas`、`m7-slice-1-workspace-canvas`、`m7-slice-2-reverse-er`、`m7-slice-3-engineering-compare`、`m7-slice-4-export-dict-recovery`、`m7-query-builder` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 规格已定（`m7-specs`）；切片 0 画布技术验证（[验收记录](pr/acceptance-m7-slice-0.md)）、切片 1 工作区与画布（`F-MDL-001`–`004`，[验收记录](pr/acceptance-m7-slice-1.md)）、切片 2 逆向与 ER 图表（`F-MDL-005`、`F-OBJ-003`，[验收记录](pr/acceptance-m7-slice-2.md)）、切片 3 工程与比较（`F-MDL-003`/`004` 模型转换、`F-MDL-006`–`008`，[验收记录](pr/acceptance-m7-slice-3.md)）与切片 4 图表导出打印、数据字典、维度/数仓图表角色及模型自动恢复（`F-MDL-009`/`010`、`F-PREF-008`，[验收记录](pr/acceptance-m7-slice-4.md)）已完成；查询创建工具（`F-QRY-013`）PR1（`SelectQuery` 模型、方言 SQL 生成、子集解析与编辑器开关/双向同步/一步撤销/目标切换确认，[PR1 验收记录](pr/acceptance-m7-query-builder-pr1.md)）已落地，PR2 三栏画布与 PR3 准则页签待做 |
 | M8 数据传输与同步 | 未开始 | | | |
 | M9 备份与自动运行 | 未开始 | | | |
 | M10 BI | 未开始 | | | |
@@ -121,8 +121,9 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | 切片 4：图表导出与打印、数据字典、模型自动恢复 | 完成 | F-MDL-009、F-MDL-010、维度/数据仓库画布角色选择与徽标、F-PREF-008 模型自动恢复（偏好设置、定时/退出 flush、启动恢复、保存清理）与 macOS `NSPrintOperation` 打印，见 [验收记录](pr/acceptance-m7-slice-4.md) |
 | 切片 2：逆向与 ER 图表 | 完成 | `F-MDL-005`、`F-OBJ-003`：三步逆向向导、SQLite/MySQL/MariaDB/PG DDL/FK/视图/函数/过程解析与导入图表、Objects 选项卡 ER 图表视图及拖放/右键外键 DDL 确认；静态检查、单测、headless UI、浅深色截图与 `NAVIDUCK_LIVE=1` 三库实测全部通过，见 [验收记录](pr/acceptance-m7-slice-2.md) |
 | 切片 3：工程与比较 | 完成 | `F-MDL-003`/`004` 模型转换、`F-MDL-006`~`008`：模型层级与方言转换向导、`DialectFeatures::supports_drop_cascade`、FK 拓扑排序与断环 SQL 导出（UTF-8 无 BOM 原子写）、模型→数据库 / 数据库→模型 / 工作区比较三用同步向导（22 项比较选项、脚本编辑排序、并发基线校验、事务与非事务部署及局部清理）、菜单与命令接入；静态检查、单测、headless UI、`NAVIDUCK_LIVE=1` MySQL/MariaDB/PG/SQLite 实库往返及浅深色截图全部通过，见 [验收记录](pr/acceptance-m7-slice-3.md) |
-| 切片 4：导出、文档与恢复 | 未开始 | F-MDL-009、010、F-PREF-008（模型部分） |
-| 查询创建工具实现 | 未开始 | F-QRY-013；在画布基元就绪后单独代码 PR，不依赖 `naviduck-er` |
+| 查询创建工具 PR1：模型、SQL 生成、子集解析与编辑器同步 | 进行中 | F-QRY-013 第 1 片（代码已实现，随 PR 合入后收口）；启用工具栏按钮/查询菜单勾选/⌥⌘B/命令目录，解析失败确认替换为空与目标切换清空确认，写回一步撤销且回同步模型，临时占位面板待 PR2 替换；不依赖 `naviduck-er`，见 [PR1 验收记录](pr/acceptance-m7-query-builder-pr1.md) |
+| 查询创建工具 PR2：三栏布局、对象窗格与图表窗格 | 未开始 | 三栏分隔条与宽度 token、对象目录加载/搜索/添加与自动外键联接、表/子查询/表达式卡片、别名编辑与移除级联、联接类型与连线视图、子查询层进出 |
+| 查询创建工具 PR3：准则页签、SQL 窗格与实库收尾 | 未开始 | 七个准则页签与「添加字段到」菜单、只读 SQL 窗格（复制/仅显示当前层/空态）、目录刷新缺失处理、重开恢复构建器态、`NAVIDUCK_LIVE=1` 生成 SQL 实库执行与最终验收清单勾选 |
 
 ### M14 达梦 DM8 接入
 
@@ -430,6 +431,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-MDL-009 图表导出、预览与打印 | 完成 | `naviduck-ui` `diagram` 单测、`er_ui`、`command_catalog`、`m7-diagram-dimensional-*` 浅深色截图、`diagram_spike` 导出目测、[验收记录](pr/acceptance-m7-slice-4.md) | 2× PNG/JPG、白底 SVG 与分页 PDF 离屏导出（后台编码+可取消进度+原子写）、全屏预览（隐藏全部外壳栏与边栏，`Esc` 还原）及 macOS 独占 `File/Diagram > Print…`（`NSPrintOperation`+`NSPDFImageRep`，结束后清理临时 PDF） |
 | F-MDL-010 模型数据字典 | 完成 | `naviduck-er` `dictionary` 单测、`er_ui`、`m7-dictionary-editor-*`/`m7-dictionary-generate-dialog-*` 浅深色截图、HTML 目测、[验收记录](pr/acceptance-m7-slice-4.md) | 6 页签（模板/封面/目录/页眉与页脚/主体内容/纸张）持久化至 `.nmodel`、4 套内置模板、全部/子集对象范围与自包含 HTML 生成（内联 CSS、`@page`、base64 图像、可点击目录与角色徽标、时间戳/覆盖选项） |
 | F-PREF-008 自动恢复（模型工作区） | 完成 | `naviduck-er` `recovery` 单测、`er_ui` 推进时钟回归、`preferences_entry`、`m7-model-recovery-dialog-*`/`m7-prefs-autorecovery-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-4.md) | 偏好设置「自动恢复」新增模型工作区间隔（15s/30s/1m/3m/5m/永不，默认 30s）；原子快照保存文档与内部选项卡/选区、`on_app_quit` flush、启动链式恢复弹窗（脏态打开且不改原 `.nmodel`）与保存/放弃保存清理 |
+| F-QRY-013 查询创建工具 | 进行中 | `builder` 单测（12 项，跨方言 SQL 与 `parse(to_sql)` 往返/自定义运算符白名单/校验/移除级联）、`builder_ui_tests`（4 项 headless：开关不弄脏、解析失败替换且焦点在构建器上 ⌘Z/⇧⌘Z 恢复、写回一步撤销回同步与运行禁用、目标切换确认清空）、`command_catalog`、`query-builder.png`/`query-builder-dark.png` 浅深色截图、[PR1 验收记录](pr/acceptance-m7-query-builder-pr1.md) | PR1 已交付纯模型/SQL 生成/子集解析与编辑器同步（含按钮、菜单勾选、⌥⌘B 与对话框守卫），当前用临时占位面板展示状态与 SQL 预览；三栏对象/画布/准则窗格、实库生成 SQL 验证与完整清单验收留 PR2/PR3 |
 
 ### M14 Oracle
 

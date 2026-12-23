@@ -997,7 +997,12 @@ fn accepted_results_keep_their_rows_and_original_source(cx: &mut TestAppContext)
     // Changing the selected target while a statement runs cannot relabel that run's source.
     set_text(cx, handle, &editor, "SELECT id,name FROM t");
     run(cx, handle, &editor, RunKind::All);
-    cx.update(|cx| editor.update(cx, |e, cx| e.pick_database("changed-selection".into(), cx)));
+    cx.update_window(handle, |_, window, cx| {
+        editor.update(cx, |e, cx| {
+            e.pick_database("changed-selection".into(), window, cx)
+        })
+    })
+    .unwrap();
     idle(cx, &editor);
     cx.update(|cx| {
         let source = &editor.read(cx).results.tabs.last().unwrap().info;
@@ -2272,16 +2277,17 @@ fn live_editor_runs_selection_current_errors_and_stop(cx: &mut TestAppContext) {
         });
 
         // Change the live session so committing the old result must open an independent source.
-        cx.update(|cx| {
+        cx.update_window(handle, |_, window, cx| {
             editor.update(cx, |e, cx| {
                 if driver == "postgres" {
-                    e.pick_schema(first.clone(), cx);
+                    e.pick_schema(first.clone(), window, cx);
                 } else {
-                    e.pick_database("mysql".into(), cx);
+                    e.pick_database("mysql".into(), window, cx);
                 }
                 Settings::update(cx, |s| s.sync_record = true);
             })
-        });
+        })
+        .unwrap();
         set_text(cx, handle, &editor, "SELECT 1");
         run(cx, handle, &editor, RunKind::All);
         idle(cx, &editor);

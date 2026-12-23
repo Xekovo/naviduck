@@ -782,6 +782,24 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         }
     }
 
+    /// Whether the query builder's `LIMIT` / `OFFSET` page applies to this dialect.
+    fn supports_limit_offset(&self) -> bool {
+        !self.features().top_limit && !self.features().fetch_first
+    }
+
+    /// Trailing `LIMIT n [OFFSET m]` for a complete limit/offset pair; `None` when unsupported
+    /// or when only an offset was given.
+    fn limit_offset_sql(&self, limit: Option<u64>, offset: Option<u64>) -> Option<String> {
+        if !self.supports_limit_offset() {
+            return None;
+        }
+        let limit = limit?;
+        Some(match offset {
+            Some(offset) => format!("LIMIT {limit} OFFSET {offset}"),
+            None => format!("LIMIT {limit}"),
+        })
+    }
+
     fn drop_keyword(&self, kind: ObjectKind) -> Option<&'static str> {
         Some(match kind {
             ObjectKind::Table => "TABLE",

@@ -347,6 +347,28 @@ pub fn close_prompt_footer(
         )
 }
 
+/// Two-option dialog footer: Cancel and one primary action, with stable button ids.
+pub fn two_choice_footer(
+    prefix: &'static str,
+    cancel: impl Into<SharedString>,
+    confirm: impl Into<SharedString>,
+    on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_confirm: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let id = move |suffix: &str| gpui_kit::ElementId::Name(format!("{prefix}-{suffix}").into());
+    h_flex()
+        .w_full()
+        .justify_end()
+        .gap_2()
+        .child(Button::new(id("cancel")).label(cancel).on_click(on_cancel))
+        .child(
+            Button::new(id("confirm"))
+                .primary()
+                .label(confirm)
+                .on_click(on_confirm),
+        )
+}
+
 pub fn heading(text: impl Into<SharedString>) -> impl IntoElement {
     div().font_weight(FontWeight::SEMIBOLD).child(text.into())
 }
