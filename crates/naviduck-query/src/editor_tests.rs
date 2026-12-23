@@ -137,7 +137,7 @@ fn idle(cx: &mut TestAppContext, editor: &Entity<QueryEditor>) {
 
 /// One test at a time. `NAVIDUCK_HOME` is process-global, and `name_ok` reads it
 /// again later, so the guard must live until the test returns.
-fn isolate_home(name: &str) -> (MutexGuard<'static, ()>, std::path::PathBuf) {
+pub(crate) fn isolate_home(name: &str) -> (MutexGuard<'static, ()>, std::path::PathBuf) {
     static LOCK: Mutex<()> = Mutex::new(());
     // A panicked test poisons the lock. The next test still needs it, or its own
     // failure is replaced by the poison and never shows up.

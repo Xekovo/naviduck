@@ -24,7 +24,15 @@ impl Render for Host {
     }
 }
 
-fn init(cx: &mut TestAppContext) -> Vec<String> {
+fn init(
+    cx: &mut TestAppContext,
+    tag: &str,
+) -> (
+    std::sync::MutexGuard<'static, ()>,
+    std::path::PathBuf,
+    Vec<String>,
+) {
+    let (guard, home) = crate::editor_tests::isolate_home(tag);
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         gpui_kit::init(cx);
@@ -34,7 +42,7 @@ fn init(cx: &mut TestAppContext) -> Vec<String> {
         naviduck_grid::init(cx);
         crate::init(cx);
     });
-    cx.update(|cx| {
+    let ids = cx.update(|cx| {
         ConnectionStore::global(cx).update(cx, |store, cx| {
             store.set_key(Key::random());
             ["conn-a", "conn-b"]
@@ -44,12 +52,20 @@ fn init(cx: &mut TestAppContext) -> Vec<String> {
                     c.name = name.to_string();
                     let id = c.id.clone();
                     store.upsert(c, &[], cx).unwrap();
-                    let _ = name;
                     id
                 })
                 .collect()
         })
-    })
+    });
+    (guard, home, ids)
+}
+
+fn redo_key() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "secondary-shift-z"
+    } else {
+        "ctrl-y"
+    }
 }
 
 fn open(
@@ -104,7 +120,7 @@ fn press_key(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle, key: &s
 
 #[gpui_kit::test]
 fn toolbar_toggle_loads_select_without_dirtying_and_closes_keeps_sql(cx: &mut TestAppContext) {
-    let ids = init(cx);
+    let (_guard, _home, ids) = init(cx, "builder-ui");
     let sql = r#"SELECT "id" FROM "orders""#;
     let (handle, _, editor) = open(cx, &ids[0], "main", sql);
     activate_menu_panel(cx, &editor);
@@ -146,7 +162,7 @@ fn toolbar_toggle_loads_select_without_dirtying_and_closes_keeps_sql(cx: &mut Te
 
 #[gpui_kit::test]
 fn invalid_sql_replace_empty_and_undo_restores_original(cx: &mut TestAppContext) {
-    let ids = init(cx);
+    let (_guard, _home, ids) = init(cx, "builder-ui");
     let original = "UPDATE t SET a = 1";
     let (handle, _, editor) = open(cx, &ids[0], "main", original);
 
@@ -191,7 +207,7 @@ fn invalid_sql_replace_empty_and_undo_restores_original(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn set_builder_query_syncs_sql_in_one_undo_step_and_run_guard(cx: &mut TestAppContext) {
-    let ids = init(cx);
+    let (_guard, _home, ids) = init(cx, "builder-ui");
     let (handle, _, editor) = open(cx, &ids[0], "main", r#"SELECT "id" FROM "orders""#);
     click(cx, handle, "query-builder");
 
@@ -247,7 +263,7 @@ fn set_builder_query_syncs_sql_in_one_undo_step_and_run_guard(cx: &mut TestAppCo
         assert!(!e.builder_run_blocked(cx));
     });
 
-    press_key(cx, handle, "secondary-shift-z");
+    press_key(cx, handle, redo_key());
     cx.update(|cx| {
         let e = editor.read(cx);
         assert!(
@@ -265,7 +281,7 @@ fn set_builder_query_syncs_sql_in_one_undo_step_and_run_guard(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn target_switch_with_objects_confirms_and_clears(cx: &mut TestAppContext) {
-    let ids = init(cx);
+    let (_guard, _home, ids) = init(cx, "builder-ui");
     let (handle, _, editor) = open(cx, &ids[0], "main", r#"SELECT "id" FROM "orders""#);
     click(cx, handle, "query-builder");
 
