@@ -259,7 +259,7 @@ impl QueryEditor {
     }
 
     pub(crate) fn run(&mut self, kind: RunKind, window: &mut Window, cx: &mut Context<Self>) {
-        if self.running {
+        if self.running || (kind == RunKind::All && self.builder_run_blocked(cx)) {
             return;
         }
         let Some(conn) = self.target.connection.clone() else {

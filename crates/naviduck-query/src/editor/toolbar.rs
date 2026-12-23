@@ -187,7 +187,10 @@ impl QueryEditor {
                     )
                     .child(
                         button("query-builder", "blocks", t!("query.builder").to_string())
-                            .disabled(true),
+                            .when(self.builder.is_some(), |b| b.bg(p.chrome_active))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.toggle_builder(window, cx)),
+                            ),
                     )
                     .child(div().flex_1())
                     .child(
@@ -276,7 +279,7 @@ impl QueryEditor {
                     })
                     .child(
                         button("query-run", "play", t!("query.run").to_string())
-                            .disabled(self.running)
+                            .disabled(self.running || self.builder_run_blocked(cx))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.run(RunKind::All, window, cx)
                             })),

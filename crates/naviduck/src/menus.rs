@@ -229,12 +229,17 @@ fn format_menu() -> Menu {
 }
 
 /// Query menu (31 §8). Shown only while a query editor is the active tab.
-fn query_menu(continue_on_error: bool, keep_results: bool) -> Menu {
+fn query_menu(continue_on_error: bool, keep_results: bool, builder: bool) -> Menu {
     Menu::new(t!("menu.query").to_string()).items([
         MenuItem::action(t!("menu.run").to_string(), query::Run),
         MenuItem::action(t!("menu.run_current").to_string(), query::RunCurrent),
         MenuItem::action(t!("menu.stop").to_string(), query::Stop),
         MenuItem::action(t!("menu.explain").to_string(), query::Explain),
+        checked(
+            t!("menu.query_builder").to_string(),
+            Box::new(query::ToggleBuilder),
+            builder,
+        ),
         checked(
             t!("menu.continue_on_error").to_string(),
             Box::new(query::ToggleContinueOnError),
@@ -793,7 +798,11 @@ pub fn set_menus(cx: &mut App) {
         naviduck_ui::tabs::MenuSurface::Query => {
             menus.insert(
                 4,
-                query_menu(settings.continue_on_error, settings.keep_results),
+                query_menu(
+                    settings.continue_on_error,
+                    settings.keep_results,
+                    surface.query_builder,
+                ),
             );
             menus.insert(5, format_menu());
         }

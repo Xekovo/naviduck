@@ -102,6 +102,7 @@ impl QueryEditor {
                 cx.notify();
             }
         });
+        self.sync_builder_from_text(cx);
     }
 
     /// The editor font size: zoom, else the preferences, else the token.

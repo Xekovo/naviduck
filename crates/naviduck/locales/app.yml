@@ -393,6 +393,9 @@ menu:
   keep_results:
     en: Keep Previous Results
     zh-CN: 保留之前的查询结果
+  query_builder:
+    en: Query Builder
+    zh-CN: 查询创建工具
   table:
     en: Table
     zh-CN: 表

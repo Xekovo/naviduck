@@ -2,7 +2,7 @@
 
 覆盖 F-QRY-013。查询创建工具在查询编辑器选项卡内部切换，与 [70-models-er.md](70-models-er.md) 共用 `naviduck-util::diagram` + `naviduck-ui::diagram` 画布基元；不新增 feature→feature 依赖，查询创建工具自己的图元、文档模型和 SQL 生成都留在 `naviduck-query`。行为来源：`query_builder.html` 帮助页；nib `QueryDesignSQLEditorModule`、`NAVQBQueryPreviewPanelViewController`、`QueryDesignParamPanel`、`ModelSearchBar` 的搜索交互。
 
-`crates/naviduck-query/src/editor/toolbar.rs` 里「查询创建工具」按钮（`query.builder`）现在是禁用占位，M7 启用它并补齐功能。
+`crates/naviduck-query/src/editor/toolbar.rs` 里「查询创建工具」按钮（`query.builder`）在 PR1（`m7-query-builder`）已启用；PR1 交付模型、SQL 生成、子集解析和编辑器同步并用临时占位面板，三栏布局与准则页签在 PR2/PR3 落地。
 
 ## 1. 范围、入口与布局
 
@@ -86,6 +86,8 @@
 | 实库（`NAVIDUCK_LIVE=1`，MySQL 8 / MariaDB 11 / PG 16 / SQLite） | 生成的联接/聚合/筛选/分组/排序/分页/子查询 SQL 在种子数据上运行并核对结果行；SQL 预览与执行结果一致（`naviduck-query` 测试增加生成 SQL 实库断言） |
 | 截图（浅色/深色） | 三栏布局（含对象窗格、卡片与连线、准则页签、SQL 预览）、子查询层、空态/加载/错误、窄窗口折叠；`cargo test -p naviduck --test snapshot` 输出逐张目测 |
 | 静态检查 | fmt、clippy `-D warnings`、`check-raw-px.sh`、`check-i18n.sh`、`check-dialect-branches.sh`（生成 SQL 只用方言能力方法）、`check-deps.sh`、审计 |
+
+> PR1 进度（见 [PR1 验收记录](../pr/acceptance-m7-query-builder-pr1.md)）：纯模型/SQL 生成/子集解析单测、开关与菜单勾选、解析失败两键确认替换并一步撤销、写回同步与模型不完整时禁用运行、目标切换确认清空已通过；三栏/卡片/准则页签、右侧 SQL 窗格、目录刷新与实库验证未完成，下列清单项在 PR2/PR3 完成后勾选。
 
 **验收清单（F-QRY-013）**
 

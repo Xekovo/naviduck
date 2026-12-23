@@ -1,0 +1,10 @@
+//! Query builder pure model, SQL generation and subset parser (71-query-builder.md).
+
+mod model;
+mod parse;
+
+#[cfg(test)]
+mod tests;
+
+pub use model::*;
+pub use parse::ParseError as BuilderParseError;
