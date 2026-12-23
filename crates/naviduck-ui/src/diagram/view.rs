@@ -49,6 +49,7 @@ pub enum ConnectorCap {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiagramCardRow {
+    pub checkbox: Option<bool>,
     pub text: String,
     pub detail: Option<String>,
     pub is_pk: bool,
@@ -299,6 +300,10 @@ pub enum DiagramViewEvent {
         row_ix: usize,
     },
     CardRowDoubleClicked {
+        item_id: u64,
+        row_ix: usize,
+    },
+    CardRowCheckboxClicked {
         item_id: u64,
         row_ix: usize,
     },
@@ -2072,6 +2077,9 @@ impl DiagramView {
                             if row.highlighted {
                                 row_el = row_el.bg(p.row_selected);
                             }
+                            if row.checkbox.is_some() {
+                                row_el = row_el.pl(pixels((pad + 14.0) * zoom));
+                            }
                             let card_id = card.id;
                             row_el = row_el.on_mouse_down(
                                 MouseButton::Left,
@@ -2091,6 +2099,51 @@ impl DiagramView {
                                 }),
                             );
                             children.push(row_el.into_any_element());
+                            if let Some(checked) = row.checkbox {
+                                let box_pt = 11.0_f32;
+                                let left_x = screen.x + (pad + 1.0) * zoom;
+                                let top_y = screen_y + ((row_h - box_pt) / 2.0) * zoom;
+                                let mut check_el = div()
+                                    .id(SharedString::from(format!(
+                                        "diag-card-{card_id}-row-{ix}-check"
+                                    )))
+                                    .absolute()
+                                    .left(pixels(left_x))
+                                    .top(pixels(top_y))
+                                    .size(pixels(box_pt * zoom))
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(if checked {
+                                        p.accent
+                                    } else {
+                                        p.label_secondary
+                                    })
+                                    .bg(p.control_bg)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer();
+                                if checked {
+                                    check_el = check_el.child(
+                                        crate::assets::lucide("check")
+                                            .size(pixels((box_pt - 2.0) * zoom))
+                                            .text_color(p.accent),
+                                    );
+                                }
+                                let check_el = check_el.on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |_, ev: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        if ev.click_count < 2 {
+                                            cx.emit(DiagramViewEvent::CardRowCheckboxClicked {
+                                                item_id: card_id,
+                                                row_ix: ix,
+                                            });
+                                        }
+                                    }),
+                                );
+                                children.push(check_el.into_any_element());
+                            }
                         }
                     }
                 }

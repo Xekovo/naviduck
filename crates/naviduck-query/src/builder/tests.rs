@@ -722,3 +722,174 @@ fn remove_item_is_case_insensitive_and_cleans_join_on_refs() {
         "ON condition referencing removed O removed: {conds:?}"
     );
 }
+
+#[test]
+fn add_table_auto_alias_and_fk_join_multi_column() {
+    let d = mysql();
+    let mut layer = Layer::default();
+    let (idx0, eff0) = layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "orders".into(),
+        alias: None,
+    });
+    assert_eq!((idx0, eff0.as_str()), (0, "orders"));
+    // Self-join adds t1 -> auto alias orders_2 so effective names stay unique.
+    let (idx1, eff1) = layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "orders".into(),
+        alias: None,
+    });
+    assert_eq!((idx1, eff1.as_str()), (1, "orders_2"));
+    assert_eq!(layer.unique_alias("ORDERS"), "ORDERS_3");
+
+    // Multi-column FK join between items[0] and items[1] produces composite ON with AND.
+    assert!(layer.add_fk_join(
+        &d,
+        &eff1,
+        &eff0,
+        &[("a".into(), "b".into()), ("c".into(), "d".into())]
+    ));
+    assert!(
+        !layer.add_fk_join(&d, &eff1, &eff0, &[]),
+        "empty FK pair list rejected"
+    );
+    assert_eq!(layer.joins.len(), 1);
+    assert_eq!(layer.joins[0].left, "orders");
+    assert_eq!(layer.joins[0].right, "orders_2");
+    assert_eq!(layer.joins[0].kind, JoinKind::Inner);
+    assert!(
+        SelectQuery {
+            root: layer.clone()
+        }
+        .is_runnable(&d)
+    );
+    let sql = SelectQuery {
+        root: layer.clone(),
+    }
+    .to_sql(&d);
+    assert!(sql.contains("INNER JOIN"), "{sql}");
+    assert!(sql.contains("orders_2") && sql.contains(" AND "), "{sql}");
+}
+
+#[test]
+fn set_item_alias_validates_uniqueness_and_cascades_refs() {
+    let d = mysql();
+    let mut layer = Layer::default();
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "orders".into(),
+        alias: None,
+    });
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "customers".into(),
+        alias: Some("c".into()),
+    });
+    layer.toggle_column_selected("orders", "id", true);
+    layer.toggle_table_star("orders", true);
+    layer.toggle_column_selected("c", "name", true);
+    layer.toggle_column_selected("c", "name", false);
+    layer.toggle_table_star("orders", false);
+    layer.toggle_column_selected("orders", "id", true);
+    layer.where_conditions.push(Condition::eq(
+        ExprRef::Column {
+            table: Some("orders".into()),
+            name: "total".into(),
+        },
+        "10",
+    ));
+    assert!(layer.connect_columns(&d, "orders", "id", "c", "id"));
+
+    assert!(
+        !layer.set_item_alias(0, "C"),
+        "case-insensitive collision rejected"
+    );
+    assert_eq!(
+        layer.items[0].effective_name(),
+        "orders",
+        "rejected alias leaves model unchanged"
+    );
+    assert!(layer.set_item_alias(0, "o"));
+    assert_eq!(layer.items[0].effective_name(), "o");
+    assert!(
+        layer.joins[0].left == "o" || layer.joins[0].right == "o",
+        "join side renamed: {:?}",
+        layer.joins[0]
+    );
+    assert!(
+        layer.select.iter().any(|s| s.expr.refs_table("o")),
+        "select refs renamed"
+    );
+    assert!(
+        !layer.select.iter().any(|s| s.expr.refs_table("orders")),
+        "old select refs gone"
+    );
+    assert!(layer.where_conditions[0].references_table("o"));
+
+    // Empty alias on a table resets to its table name and cascades back.
+    assert!(layer.set_item_alias(0, "  "));
+    assert_eq!(layer.items[0].effective_name(), "orders");
+    assert!(layer.where_conditions[0].references_table("orders"));
+
+    let q = SelectQuery { root: layer };
+    let sql = q.to_sql(&d);
+    assert!(q.is_runnable(&d), "{sql}");
+    assert_eq!(SelectQuery::parse(&sql, &d).unwrap().to_sql(&d), sql);
+}
+
+#[test]
+fn connect_columns_orders_join_and_merges_extra_conditions() {
+    let d = pg();
+    let mut layer = Layer::default();
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "a".into(),
+        alias: None,
+    });
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "b".into(),
+        alias: None,
+    });
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "c".into(),
+        alias: None,
+    });
+    // Drag from later item b to earlier item a: emitted join must sit on b (right) with left = a.
+    assert!(layer.connect_columns(&d, "b", "a_id", "a", "id"));
+    assert_eq!(layer.joins.len(), 1);
+    assert_eq!(layer.joins[0].right, "b");
+    assert_eq!(layer.joins[0].left, "a");
+    // Another connection between a and b merges into the existing join's ON list, not a duplicate right.
+    assert!(layer.connect_columns(&d, "a", "tenant", "b", "tenant"));
+    assert_eq!(layer.joins.len(), 1);
+    let Some(JoinCondition::On(conds)) = &layer.joins[0].condition else {
+        panic!("ON conditions expected");
+    };
+    assert_eq!(conds.len(), 2);
+
+    // Connecting c to already-joined b uses b's slot or c's own new join slot without invalidating problems.
+    assert!(layer.connect_columns(&d, "c", "b_id", "b", "id"));
+    assert!(
+        !layer.connect_columns(&d, "c", "id", "C", "id"),
+        "self connection rejected"
+    );
+
+    let q = SelectQuery { root: layer };
+    assert!(q.is_runnable(&d), "problems: {:?}", q.problems(&d));
+    let sql = q.to_sql(&d);
+    assert_eq!(SelectQuery::parse(&sql, &d).unwrap().to_sql(&d), sql);
+
+    // remove_join drops the connection line and leaves comma join runnable.
+    let mut after = q.root.clone();
+    assert!(after.remove_join(0));
+    assert!(SelectQuery { root: after }.is_runnable(&d));
+}

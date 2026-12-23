@@ -213,6 +213,18 @@ pub mod query {
 }
 
 /// Query results (31-query-results.md §9).
+pub mod builder {
+    use super::Pt;
+    pub const OBJECT_PANE_WIDTH: Pt = Pt(220.);
+    pub const SQL_PANE_WIDTH: Pt = Pt(300.);
+    pub const CRITERIA_HEIGHT: Pt = Pt(180.);
+    pub const PANE_HEADER_HEIGHT: Pt = super::query::TOOLBAR_HEIGHT;
+    pub const TAB_HEIGHT: Pt = super::result::TAB_HEIGHT;
+    pub const CARD_WIDTH: Pt = super::diagram::NODE_WIDTH;
+    pub const PREVIEW_SWITCH_HEIGHT: Pt = Pt(14.);
+    pub const CRITERIA_ROW_HEIGHT: Pt = Pt(22.);
+}
+
 pub mod result {
     use super::Pt;
     pub const BOTTOM_BAR_HEIGHT: Pt = Pt(28.);

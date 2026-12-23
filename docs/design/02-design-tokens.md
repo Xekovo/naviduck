@@ -120,6 +120,14 @@
 | `find.control.height` | 19.5 | 表查看器和查询编辑器共用的查找栏模式按钮，等于 `Input::small`（`h_6` = 1.5rem）。标识符搜索框仍是 `info.search_field.height`（22） |
 | `editor.font_range` | 8 ~ 72 | 30-query-editor 第 9 节 |
 | `result.tab_height` | 26 | 暂定：结果区选项卡条 |
+| `builder.object_pane.width` | 220 | 暂定，待并排目测（71-query-builder §7，与对象窗格列表习惯一致） |
+| `builder.sql_pane.width` | 300 | 暂定，待并排目测（71-query-builder §7） |
+| `builder.criteria_height` | 180 | 暂定，待并排目测（71-query-builder §7） |
+| `builder.pane_header_height` | 30 | 复用 `query.toolbar.height`（nib:QueryDesignSQLEditorModule 顶部栏 707×30） |
+| `builder.tab_height` | 26 | 复用 `result.tab_height` |
+| `builder.card.width` | 180 | 复用 `diagram.node.width`（暂定） |
+| `builder.preview_switch_height` | 14 | nib:NAVQBQueryPreviewPanelViewController/“Show Current Layer Only”（173×14） |
+| `builder.criteria_row_height` | 22 | 暂定（71-query-builder §7） |
 
 ## 6. 信息窗格
 

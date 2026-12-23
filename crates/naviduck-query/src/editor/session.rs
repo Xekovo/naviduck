@@ -71,6 +71,9 @@ impl QueryEditor {
         };
         match e {
             SessionsEvent::Opened(id) if *id == conn => {
+                if self.is_builder_active() {
+                    self.reload_builder_catalog(window, cx);
+                }
                 self.load_schemas(cx);
                 self.ensure_outline(false, cx);
                 if let Some(kind) = self.pending_run.take() {

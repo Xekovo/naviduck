@@ -2,9 +2,11 @@
 
 mod model;
 mod parse;
+mod session;
 
 #[cfg(test)]
 mod tests;
 
 pub use model::*;
 pub use parse::ParseError as BuilderParseError;
+pub use session::*;

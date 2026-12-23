@@ -1,5 +1,9 @@
 //! Query editor tab (30-query-editor.md §2): toolbar, SQL editor and the results area.
 
+mod builder_canvas;
+mod builder_objects;
+#[cfg(test)]
+mod builder_pr2_tests;
 mod builder_ui;
 #[cfg(test)]
 mod builder_ui_tests;
@@ -254,7 +258,8 @@ pub struct QueryEditor {
     /// Zoomed font size; `None` follows the preferences
     pub(crate) zoom: Option<f32>,
     pub(crate) word_wrap: bool,
-    pub(crate) builder: Option<crate::builder::SelectQuery>,
+    pub(crate) builder: Option<crate::builder::BuilderSession>,
+    pub(crate) builder_ui: Option<builder_canvas::BuilderUiHandles>,
     pub(crate) builder_focus: FocusHandle,
     pub(crate) syncing_builder: bool,
     pub(crate) builder_echo: Option<String>,
@@ -474,6 +479,21 @@ impl Render for QueryEditor {
             }))
             .on_action(
                 cx.listener(|this, _: &ToggleBuilder, window, cx| this.toggle_builder(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, a: &builder_canvas::BuilderItemAction, window, cx| {
+                    this.handle_builder_item_action(a, window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, a: &builder_canvas::BuilderJoinAction, window, cx| {
+                    this.handle_builder_join_action(a, window, cx);
+                }),
+            )
+            .on_action(
+                cx.listener(|this, a: &builder_canvas::BuilderFieldAction, window, cx| {
+                    this.handle_builder_field_action(a, window, cx);
+                }),
             )
             .on_action(
                 cx.listener(|this, _: &gpui_kit::component::input::Undo, window, cx| {
@@ -871,6 +891,7 @@ impl QueryEditor {
                 zoom: None,
                 word_wrap: s.word_wrap,
                 builder: None,
+                builder_ui: None,
                 builder_focus: cx.focus_handle(),
                 syncing_builder: false,
                 builder_echo: None,

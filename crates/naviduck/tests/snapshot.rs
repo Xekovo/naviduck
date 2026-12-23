@@ -545,6 +545,7 @@ mod macos {
             window.click("query-find-done", cx);
         })
         .unwrap();
+        dispatch(&mut cx, Box::new(naviduck::actions::ToggleInfoPane));
         cx.update_window(handle, |_, window, cx| {
             editor.update(cx, |e, cx| {
                 e.set_text("SELECT a.first_name FROM actor AS a", window, cx);
@@ -554,10 +555,25 @@ mod macos {
         })
         .unwrap();
         cx.run_until_parked();
+        wait(&mut cx, |app| {
+            naviduck_query::active_editor(app).is_some_and(|e| e.read(app).builder_catalog_loaded())
+        });
+        cx.update_window(handle, |_, window, cx| {
+            editor.update(cx, |e, cx| {
+                e.add_builder_object("film_actor", None, window, cx);
+            });
+        })
+        .unwrap();
+        wait(&mut cx, |app| {
+            naviduck_query::active_editor(app)
+                .and_then(|e| e.read(app).builder_query().cloned())
+                .is_some_and(|q| !q.root.joins.is_empty())
+        });
         shot(&mut cx, "query-builder.png");
         cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
         shot(&mut cx, "query-builder-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        dispatch(&mut cx, Box::new(naviduck::actions::ToggleInfoPane));
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.dispatch_action(Box::new(naviduck_query::ToggleBuilder), cx);

@@ -477,6 +477,7 @@ impl ErDiagramView {
                     col_names.push(col.name.clone());
                     let detail = format_column_detail(col, self.show_types, self.show_comments);
                     DiagramCardRow {
+                        checkbox: None,
                         text: col.name.clone(),
                         detail,
                         is_pk: col.primary_key,
