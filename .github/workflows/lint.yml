@@ -122,6 +122,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         shell: bash
+        env:
+          # Full-workspace debuginfo test binaries overflow the ubuntu-22.04 runner disk
+          # (ld exits with SIGBUS on ENOSPC). Panic locations do not need DWARF.
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: scripts/ci-test.sh
 
   windows:
