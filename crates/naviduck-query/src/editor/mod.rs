@@ -1,9 +1,13 @@
 //! Query editor tab (30-query-editor.md §2): toolbar, SQL editor and the results area.
 
 mod builder_canvas;
+mod builder_criteria;
+mod builder_criteria_rows;
 mod builder_objects;
 #[cfg(test)]
 mod builder_pr2_tests;
+#[cfg(test)]
+mod builder_pr3_tests;
 mod builder_ui;
 #[cfg(test)]
 mod builder_ui_tests;
@@ -402,7 +406,7 @@ impl Render for QueryEditor {
         let editor_panel = resizable_panel()
             // raw-px: the divider position the user dragged to, saved in pixels
             .when_some(split, |p, size| p.size(px(size)))
-            .child(self.render_sql_area(cx));
+            .child(self.render_sql_area(window, cx));
         let body = match position {
             ResultsPosition::Below => v_resizable("query-split")
                 .on_resize(remember)
@@ -415,7 +419,7 @@ impl Render for QueryEditor {
                 .child(resizable_panel().child(results))
                 .into_any_element(),
             ResultsPosition::NewPage if self.results_page => results,
-            ResultsPosition::NewPage => self.render_sql_area(cx),
+            ResultsPosition::NewPage => self.render_sql_area(window, cx),
         };
         v_flex()
             .id("query-editor")
@@ -495,6 +499,11 @@ impl Render for QueryEditor {
                     this.handle_builder_field_action(a, window, cx);
                 }),
             )
+            .on_action(cx.listener(
+                |this, a: &builder_criteria::BuilderCriteriaMenuAction, window, cx| {
+                    this.handle_builder_criteria_menu_action(a, window, cx);
+                },
+            ))
             .on_action(
                 cx.listener(|this, _: &gpui_kit::component::input::Undo, window, cx| {
                     if this.builder.is_none() {

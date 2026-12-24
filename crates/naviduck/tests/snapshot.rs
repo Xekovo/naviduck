@@ -546,6 +546,11 @@ mod macos {
         })
         .unwrap();
         dispatch(&mut cx, Box::new(naviduck::actions::ToggleInfoPane));
+        cx.update(|cx| {
+            naviduck_app_state::settings::Settings::update(cx, |s| {
+                s.results_position = naviduck_app_state::settings::ResultsPosition::NewPage;
+            });
+        });
         cx.update_window(handle, |_, window, cx| {
             editor.update(cx, |e, cx| {
                 e.set_text("SELECT a.first_name FROM actor AS a", window, cx);
@@ -573,7 +578,23 @@ mod macos {
         cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
         shot(&mut cx, "query-builder-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("builder-tab-select", cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot(&mut cx, "query-builder-select-tab.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot(&mut cx, "query-builder-select-tab-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
         dispatch(&mut cx, Box::new(naviduck::actions::ToggleInfoPane));
+        cx.update(|cx| {
+            naviduck_app_state::settings::Settings::update(cx, |s| {
+                s.results_position = naviduck_app_state::settings::ResultsPosition::Below;
+            });
+        });
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.dispatch_action(Box::new(naviduck_query::ToggleBuilder), cx);

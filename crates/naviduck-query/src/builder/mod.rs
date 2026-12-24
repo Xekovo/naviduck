@@ -5,6 +5,8 @@ mod parse;
 mod session;
 
 #[cfg(test)]
+mod live_tests;
+#[cfg(test)]
 mod tests;
 
 pub use model::*;

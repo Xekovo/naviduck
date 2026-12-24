@@ -4,7 +4,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
@@ -17,7 +17,6 @@ use naviduck_ui::diagram::{
     ConnectorCap, DiagramCard, DiagramCardRow, DiagramConnector, DiagramItem, DiagramView,
     DiagramViewEvent,
 };
-use naviduck_ui::skin::truncated;
 use naviduck_ui::{palette, tokens};
 use naviduck_util::diagram::{
     AutoLayoutOptions, ConnectorStyle, LayoutEdge, LayoutNode, Point, Rect, Size, auto_layout,
@@ -86,6 +85,12 @@ pub(crate) struct BuilderUiHandles {
     pub status_message: Option<String>,
     pub highlight_object: Option<String>,
     pub tasks: Vec<Task<()>>,
+    pub active_tab: super::builder_criteria::BuilderTab,
+    pub only_current_layer: bool,
+    pub inputs: std::collections::HashMap<String, Entity<InputState>>,
+    pub input_subs: Vec<Subscription>,
+    pub limit_invalid: bool,
+    pub subquery_editor: Option<(String, Entity<InputState>, Option<String>)>,
     pub _subscriptions: Vec<Subscription>,
 }
 
@@ -135,7 +140,20 @@ impl QueryEditor {
             InputState::new(window, cx)
                 .placeholder(t!("query.builder_alias_placeholder").to_string())
         });
+        let workspace_sub = cx.subscribe_in(
+            &naviduck_app_state::workspace::Workspace::global(cx),
+            window,
+            |this: &mut Self, _, ev: &naviduck_app_state::workspace::WorkspaceEvent, window, cx| {
+                if let naviduck_app_state::workspace::WorkspaceEvent::DatabaseChanged(conn) = ev
+                    && this.target.connection.as_deref() == Some(conn.as_str())
+                    && this.builder.is_some()
+                {
+                    this.reload_builder_catalog(window, cx);
+                }
+            },
+        );
         let subscriptions = vec![
+            workspace_sub,
             cx.subscribe_in(
                 &diagram,
                 window,
@@ -171,6 +189,12 @@ impl QueryEditor {
             status_message: None,
             highlight_object: None,
             tasks: Vec::new(),
+            active_tab: super::builder_criteria::BuilderTab::From,
+            only_current_layer: false,
+            inputs: std::collections::HashMap::new(),
+            input_subs: Vec::new(),
+            limit_invalid: false,
+            subquery_editor: None,
             _subscriptions: subscriptions,
         }
     }
@@ -637,6 +661,7 @@ impl QueryEditor {
             if let Some(h) = self.builder_ui.as_mut() {
                 h.status_message = Some(t!("query.builder_removed_objects").to_string());
                 h.alias_edit = None;
+                super::builder_criteria::clear_criteria_input_cache(h);
                 h.diagram.update(cx, |v, _| v.set_inline_overlay(None));
             }
         }
@@ -916,8 +941,8 @@ impl QueryEditor {
         menu.show(position, window, cx);
     }
 
-    fn show_builder_join_menu(
-        &self,
+    pub(crate) fn show_builder_join_menu(
+        &mut self,
         right: String,
         position: gpui_kit::Point<gpui_kit::Pixels>,
         window: &mut Window,
@@ -973,6 +998,13 @@ impl QueryEditor {
                 }),
             );
         }
+        menu = menu.menu(
+            t!("query.builder_custom_operator_menu").to_string(),
+            Box::new(BuilderJoinAction {
+                right: r.clone(),
+                verb: "kind-custom".into(),
+            }),
+        );
         menu = menu.separator().menu(
             t!("query.builder_menu_remove_join").to_string(),
             Box::new(BuilderJoinAction {
@@ -990,6 +1022,10 @@ impl QueryEditor {
         cx: &mut Context<Self>,
     ) {
         let key = a.key.to_string();
+        if a.verb.as_ref() == "from-add" {
+            self.add_builder_object(&key, None, window, cx);
+            return;
+        }
         let Some(ix) = self
             .builder
             .as_ref()
@@ -998,7 +1034,6 @@ impl QueryEditor {
             return;
         };
         match a.verb.as_ref() {
-            "edit-alias" => self.begin_builder_alias_edit(ix, window, cx),
             "remove" => {
                 self.remove_builder_items(vec![ix], window, cx);
             }
@@ -1006,6 +1041,9 @@ impl QueryEditor {
                 let on = a.verb.as_ref() == "star-on";
                 if let Some(s) = self.builder.as_mut() {
                     s.with_current_layer_mut(|layer| layer.toggle_table_star(&key, on));
+                }
+                if let Some(h) = self.builder_ui.as_mut() {
+                    super::builder_criteria::clear_criteria_input_cache(h);
                 }
                 self.commit_builder_session_change(window, cx);
             }
@@ -1045,6 +1083,9 @@ impl QueryEditor {
                 before - layer.joins.len()
             });
             if n > 0 {
+                if let Some(h) = self.builder_ui.as_mut() {
+                    super::builder_criteria::clear_criteria_input_cache(h);
+                }
                 self.commit_builder_session_change(window, cx);
             }
             return;
@@ -1055,6 +1096,7 @@ impl QueryEditor {
             "kind-right" => Some(JoinKind::Right),
             "kind-full" => Some(JoinKind::Full),
             "kind-cross" => Some(JoinKind::Cross),
+            "kind-custom" => Some(JoinKind::Custom("NATURAL JOIN".to_string())),
             _ => None,
         };
         if let Some(kind) = kind {
@@ -1067,6 +1109,9 @@ impl QueryEditor {
                     j.kind = kind;
                 }
             });
+            if let Some(h) = self.builder_ui.as_mut() {
+                super::builder_criteria::clear_criteria_input_cache(h);
+            }
             self.commit_builder_session_change(window, cx);
         }
     }
@@ -1084,25 +1129,69 @@ impl QueryEditor {
             name: col,
         };
         if let Some(session) = self.builder.as_mut() {
-            session.with_current_layer_mut(|layer| match a.target.as_ref() {
-                "where" | "having" => {
-                    let mut c = crate::builder::Condition::eq(left, "");
-                    c.op = Operator::Eq;
-                    if a.target.as_ref() == "where" {
-                        layer.where_conditions.push(c);
-                    } else {
-                        layer.having.push(c);
+            session.with_current_layer_mut(|layer| {
+                let (op, val) = match a.target.as_ref() {
+                    "where-ne" => (
+                        Operator::Ne,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                    "where-lt" => (
+                        Operator::Lt,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                    "where-gt" => (
+                        Operator::Gt,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                    "where-like" => (
+                        Operator::Like,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                    "where-in" => (
+                        Operator::In,
+                        crate::builder::ConditionValue::List(Vec::new()),
+                    ),
+                    "having" => (
+                        Operator::Eq,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                    "group" => {
+                        if !layer.group_by.contains(&left) {
+                            layer.group_by.push(left.clone());
+                        }
+                        return;
                     }
-                }
-                "group" => {
-                    if !layer.group_by.contains(&left) {
-                        layer.group_by.push(left);
+                    "order-asc" => {
+                        layer.order_by.push((left, crate::builder::SortDir::Asc));
+                        return;
                     }
+                    "order-desc" => {
+                        layer.order_by.push((left, crate::builder::SortDir::Desc));
+                        return;
+                    }
+                    _ => (
+                        Operator::Eq,
+                        crate::builder::ConditionValue::Text(String::new()),
+                    ),
+                };
+                let cond = crate::builder::Condition {
+                    not: false,
+                    left: left.clone(),
+                    op,
+                    value: val,
+                    connector: crate::builder::Connector::And,
+                    open: 0,
+                    close: 0,
+                };
+                if a.target.as_ref() == "having" {
+                    layer.having.push(cond);
+                } else {
+                    layer.where_conditions.push(cond);
                 }
-                "order-asc" => layer.order_by.push((left, crate::builder::SortDir::Asc)),
-                "order-desc" => layer.order_by.push((left, crate::builder::SortDir::Desc)),
-                _ => {}
             });
+        }
+        if let Some(h) = self.builder_ui.as_mut() {
+            super::builder_criteria::clear_criteria_input_cache(h);
         }
         self.commit_builder_session_change(window, cx);
     }
@@ -1147,6 +1236,9 @@ impl QueryEditor {
                         if let Some(s) = this.builder.as_mut() {
                             s.go_to_layer_depth(depth);
                             s.clamp_layer_path();
+                            if let Some(h) = this.builder_ui.as_mut() {
+                                super::builder_criteria::clear_criteria_input_cache(h);
+                            }
                             this.sync_builder_canvas(cx);
                             cx.notify();
                         }
@@ -1189,75 +1281,6 @@ impl QueryEditor {
                     .on_click(cx.listener(|this, _, _, cx| this.run_builder_auto_layout(cx))),
             );
         bar
-    }
-
-    pub(crate) fn render_builder_criteria_summary(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let p = palette(cx);
-        let mut lines: Vec<String> = Vec::new();
-        if let Some(session) = self.builder.as_ref() {
-            let layer = session.current_layer();
-            for j in &layer.joins {
-                lines.push(format!("{} {} {}", j.left, j.kind.sql(), j.right));
-            }
-            if !lines.is_empty() {
-                lines.insert(0, t!("query.builder_join_summary_label").to_string());
-            }
-            if let Some(msg) = &self
-                .builder_ui
-                .as_ref()
-                .and_then(|h| h.status_message.clone())
-            {
-                lines.push(msg.clone());
-            }
-        }
-        let list = v_flex()
-            .h(tokens::builder::CRITERIA_HEIGHT.rems() / 2.)
-            .w_full()
-            .border_t_1()
-            .border_color(p.separator)
-            .bg(p.control_bg)
-            .child(
-                h_flex()
-                    .h(tokens::builder::TAB_HEIGHT.rems())
-                    .px_2()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .items_center()
-                    .gap_2()
-                    .children(
-                        [
-                            "FROM", "SELECT", "WHERE", "GROUP BY", "HAVING", "ORDER BY", "LIMIT",
-                        ]
-                        .into_iter()
-                        .map(|name| div().text_xs().text_color(p.label_tertiary).child(name)),
-                    ),
-            );
-        let mut body = v_flex().px_2().py_1().gap_1().min_w_0().overflow_hidden();
-        body = body.child(
-            div()
-                .w_full()
-                .min_w_0()
-                .child(truncated(
-                    "builder-criteria-hint",
-                    t!("query.builder_criteria_next_hint").to_string(),
-                ))
-                .text_xs()
-                .text_color(p.label_secondary),
-        );
-        for (i, line) in lines.into_iter().take(4).enumerate() {
-            body = body.child(
-                div()
-                    .w_full()
-                    .min_w_0()
-                    .child(truncated(("builder-join-line", i), line))
-                    .text_xs()
-                    .text_color(p.label),
-            );
-        }
-        list.child(body)
     }
 }
 
