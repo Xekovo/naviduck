@@ -770,6 +770,7 @@ impl DiagramEditorView {
             }
             DiagramViewEvent::HoverChanged(_)
             | DiagramViewEvent::ViewportChanged(_)
+            | DiagramViewEvent::CardRowCheckboxClicked { .. }
             | DiagramViewEvent::RowDragConnected { .. } => {}
             DiagramViewEvent::UrlClicked(url) => {
                 cx.open_url(&url);
@@ -2487,6 +2488,7 @@ fn build_canvas_scene(
                                         col_type
                                     };
                                 DiagramCardRow {
+                                    checkbox: None,
                                     text: col.name.clone(),
                                     detail: Some(detail),
                                     is_pk: pk_cols.contains(&lower),
@@ -2616,6 +2618,7 @@ fn build_canvas_scene(
                         ent.attributes
                             .iter()
                             .map(|a| DiagramCardRow {
+                                checkbox: None,
                                 text: a.name.clone(),
                                 detail: Some(a.logical_type.to_string()),
                                 is_pk: a.primary_key,

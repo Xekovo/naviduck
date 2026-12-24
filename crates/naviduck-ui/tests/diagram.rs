@@ -568,6 +568,7 @@ fn diagram_view_supports_shapes_selection_snap_resize_and_overview(cx: &mut Test
                     compact: false,
                     icon: None,
                     rows: vec![DiagramCardRow {
+                        checkbox: None,
                         text: "id".into(),
                         detail: Some("INT".into()),
                         is_pk: true,
@@ -646,4 +647,86 @@ fn diagram_view_supports_shapes_selection_snap_resize_and_overview(cx: &mut Test
         assert!(svg.contains("orders"), "{svg}");
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn card_row_checkbox_click_emits_dedicated_event_without_card_drag(cx: &mut TestAppContext) {
+    use naviduck_ui::diagram::{
+        DiagramCard, DiagramCardRow, DiagramItem, DiagramView, DiagramViewEvent,
+    };
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        naviduck_ui::theme::init(cx);
+    });
+    let hits = std::rc::Rc::new(std::cell::RefCell::new(Vec::<(u64, usize)>::new()));
+    let sub_slot: std::rc::Rc<std::cell::RefCell<Option<gpui_kit::Subscription>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let hits_cb = hits.clone();
+    let sub_cb = sub_slot.clone();
+    let (handle, view) = open_test_window(cx, WindowOptions::default(), move |_, cx| {
+        let diag = cx.new(|cx| {
+            let mut d = DiagramView::new(cx);
+            d.items.push(DiagramItem::Card(DiagramCard {
+                id: 1,
+                rect: Rect::new(40.0, 40.0, 180.0, 100.0),
+                title: "orders".into(),
+                badge: None,
+                header_color: None,
+                bold_border: false,
+                compact: false,
+                icon: None,
+                rows: vec![
+                    DiagramCardRow {
+                        checkbox: Some(true),
+                        text: "*".into(),
+                        detail: None,
+                        is_pk: false,
+                        is_fk: false,
+                        is_index: false,
+                        highlighted: false,
+                    },
+                    DiagramCardRow {
+                        checkbox: Some(false),
+                        text: "id".into(),
+                        detail: Some("INT".into()),
+                        is_pk: true,
+                        is_fk: false,
+                        is_index: false,
+                        highlighted: false,
+                    },
+                ],
+                locked: false,
+                constrain_proportions: false,
+                z_index: 0,
+            }));
+            d
+        });
+        *sub_cb.borrow_mut() = Some(cx.subscribe(&diag, {
+            let hits = hits_cb.clone();
+            move |_, ev: &DiagramViewEvent, _| {
+                if let DiagramViewEvent::CardRowCheckboxClicked { item_id, row_ix } = ev {
+                    hits.borrow_mut().push((*item_id, *row_ix));
+                }
+            }
+        }));
+        diag
+    });
+    let r = view
+        .read_with(cx, |v, _| v.card_row_world_rect(1, 1))
+        .unwrap();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click_at(
+            "diagram-view",
+            pixel_point(r.x + 12.0, r.y + r.height / 2.0),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(hits.borrow().as_slice(), &[(1, 1)]);
+    assert!(
+        !view.read_with(cx, |v, _| v.selected.contains(&1)),
+        "checkbox click must not drag/select card"
+    );
 }

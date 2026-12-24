@@ -2,7 +2,7 @@
 
 覆盖 F-QRY-013。查询创建工具在查询编辑器选项卡内部切换，与 [70-models-er.md](70-models-er.md) 共用 `naviduck-util::diagram` + `naviduck-ui::diagram` 画布基元；不新增 feature→feature 依赖，查询创建工具自己的图元、文档模型和 SQL 生成都留在 `naviduck-query`。行为来源：`query_builder.html` 帮助页；nib `QueryDesignSQLEditorModule`、`NAVQBQueryPreviewPanelViewController`、`QueryDesignParamPanel`、`ModelSearchBar` 的搜索交互。
 
-`crates/naviduck-query/src/editor/toolbar.rs` 里「查询创建工具」按钮（`query.builder`）在 PR1（`m7-query-builder`）已启用；PR1 交付模型、SQL 生成、子集解析和编辑器同步并用临时占位面板，三栏布局与准则页签在 PR2/PR3 落地。
+`crates/naviduck-query/src/editor/toolbar.rs` 里「查询创建工具」按钮（`query.builder`）在 PR1（`m7-query-builder`）已启用；PR1 交付模型、SQL 生成、子集解析和编辑器同步，PR2（`m7-query-builder-pr2`）交付三栏布局、对象窗格与图表窗格（含右侧临时只读 SQL 预览和底部只读联接摘要条），可编辑准则页签与完整 SQL 窗格开关在 PR3 落地。
 
 ## 1. 范围、入口与布局
 
@@ -87,11 +87,11 @@
 | 截图（浅色/深色） | 三栏布局（含对象窗格、卡片与连线、准则页签、SQL 预览）、子查询层、空态/加载/错误、窄窗口折叠；`cargo test -p naviduck --test snapshot` 输出逐张目测 |
 | 静态检查 | fmt、clippy `-D warnings`、`check-raw-px.sh`、`check-i18n.sh`、`check-dialect-branches.sh`（生成 SQL 只用方言能力方法）、`check-deps.sh`、审计 |
 
-> PR1 进度（见 [PR1 验收记录](../pr/acceptance-m7-query-builder-pr1.md)）：纯模型/SQL 生成/子集解析单测、开关与菜单勾选、解析失败两键确认替换并一步撤销、写回同步与模型不完整时禁用运行、目标切换确认清空已通过；三栏/卡片/准则页签、右侧 SQL 窗格、目录刷新与实库验证未完成，下列清单项在 PR2/PR3 完成后勾选。
+> PR1/PR2 进度（见 [PR1 验收记录](../pr/acceptance-m7-query-builder-pr1.md)、[PR2 验收记录](../pr/acceptance-m7-query-builder-pr2.md)）：PR1 模型/解析/同步与守卫、PR2 三栏可拖布局/对象窗格/卡片复选框与别名/自动外键/右键菜单/子查询层进出均已通过；准则可编辑页签、右侧 SQL 窗格「仅显示当前层」与空态、缺失表不参与 SQL 与目录自动刷新、非主键索引列标记及多库实库执行未完成，清单第 2–6 项待 PR3 完成后勾选。
 
 **验收清单（F-QRY-013）**
 
-- [ ] 工具栏按钮启用，工具在查询编辑器内切换，只构建 SELECT；无连接/加载失败/无表时状态清晰，不阻塞查询编辑器其他功能。
+- [x] 工具栏按钮启用，工具在查询编辑器内切换，只构建 SELECT；无连接/加载失败/无表时状态清晰，不阻塞查询编辑器其他功能。
 - [ ] 对象窗格加载表/视图与搜索；双击/拖放添加；别名、移除级联、卡片勾选与 `*`、自动按外键联接、拖放字段建联、联接类型/自定义/ON-USING/编辑/移除、字段关系/表关系两种显示、子查询层与「仅显示当前层」。
 - [ ] SELECT（DISTINCT/别名/聚合/排序/全部字段）、FROM、WHERE、HAVING、GROUP BY、ORDER BY、LIMIT/OFFSET 的准则编辑与右键「添加字段到」菜单；括号与 NOT/AND/OR；值与未完成校验；查询参数占位可用。
 - [ ] SQL 预览只读、复制、按目标方言引用/限定/分页格式化；开关工具的双向同步（解析已有 SQL 或确认替换为空、生成 SQL 写回编辑器、一步撤销、保存/自动保存/运行/解释/关闭守卫复用现有流程）。

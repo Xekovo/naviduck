@@ -69,6 +69,105 @@ query:
   builder_placeholder_note:
     en: Three-pane design canvas and criteria tabs are added in the next slice.
     zh-CN: 三栏设计画布与准则页签将在下一切片提供。
+  builder_sql_preview_title:
+    en: SQL Preview
+    zh-CN: SQL 预览
+  builder_refresh:
+    en: Refresh
+    zh-CN: 刷新
+  builder_objects_title:
+    en: Objects
+    zh-CN: 对象
+  builder_search_placeholder:
+    en: Search
+    zh-CN: 搜索
+  builder_loading:
+    en: Loading objects...
+    zh-CN: 正在加载对象...
+  builder_load_failed:
+    en: Failed to load objects
+    zh-CN: 对象加载失败
+  builder_retry:
+    en: Retry
+    zh-CN: 重试
+  builder_no_objects:
+    en: No tables or views
+    zh-CN: 没有表或视图
+  builder_canvas_empty:
+    en: Double-click or drag a table or view from the left to add it
+    zh-CN: 双击左侧表或视图，或将其拖到此处以添加
+  builder_root_crumb:
+    en: (Main Query)
+    zh-CN: (主查询)
+  builder_relation_fields:
+    en: Field Relations
+    zh-CN: 字段关系
+  builder_relation_tables:
+    en: Table Relations
+    zh-CN: 表关系
+  builder_auto_layout:
+    en: Auto Layout
+    zh-CN: 自动布局
+  builder_view_badge:
+    en: View
+    zh-CN: 视图
+  builder_subquery_badge:
+    en: Subquery
+    zh-CN: 子查询
+  builder_missing_badge:
+    en: Missing
+    zh-CN: 缺失
+  builder_alias_placeholder:
+    en: Alias
+    zh-CN: 别名
+  builder_alias_conflict:
+    en: Alias already exists in this layer
+    zh-CN: 该别名在当前层中已存在
+  builder_removed_objects:
+    en: Removed selected objects and their related joins and fields
+    zh-CN: 已移除所选对象及其关联的联接和字段
+  builder_menu_edit_alias:
+    en: Edit Alias
+    zh-CN: 编辑别名
+  builder_menu_remove:
+    en: Remove
+    zh-CN: 移除
+  builder_menu_select_all:
+    en: Select All Fields
+    zh-CN: 选择所有字段
+  builder_menu_deselect_all:
+    en: Deselect All Fields
+    zh-CN: 取消全选
+  builder_menu_locate:
+    en: Locate in Object Pane
+    zh-CN: 在对象窗格中定位
+  builder_join_inner:
+    en: Inner Join
+    zh-CN: 内联接
+  builder_join_left:
+    en: Left Join
+    zh-CN: 左联接
+  builder_join_right:
+    en: Right Join
+    zh-CN: 右联接
+  builder_join_full:
+    en: Full Outer Join
+    zh-CN: 全外联接
+  builder_join_cross:
+    en: Cross Join
+    zh-CN: 交叉联接
+  builder_menu_remove_join:
+    en: Remove Join
+    zh-CN: 移除联接
+  builder_add_field_to:
+    en: Add Field To
+    zh-CN: 添加字段到
+  builder_criteria_next_hint:
+    en: Full criteria tabs arrive in PR3. Joins and selected fields below already sync to SQL.
+    zh-CN: 完整准则页签将在 PR3 提供；当前联接与所选字段已同步到 SQL。
+  builder_join_summary_label:
+    en: "Joins:"
+    zh-CN: "联接："
   focus_mode:
     en: Focus Mode
     zh-CN: 专注模式

@@ -1,21 +1,24 @@
-//! Query builder toggle, SQL/model sync, target-switch confirmation and interim surface
-//! (71-query-builder.md §1, §2; the three-pane canvas and criteria tabs land in PR2/PR3).
+//! Query builder lifecycle, SQL/model sync, target-switch confirmation and the
+//! three-pane layout (71-query-builder.md §1, §2; criteria tabs in PR3).
 
-use super::*;
-
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::ButtonVariants as _;
 use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    Window, div,
+    App, ClipboardItem, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 use naviduck_ui::palette;
 use naviduck_ui::skin::truncated;
 use naviduck_ui::tabs;
+use naviduck_ui::tokens;
 use rust_i18n::t;
 
-use crate::builder::SelectQuery;
+use super::{PanelId, QueryEditor};
+use crate::builder::{BuilderSession, SelectQuery};
 
 type TargetSwitch = Box<dyn FnOnce(&mut QueryEditor, &mut Window, &mut Context<QueryEditor>)>;
 
@@ -25,12 +28,13 @@ impl QueryEditor {
     }
 
     pub fn builder_query(&self) -> Option<&SelectQuery> {
-        self.builder.as_ref()
+        self.builder.as_ref().map(|s| &s.query)
     }
 
     pub(crate) fn toggle_builder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.builder.is_some() {
             self.builder = None;
+            self.builder_ui = None;
             self.builder_echo = None;
             self.publish_builder_menu(cx);
             self.editor.update(cx, |e, cx| e.focus(window, cx));
@@ -39,30 +43,35 @@ impl QueryEditor {
         }
         let text = self.text(cx);
         if text.trim().is_empty() {
-            self.builder = Some(SelectQuery::default());
-            window.focus(&self.builder_focus, cx);
-            self.publish_builder_menu(cx);
-            cx.notify();
+            self.open_builder_session(SelectQuery::default(), window, cx);
             return;
         }
         let Some(d) = self.dialect(cx) else {
             // No dialect yet: open an empty builder without offering to replace existing text.
-            self.builder = Some(SelectQuery::default());
-            window.focus(&self.builder_focus, cx);
-            self.publish_builder_menu(cx);
-            cx.notify();
+            self.open_builder_session(SelectQuery::default(), window, cx);
             return;
         };
-        let parsed = SelectQuery::parse(&text, d.as_ref());
-        match parsed {
-            Ok(q) => {
-                self.builder = Some(q);
-                window.focus(&self.builder_focus, cx);
-                self.publish_builder_menu(cx);
-                cx.notify();
-            }
+        match SelectQuery::parse(&text, d.as_ref()) {
+            Ok(q) => self.open_builder_session(q, window, cx),
             Err(_) => self.ask_replace_unsupported_sql(window, cx),
         }
+    }
+
+    pub(crate) fn open_builder_session(
+        &mut self,
+        q: SelectQuery,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handles = self.create_builder_handles(window, cx);
+        self.builder = Some(BuilderSession::new(q));
+        self.builder_ui = Some(handles);
+        self.builder_echo = None;
+        window.focus(&self.builder_focus, cx);
+        self.publish_builder_menu(cx);
+        self.reload_builder_catalog(window, cx);
+        self.sync_builder_canvas(cx);
+        cx.notify();
     }
 
     /// Applies a structured edit from the builder UI (or tests) to both model and SQL text.
@@ -72,19 +81,27 @@ impl QueryEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.builder = Some(q.clone());
+        if let Some(session) = self.builder.as_mut() {
+            session.query = q.clone();
+            session.clamp_layer_path();
+        } else {
+            self.builder = Some(BuilderSession::new(q.clone()));
+        }
         if let Some(d) = self.dialect(cx) {
             let sql = q.to_sql(d.as_ref());
             self.write_builder_text(&sql, window, cx);
         }
         self.publish_builder_menu(cx);
+        self.sync_builder_canvas(cx);
         cx.notify();
     }
 
     pub(crate) fn builder_run_blocked(&self, cx: &App) -> bool {
         match &self.builder {
             None => false,
-            Some(q) => !self.dialect(cx).is_some_and(|d| q.is_runnable(d.as_ref())),
+            Some(session) => !self
+                .dialect(cx)
+                .is_some_and(|d| session.query.is_runnable(d.as_ref())),
         }
     }
 
@@ -103,11 +120,14 @@ impl QueryEditor {
                 .and_then(|d| SelectQuery::parse(&text, d.as_ref()).ok())
         };
         if let Some(q) = next
-            && self.builder.as_ref() != Some(&q)
+            && let Some(session) = self.builder.as_mut()
+            && session.query != q
         {
+            session.query = q;
+            session.clamp_layer_path();
             self.builder_echo = None;
-            self.builder = Some(q);
             self.publish_builder_menu(cx);
+            self.sync_builder_canvas(cx);
         }
         cx.notify();
     }
@@ -133,7 +153,7 @@ impl QueryEditor {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let replace = this.clone();
             alert
-                .icon(lucide("info"))
+                .icon(naviduck_ui::assets::lucide("info"))
                 .title(t!("query.builder_replace_confirm_title").to_string())
                 .footer(naviduck_ui::skin::two_choice_footer(
                     "builder-parse",
@@ -144,10 +164,7 @@ impl QueryEditor {
                         window.close_dialog(cx);
                         replace.update(cx, |e, cx| {
                             e.write_builder_text("", window, cx);
-                            e.builder = Some(SelectQuery::default());
-                            window.focus(&e.builder_focus, cx);
-                            e.publish_builder_menu(cx);
-                            cx.notify();
+                            e.open_builder_session(SelectQuery::default(), window, cx);
                         });
                     },
                 ))
@@ -157,7 +174,23 @@ impl QueryEditor {
     fn builder_has_objects(&self) -> bool {
         self.builder
             .as_ref()
-            .is_some_and(|q| !q.root.items.is_empty())
+            .is_some_and(|s| !s.query.root.items.is_empty())
+    }
+
+    fn on_builder_target_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.builder.is_none() {
+            return;
+        }
+        if let Some(s) = self.builder.as_mut() {
+            s.layer_path.clear();
+            s.positions.clear();
+            s.objects.clear();
+            s.detail.clear();
+            s.catalog_loaded = false;
+            s.invalidate_catalog();
+        }
+        self.reload_builder_catalog(window, cx);
+        self.sync_builder_canvas(cx);
     }
 
     /// 71 §2: switching target with builder objects confirms; confirm clears model and SQL.
@@ -169,6 +202,7 @@ impl QueryEditor {
     ) {
         if !self.builder_has_objects() {
             next(self, window, cx);
+            self.on_builder_target_changed(window, cx);
             return;
         }
         let this = cx.entity();
@@ -177,7 +211,7 @@ impl QueryEditor {
             let pending = pending.clone();
             let entity = this.clone();
             alert
-                .icon(lucide("info"))
+                .icon(naviduck_ui::assets::lucide("info"))
                 .title(t!("query.builder_target_clear_title").to_string())
                 .footer(naviduck_ui::skin::two_choice_footer(
                     "builder-target",
@@ -189,14 +223,16 @@ impl QueryEditor {
                         if let Some(f) = pending.borrow_mut().take() {
                             entity.update(cx, |e, cx| {
                                 if e.builder.is_some() {
-                                    e.builder = Some(SelectQuery::default());
+                                    if let Some(s) = e.builder.as_mut() {
+                                        s.query = SelectQuery::default();
+                                        s.layer_path.clear();
+                                    }
                                     e.write_builder_text("", window, cx);
                                 }
                                 f(e, window, cx);
-                                if e.builder.is_some() {
-                                    window.focus(&e.builder_focus, cx);
-                                }
+                                e.on_builder_target_changed(window, cx);
                                 e.publish_builder_menu(cx);
+                                window.focus(&e.builder_focus, cx);
                                 cx.notify();
                             });
                         }
@@ -205,10 +241,8 @@ impl QueryEditor {
         });
     }
 
-    pub(crate) fn render_sql_area(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_sql_area(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         if self.builder.is_some() {
-            // Keep the Editor mounted underneath so its Undo/Redo on_action listeners
-            // and key context stay alive while the interim builder pane covers it.
             div()
                 .relative()
                 .size_full()
@@ -245,62 +279,152 @@ impl QueryEditor {
         }
     }
 
-    pub(crate) fn render_builder_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_builder_pane(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let p = palette(cx);
-        let mut pane = v_flex()
-            .id("query-builder-pane")
-            .size_full()
-            .min_w_0()
+        // raw-px: rem base for converting Pt tokens to pixels
+        let rem_px = px(tokens::BASE_PT);
+        let object_w = tokens::builder::OBJECT_PANE_WIDTH.to_pixels(rem_px);
+        let sql_w = tokens::builder::SQL_PANE_WIDTH.to_pixels(rem_px);
+        let empty_hint = self
+            .builder
+            .as_ref()
+            .is_some_and(|s| s.current_layer().items.is_empty());
+        let diagram = self.builder_ui.as_ref().map(|h| h.diagram.clone());
+
+        let drop_fill = p.fill;
+        let mut graph = div()
+            .relative()
+            .w_full()
+            .flex_1()
             .min_h_0()
-            .p_3()
-            .gap_2()
-            .bg(p.control_bg);
-        let has_target = self.dialect(cx).is_some()
-            && self.target.connection.is_some()
-            && self.target.database.is_some();
-        let prompt = if has_target {
-            match &self.builder {
-                Some(q) if self.dialect(cx).is_some_and(|d| q.is_runnable(d.as_ref())) => {
-                    t!("query.builder_ready_hint").to_string()
-                }
-                _ => t!("query.builder_incomplete_hint").to_string(),
-            }
-        } else {
-            t!("query.builder_select_target").to_string()
-        };
-        pane = pane.child(
-            h_flex()
-                .w_full()
-                .min_w_0()
-                .items_center()
-                .gap_2()
-                .child(truncated("builder-status", prompt)),
-        );
-        pane = pane.child(
-            h_flex()
-                .w_full()
-                .min_w_0()
-                .items_center()
-                .child(truncated(
-                    "builder-placeholder-note",
-                    t!("query.builder_placeholder_note").to_string(),
-                ))
-                .opacity(0.75),
-        );
-        if let (true, Some(d), Some(q)) = (has_target, self.dialect(cx), self.builder.as_ref()) {
-            pane = pane.child(
+            .bg(p.control_bg)
+            .drag_over::<super::builder_objects::BuilderObjectDrag>(move |s, _, _, _| {
+                s.bg(drop_fill)
+            })
+            .on_drop(cx.listener(
+                |this, d: &super::builder_objects::BuilderObjectDrag, window, cx| {
+                    cx.stop_propagation();
+                    let drop_pos = this.builder_ui.as_ref().map(|h| {
+                        let view = h.diagram.read(cx);
+                        let sz = view.canvas_size();
+                        let w = view
+                            .viewport
+                            .screen_to_world(naviduck_util::diagram::Point::new(
+                                sz.width / 2.0,
+                                sz.height / 2.0,
+                            ));
+                        naviduck_util::diagram::Point::new(
+                            w.x - tokens::builder::CARD_WIDTH.value() / 2.0,
+                            w.y - 24.0,
+                        )
+                    });
+                    this.add_builder_object(&d.name, drop_pos, window, cx);
+                },
+            ));
+        if let Some(d) = diagram {
+            graph = graph.child(d);
+        }
+        if empty_hint {
+            graph = graph.child(
                 div()
-                    .id("builder-sql-preview")
-                    .w_full()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .overflow_hidden()
+                    .id("builder-canvas-empty-hint")
+                    .absolute()
+                    .top_4()
+                    .left_4()
+                    .right_4()
                     .text_sm()
-                    .text_color(p.label)
-                    .child(q.to_sql(d.as_ref())),
+                    .text_color(p.label_secondary)
+                    .child(truncated(
+                        "builder-canvas-empty-text",
+                        t!("query.builder_canvas_empty").to_string(),
+                    )),
             );
         }
-        pane.into_any_element()
+
+        let sql_text = self
+            .builder
+            .as_ref()
+            .and_then(|b| {
+                self.dialect(cx)
+                    .map(|d| b.query.preview_sql(&b.layer_path, d.as_ref(), false))
+            })
+            .unwrap_or_default();
+        let mono_family = cx.theme().mono_font_family.clone();
+        let font_pt = self.font_pt(cx);
+
+        let criteria = self.render_builder_criteria_summary(cx);
+        let graph_header = self.render_builder_graph_header(cx);
+        let sql_header = h_flex()
+            .h(tokens::builder::PANE_HEADER_HEIGHT.rems())
+            .px_2()
+            .gap_1()
+            .min_w_0()
+            .items_center()
+            .overflow_hidden()
+            .border_b_1()
+            .border_color(p.separator)
+            .child(div().flex_1().min_w_0().text_sm().child(truncated(
+                "builder-sql-title",
+                t!("query.builder_sql_preview_title").to_string(),
+            )))
+            .child(
+                gpui_kit::component::button::Button::new("builder-copy-sql")
+                    .xsmall()
+                    .ghost()
+                    .flex_none()
+                    .label(t!("query.copy").to_string())
+                    .on_click({
+                        let sql_text = sql_text.clone();
+                        move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(sql_text.clone()));
+                        }
+                    }),
+            );
+
+        h_resizable("query-builder-three-panes")
+            .child(
+                resizable_panel()
+                    .size(object_w)
+                    .flex_none()
+                    .child(self.render_builder_object_pane(cx)),
+            )
+            .child(
+                resizable_panel().child(
+                    v_flex()
+                        .size_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .bg(p.control_bg)
+                        .child(graph_header)
+                        .child(graph)
+                        .child(criteria),
+                ),
+            )
+            .child(
+                resizable_panel().size(sql_w).flex_none().child(
+                    v_flex()
+                        .size_full()
+                        .min_w_0()
+                        .min_h_0()
+                        .bg(p.control_bg)
+                        .child(sql_header)
+                        .child(
+                            div()
+                                .id("builder-sql-preview")
+                                .w_full()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .p_2()
+                                .font_family(mono_family)
+                                // raw-px: preview font size follows editor font pt setting
+                                .text_size(px(font_pt))
+                                .text_color(p.label)
+                                .child(sql_text),
+                        ),
+                ),
+            )
+            .into_any_element()
     }
 }

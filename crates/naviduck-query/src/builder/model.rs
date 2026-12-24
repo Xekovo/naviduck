@@ -208,6 +208,17 @@ impl ExprRef {
         }
     }
 
+    fn rename_table(&mut self, old: &str, new: &str) {
+        match self {
+            Self::Column { table: Some(t), .. } | Self::AllColumns(Some(t))
+                if t.eq_ignore_ascii_case(old) =>
+            {
+                *t = new.to_string();
+            }
+            _ => {}
+        }
+    }
+
     pub fn refs_table(&self, key: &str) -> bool {
         match self {
             Self::Column { table: Some(t), .. } | Self::AllColumns(Some(t)) => {
@@ -465,6 +476,24 @@ pub fn valid_custom_join(text: &str) -> bool {
             "INNER" | "LEFT" | "RIGHT" | "FULL" | "OUTER" | "CROSS" | "NATURAL" | "JOIN"
         )
     })
+}
+
+fn eq_columns_condition(
+    d: &dyn Dialect,
+    left_t: &str,
+    left_c: &str,
+    right_t: &str,
+    right_c: &str,
+) -> Condition {
+    let mut c = Condition::eq(
+        ExprRef::Column {
+            table: Some(left_t.to_string()),
+            name: left_c.to_string(),
+        },
+        format!("{}.{}", d.quote_ident(right_t), d.quote_ident(right_c)),
+    );
+    c.connector = Connector::And;
+    c
 }
 
 fn valid_fragment(text: &str, lex: Lex) -> bool {
@@ -752,7 +781,7 @@ impl Layer {
                     .joins
                     .iter()
                     .enumerate()
-                    .position(|(idx, j)| !used[idx] && j.right == eff);
+                    .position(|(idx, j)| !used[idx] && j.right.eq_ignore_ascii_case(&eff));
                 match found {
                     Some(idx) => {
                         used[idx] = true;
@@ -832,8 +861,338 @@ impl Layer {
         beautify_layer(&self.raw_sql(d), d)
     }
 
+    /// First alias candidate free among this layer's effective names (case-insensitive).
+    pub fn unique_alias(&self, base: &str) -> String {
+        let base = base.trim();
+        let base = if base.is_empty() { "t" } else { base };
+        let free = |cand: &str| {
+            self.items
+                .iter()
+                .all(|i| !i.effective_name().eq_ignore_ascii_case(cand))
+        };
+        if free(base) {
+            return base.to_string();
+        }
+        for n in 2.. {
+            let cand = format!("{base}_{n}");
+            if free(&cand) {
+                return cand;
+            }
+        }
+        unreachable!()
+    }
+
+    /// Appends a table item, auto-assigning an alias when its effective name collides
+    /// (e.g. self-join). Returns `(index, effective_name)`.
+    pub fn add_table(&mut self, mut table: TableRef) -> (usize, String) {
+        let explicit = table
+            .alias
+            .as_deref()
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(str::to_string);
+        table.alias = explicit;
+        let desired = table.alias.clone().unwrap_or_else(|| table.name.clone());
+        let collision = desired.trim().is_empty()
+            || self
+                .items
+                .iter()
+                .any(|i| i.effective_name().eq_ignore_ascii_case(&desired));
+        if collision {
+            let base = table.name.clone();
+            table.alias = Some(self.unique_alias(&base));
+        }
+        self.items.push(FromItem::Table(table));
+        let index = self.items.len() - 1;
+        (index, self.items[index].effective_name())
+    }
+
+    /// Renames an item's alias (`""` resets a table to its bare table name) and cascades
+    /// the effective-name change to join sides, output fields, conditions, group and order.
+    /// Returns `false` without changing anything on collision or empty required name.
+    pub fn set_item_alias(&mut self, index: usize, alias: &str) -> bool {
+        let Some(item) = self.items.get(index) else {
+            return false;
+        };
+        let trimmed = alias.trim();
+        let new_alias = match item {
+            FromItem::Table(_) => {
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(trimmed.to_string())
+                }
+            }
+            FromItem::Subquery { .. } | FromItem::Expr { .. } => {
+                if trimmed.is_empty() {
+                    return false;
+                }
+                Some(trimmed.to_string())
+            }
+        };
+        let new_eff = match &item {
+            FromItem::Table(t) => new_alias.clone().unwrap_or_else(|| t.name.clone()),
+            _ => trimmed.to_string(),
+        };
+        if new_eff.trim().is_empty() {
+            return false;
+        }
+        if self
+            .items
+            .iter()
+            .enumerate()
+            .any(|(i, other)| i != index && other.effective_name().eq_ignore_ascii_case(&new_eff))
+        {
+            return false;
+        }
+        let old_eff = item.effective_name();
+        match &mut self.items[index] {
+            FromItem::Table(t) => t.alias = new_alias,
+            FromItem::Subquery { alias, .. } => *alias = trimmed.to_string(),
+            FromItem::Expr { alias, .. } => *alias = new_alias,
+        }
+        if old_eff != new_eff && !old_eff.is_empty() {
+            for j in &mut self.joins {
+                if j.left.eq_ignore_ascii_case(&old_eff) {
+                    j.left = new_eff.clone();
+                }
+                if j.right.eq_ignore_ascii_case(&old_eff) {
+                    j.right = new_eff.clone();
+                }
+                if let Some(JoinCondition::On(conds)) = &mut j.condition {
+                    for c in conds {
+                        c.left.rename_table(&old_eff, &new_eff);
+                    }
+                }
+            }
+            for s in &mut self.select {
+                s.expr.rename_table(&old_eff, &new_eff);
+            }
+            for c in self.where_conditions.iter_mut().chain(&mut self.having) {
+                c.left.rename_table(&old_eff, &new_eff);
+            }
+            for e in &mut self.group_by {
+                e.rename_table(&old_eff, &new_eff);
+            }
+            for (e, _) in &mut self.order_by {
+                e.rename_table(&old_eff, &new_eff);
+            }
+        }
+        true
+    }
+
+    pub fn is_column_selected(&self, table: &str, col: &str) -> bool {
+        self.select.iter().any(|s| {
+            s.aggregate.is_none()
+                && matches!(&s.expr, ExprRef::Column { table: Some(t), name }
+                    if t.eq_ignore_ascii_case(table) && name == col)
+        })
+    }
+
+    pub fn is_table_star_selected(&self, table: &str) -> bool {
+        self.select.iter().any(|s| match &s.expr {
+            ExprRef::AllColumns(Some(t)) => t.eq_ignore_ascii_case(table),
+            ExprRef::AllColumns(None) => true,
+            _ => false,
+        })
+    }
+
+    pub fn toggle_column_selected(&mut self, table: &str, col: &str, on: bool) {
+        self.select.retain(|s| {
+            !(s.aggregate.is_none()
+                && matches!(&s.expr, ExprRef::Column { table: Some(t), name }
+                    if t.eq_ignore_ascii_case(table) && name == col))
+        });
+        if on {
+            self.select.push(SelectItem {
+                expr: ExprRef::Column {
+                    table: Some(table.to_string()),
+                    name: col.to_string(),
+                },
+                alias: None,
+                aggregate: None,
+            });
+        }
+    }
+
+    pub fn toggle_table_star(&mut self, table: &str, on: bool) {
+        self.select.retain(
+            |s| !matches!(&s.expr, ExprRef::AllColumns(Some(t)) if t.eq_ignore_ascii_case(table)),
+        );
+        if on {
+            // Selecting table.* supersedes its individually checked column rows.
+            self.select.retain(|s| {
+                !(s.aggregate.is_none()
+                    && matches!(&s.expr, ExprRef::Column { table: Some(t), .. } if t.eq_ignore_ascii_case(table)))
+            });
+            self.select.push(SelectItem::all_columns(Some(table)));
+        }
+    }
+
+    /// Adds an auto `INNER JOIN ... ON` for foreign-key column pairs `(new_col, existing_col)`
+    /// from the newly added object to an existing object (71 §3).
+    pub fn add_fk_join(
+        &mut self,
+        d: &dyn Dialect,
+        new_key: &str,
+        existing_key: &str,
+        cols: &[(String, String)],
+    ) -> bool {
+        self.add_pair_join(d, new_key, existing_key, cols)
+    }
+
+    /// Connects two field rows with `=` ON conditions (71 §3); merges into an existing
+    /// join on the right-hand item when present and never connects an item to itself.
+    pub fn connect_columns(
+        &mut self,
+        d: &dyn Dialect,
+        a_key: &str,
+        a_col: &str,
+        b_key: &str,
+        b_col: &str,
+    ) -> bool {
+        self.add_pair_join(d, a_key, b_key, &[(a_col.to_string(), b_col.to_string())])
+    }
+
+    pub fn has_join_between(&self, a_key: &str, b_key: &str) -> bool {
+        self.joins.iter().any(|j| {
+            (j.left.eq_ignore_ascii_case(a_key) && j.right.eq_ignore_ascii_case(b_key))
+                || (j.left.eq_ignore_ascii_case(b_key) && j.right.eq_ignore_ascii_case(a_key))
+        })
+    }
+
+    /// Creates or extends an `INNER JOIN` for equality pairs `(a_col, b_col)` aligned with
+    /// `(a_key, b_key)`. Places the `JOIN` on the later FROM item and puts `=` left side on
+    /// the earlier item so emitted SQL always references an already-joined table.
+    pub fn add_pair_join(
+        &mut self,
+        d: &dyn Dialect,
+        a_key: &str,
+        b_key: &str,
+        pairs: &[(String, String)],
+    ) -> bool {
+        if a_key.eq_ignore_ascii_case(b_key) || pairs.is_empty() {
+            return false;
+        }
+        if pairs
+            .iter()
+            .any(|(ac, bc)| ac.trim().is_empty() || bc.trim().is_empty())
+        {
+            return false;
+        }
+        let Some(pa) = self
+            .items
+            .iter()
+            .position(|i| i.effective_name().eq_ignore_ascii_case(a_key))
+        else {
+            return false;
+        };
+        let Some(pb) = self
+            .items
+            .iter()
+            .position(|i| i.effective_name().eq_ignore_ascii_case(b_key))
+        else {
+            return false;
+        };
+        if pa == pb {
+            return false;
+        }
+        let (l_eff, r_eff) = if pa < pb {
+            (
+                self.items[pa].effective_name(),
+                self.items[pb].effective_name(),
+            )
+        } else {
+            (
+                self.items[pb].effective_name(),
+                self.items[pa].effective_name(),
+            )
+        };
+        let conds = pairs
+            .iter()
+            .map(|(ac, bc)| {
+                if pa < pb {
+                    eq_columns_condition(d, &l_eff, ac, &r_eff, bc)
+                } else {
+                    eq_columns_condition(d, &l_eff, bc, &r_eff, ac)
+                }
+            })
+            .collect::<Vec<_>>();
+        self.append_join_conditions(&l_eff, &r_eff, conds)
+    }
+
+    fn append_join_conditions(
+        &mut self,
+        left_eff: &str,
+        right_eff: &str,
+        conds: Vec<Condition>,
+    ) -> bool {
+        if let Some(j) = self
+            .joins
+            .iter_mut()
+            .find(|j| j.right.eq_ignore_ascii_case(right_eff))
+        {
+            match &mut j.condition {
+                Some(JoinCondition::On(existing)) => {
+                    existing.extend(conds);
+                    return true;
+                }
+                None => {
+                    j.condition = Some(JoinCondition::On(conds));
+                    return true;
+                }
+                Some(JoinCondition::Using(_)) => return false,
+            }
+        }
+        self.joins.push(Join {
+            left: left_eff.to_string(),
+            right: right_eff.to_string(),
+            kind: JoinKind::Inner,
+            condition: Some(JoinCondition::On(conds)),
+        });
+        true
+    }
+
+    pub fn remove_join(&mut self, index: usize) -> bool {
+        if index >= self.joins.len() {
+            return false;
+        }
+        self.joins.remove(index);
+        true
+    }
+
     /// Removes a FROM item and everything tied to its effective name (alias or table name):
     /// joins touching it, output fields, conditions, group and sort keys (71 §3).
+    /// Removes unqualified column references whose names belonged to removed cards.
+    pub fn prune_unqualified_refs(&mut self, names: &[String]) {
+        if names.is_empty() {
+            return;
+        }
+        let matches_name = |n: &str| names.iter().any(|k| k.eq_ignore_ascii_case(n));
+        self.select.retain(
+            |s| !matches!(&s.expr, ExprRef::Column { table: None, name } if matches_name(name)),
+        );
+        self.group_by
+            .retain(|e| !matches!(e, ExprRef::Column { table: None, name } if matches_name(name)));
+        self.order_by.retain(
+            |(e, _)| !matches!(e, ExprRef::Column { table: None, name } if matches_name(name)),
+        );
+        self.where_conditions.retain(
+            |c| !matches!(&c.left, ExprRef::Column { table: None, name } if matches_name(name)),
+        );
+        self.having.retain(
+            |c| !matches!(&c.left, ExprRef::Column { table: None, name } if matches_name(name)),
+        );
+        for j in &mut self.joins {
+            if let Some(JoinCondition::On(conds)) = &mut j.condition {
+                conds.retain(|c| !matches!(&c.left, ExprRef::Column { table: None, name } if matches_name(name)));
+                rebalance(conds);
+            }
+        }
+        rebalance(&mut self.where_conditions);
+        rebalance(&mut self.having);
+    }
+
     pub fn remove_item(&mut self, index: usize) -> bool {
         if index >= self.items.len() {
             return false;
