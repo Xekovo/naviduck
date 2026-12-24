@@ -893,3 +893,171 @@ fn connect_columns_orders_join_and_merges_extra_conditions() {
     assert!(after.remove_join(0));
     assert!(SelectQuery { root: after }.is_runnable(&d));
 }
+
+#[test]
+fn condition_operator_switch_converts_value_shape() {
+    let d = mysql();
+    let mut c = Condition::eq(ExprRef::Expr("a".into()), "'x'");
+    c.set_operator(Operator::In);
+    assert_eq!(c.value, ConditionValue::List(vec!["'x'".into()]));
+    c.set_operator(Operator::Between);
+    assert_eq!(c.value, ConditionValue::Range("'x'".into(), String::new()));
+    c.set_operator(Operator::IsNull);
+    assert_eq!(c.value, ConditionValue::None);
+    assert!(c.complete_sql(&d).unwrap().ends_with("IS NULL"));
+    c.set_operator(Operator::Eq);
+    assert!(
+        c.complete_sql(&d).is_none(),
+        "empty value after switch is incomplete"
+    );
+    assert_eq!(c.value, ConditionValue::Text(String::new()));
+}
+
+#[test]
+fn list_move_bounds_and_expr_ref_classification() {
+    let mut v = vec![1, 2, 3];
+    assert!(!move_in_list(&mut v, 0, -1));
+    assert!(!move_in_list(&mut v, 5, 1));
+    assert!(move_in_list(&mut v, 0, 2));
+    assert_eq!(v, vec![2, 3, 1]);
+    assert_eq!(
+        parse_simple_expr_ref("t.id"),
+        ExprRef::Column {
+            table: Some("t".into()),
+            name: "id".into()
+        }
+    );
+    assert_eq!(
+        parse_simple_expr_ref("\"t\".\"id\""),
+        ExprRef::Column {
+            table: Some("t".into()),
+            name: "id".into()
+        }
+    );
+    assert_eq!(
+        parse_simple_expr_ref("id"),
+        ExprRef::Column {
+            table: None,
+            name: "id".into()
+        }
+    );
+    assert_eq!(
+        parse_simple_expr_ref("COUNT(*)"),
+        ExprRef::Expr("COUNT(*)".into())
+    );
+    assert_eq!(
+        parse_simple_expr_ref("t.*"),
+        ExprRef::AllColumns(Some("t".into()))
+    );
+}
+
+#[test]
+fn replace_table_cascades_name_and_prunes_missing_selected_fields() {
+    let d = mysql();
+    let mut layer = Layer::default();
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "old_t".into(),
+        alias: None,
+    });
+    layer.toggle_column_selected("old_t", "keep", true);
+    layer.toggle_column_selected("old_t", "drop_me", true);
+    layer.where_conditions.push(Condition::eq(
+        ExprRef::Column {
+            table: Some("old_t".into()),
+            name: "keep".into(),
+        },
+        "1",
+    ));
+    let dropped = layer.replace_table(
+        0,
+        TableRef {
+            database: None,
+            schema: None,
+            name: "new_t".into(),
+            alias: None,
+        },
+        &["keep".into(), "extra".into()],
+    );
+    assert_eq!(dropped, 1, "one missing selected field dropped");
+    assert_eq!(layer.items[0].effective_name(), "new_t");
+    assert!(layer.select.iter().all(|s| !s.expr.refs_table("old_t")));
+    assert!(
+        layer.where_conditions[0].left.refs_table("new_t"),
+        "condition table qualifier renamed"
+    );
+    assert!(SelectQuery { root: layer }.is_runnable(&d));
+}
+
+#[test]
+fn toggle_join_on_using_and_query_param_values() {
+    let d = mysql();
+    let mut layer = Layer::default();
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "a".into(),
+        alias: None,
+    });
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "b".into(),
+        alias: None,
+    });
+    assert!(layer.connect_columns(&d, "a", "id", "b", "id"));
+    assert!(layer.toggle_join_on_using(&d, "b"));
+    let q1 = SelectQuery {
+        root: layer.clone(),
+    }
+    .to_sql(&d);
+    assert!(q1.contains("USING"), "{q1}");
+    assert!(layer.toggle_join_on_using(&d, "b"));
+    assert!(SelectQuery { root: layer }.to_sql(&d).contains(" ON "));
+
+    // Query parameter placeholders pass through as raw SQL and round-trip.
+    for p in ["?", "$1", ":name"] {
+        let q = SelectQuery {
+            root: Layer {
+                items: vec![FromItem::table("t")],
+                select: vec![SelectItem::column(None, "id")],
+                where_conditions: vec![Condition::eq(
+                    ExprRef::Column {
+                        table: None,
+                        name: "id".into(),
+                    },
+                    p,
+                )],
+                ..Layer::default()
+            },
+        };
+        assert!(q.is_runnable(&d), "param {p} runnable");
+        let sql = q.to_sql(&d);
+        assert!(sql.contains(p), "{sql}");
+        assert_eq!(SelectQuery::parse(&sql, &d).unwrap().to_sql(&d), sql);
+    }
+}
+
+#[test]
+fn convert_table_to_subquery_keeps_outer_refs_runnable() {
+    let d = mysql();
+    let mut layer = Layer::default();
+    layer.add_table(TableRef {
+        database: None,
+        schema: None,
+        name: "orders".into(),
+        alias: None,
+    });
+    layer.toggle_column_selected("orders", "id", true);
+    assert!(layer.convert_to_subquery(0));
+    assert!(!layer.convert_to_subquery(0), "subquery not re-wrapped");
+    let q = SelectQuery { root: layer };
+    assert!(q.is_runnable(&d), "{:?}", q.problems(&d));
+    let sql = q.to_sql(&d);
+    assert_eq!(
+        SelectQuery::parse(&sql, &d).unwrap().to_sql(&d),
+        sql,
+        "{sql}"
+    );
+}

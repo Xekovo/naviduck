@@ -168,6 +168,123 @@ query:
   builder_join_summary_label:
     en: "Joins:"
     zh-CN: "联接："
+  builder_tab_from:
+    en: FROM
+    zh-CN: FROM
+  builder_tab_select:
+    en: SELECT
+    zh-CN: SELECT
+  builder_tab_where:
+    en: WHERE
+    zh-CN: WHERE
+  builder_tab_group:
+    en: GROUP BY
+    zh-CN: GROUP BY
+  builder_tab_having:
+    en: HAVING
+    zh-CN: HAVING
+  builder_tab_order:
+    en: ORDER BY
+    zh-CN: ORDER BY
+  builder_tab_limit:
+    en: LIMIT
+    zh-CN: LIMIT
+  builder_distinct:
+    en: DISTINCT
+    zh-CN: DISTINCT
+  builder_select_all_fields:
+    en: All Fields (*)
+    zh-CN: 全部字段(*)
+  builder_aggregate_label:
+    en: Aggregate
+    zh-CN: 聚合
+  builder_agg_none:
+    en: None
+    zh-CN: 无
+  builder_add_condition:
+    en: Add Condition
+    zh-CN: 添加条件
+  builder_add_custom_condition:
+    en: Custom Condition
+    zh-CN: 自定义条件
+  builder_add_group_field:
+    en: Add Group Field
+    zh-CN: 添加分组字段
+  builder_add_order_field:
+    en: Add Sort Field
+    zh-CN: 添加排序字段
+  builder_incomplete_row:
+    en: Incomplete
+    zh-CN: 未完成
+  builder_custom_operator_placeholder:
+    en: Custom operator
+    zh-CN: 自定义运算符
+  builder_value_placeholder:
+    en: <Value>
+    zh-CN: <值>
+  builder_alias_column_placeholder:
+    en: <Alias>
+    zh-CN: <别名>
+  builder_limit_label:
+    en: Limit
+    zh-CN: 限制行数
+  builder_offset_label:
+    en: Offset
+    zh-CN: 偏移量
+  builder_limit_invalid:
+    en: Enter non-negative integers (offset requires limit)
+    zh-CN: 请输入非负整数（偏移量需同时填写限制行数）
+  builder_limit_unsupported:
+    en: This dialect does not support LIMIT/OFFSET pagination
+    zh-CN: 当前数据库方言不支持 LIMIT/OFFSET 分页
+  builder_no_preview:
+    en: No preview available.
+    zh-CN: No preview available.
+  builder_only_current_layer:
+    en: Show Current Layer Only
+    zh-CN: 仅显示当前层
+  builder_insert_table:
+    en: Insert Table/View
+    zh-CN: 插入表/视图
+  builder_insert_expr:
+    en: Insert Expression
+    zh-CN: 插入表达式
+  builder_insert_subquery:
+    en: Insert Subquery
+    zh-CN: 插入子查询
+  builder_edit_subquery:
+    en: Edit SQL
+    zh-CN: 编辑 SQL
+  builder_to_subquery:
+    en: Convert to Subquery
+    zh-CN: 转换为子查询
+  builder_subquery_apply:
+    en: Apply
+    zh-CN: 应用
+  builder_subquery_sql_placeholder:
+    en: Subquery SELECT SQL
+    zh-CN: 子查询 SELECT SQL
+  builder_fields_dropped_prefix:
+    en: Fields dropped (not in new table)
+    zh-CN: 已移除新表中不存在的输出字段
+  builder_add_field_label:
+    en: Add Field
+    zh-CN: 添加字段
+  builder_add_all_columns_tip:
+    en: Add all columns (*)
+    zh-CN: 添加全部字段 (*)
+  builder_enter_layer:
+    en: Enter Layer
+    zh-CN: 进入层
+  builder_clear_parens:
+    en: Ungroup
+    zh-CN: 取消括号
+  builder_insert_parens:
+    en: Insert Brackets
+    zh-CN: 插入括号
+  builder_custom_operator_menu:
+    en: Custom…
+    zh-CN: 自定义…
   focus_mode:
     en: Focus Mode
     zh-CN: 专注模式

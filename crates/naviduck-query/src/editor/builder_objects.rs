@@ -66,7 +66,6 @@ impl QueryEditor {
         };
         session.invalidate_catalog();
         session.objects.clear();
-        session.detail.clear();
         session.catalog_loaded = false;
         session.load_error = None;
         if !relational || scope.is_none() {
@@ -146,7 +145,7 @@ impl QueryEditor {
                             session.objects = list;
                             session.catalog_loaded = true;
                             session.load_error = None;
-                            this.ensure_builder_item_details(window, Vec::new(), cx);
+                            this.ensure_builder_item_details(window, Vec::new(), true, cx);
                             this.sync_builder_canvas(cx);
                         }
                         Err(msg) => {
@@ -167,6 +166,7 @@ impl QueryEditor {
         &mut self,
         window: &mut Window,
         auto_fk_keys: Vec<String>,
+        force_details: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(session) = self.builder.as_ref() else {
@@ -177,9 +177,10 @@ impl QueryEditor {
             let crate::builder::FromItem::Table(t) = item else {
                 continue;
             };
-            let cached = session
-                .object_detail(t.schema.as_deref(), &t.name)
-                .is_some_and(|m| m.detail_loaded);
+            let cached = !force_details
+                && session
+                    .object_detail(t.schema.as_deref(), &t.name)
+                    .is_some_and(|m| m.detail_loaded);
             if !cached
                 && !needed
                     .iter()
@@ -214,8 +215,11 @@ impl QueryEditor {
                             scope_db.clone(),
                             table_schema.clone().or_else(|| default_schema.clone()),
                         );
-                        let cols = r.table_columns(&scope, &name).await?;
-                        let fks = r.foreign_keys(&scope, &name).await?;
+                        let Ok(cols) = r.table_columns(&scope, &name).await else {
+                            // One dropped/unreadable table must not abort refreshing the rest.
+                            continue;
+                        };
+                        let fks = r.foreign_keys(&scope, &name).await.unwrap_or_default();
                         let fks_meta: Vec<FkInfo> = fks
                             .into_iter()
                             .map(|fk| FkInfo {
@@ -288,11 +292,8 @@ impl QueryEditor {
                         Err(_) => {}
                     }
                 }
-                if applied_auto_fk > 0 {
-                    this.commit_builder_session_change(window, cx);
-                } else {
-                    this.sync_builder_canvas(cx);
-                }
+                let _ = applied_auto_fk;
+                this.commit_builder_session_change(window, cx);
                 cx.notify();
             });
         });
@@ -336,7 +337,7 @@ impl QueryEditor {
         if let Some(pos) = drop_pos {
             session.set_position(index, pos);
         }
-        self.ensure_builder_item_details(window, vec![key], cx);
+        self.ensure_builder_item_details(window, vec![key], false, cx);
         self.sync_builder_canvas(cx);
         cx.notify();
         true

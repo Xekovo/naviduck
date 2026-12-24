@@ -249,6 +249,8 @@ pub enum Aggregate {
 }
 
 impl Aggregate {
+    pub const ALL: [Self; 5] = [Self::Count, Self::Sum, Self::Avg, Self::Min, Self::Max];
+
     pub fn keyword(self) -> &'static str {
         match self {
             Self::Count => "COUNT",
@@ -295,7 +297,40 @@ impl Condition {
         }
     }
 
-    fn complete_sql(&self, d: &dyn Dialect) -> Option<String> {
+    /// Switches the operator and converts the right-hand `ConditionValue` shape to match it.
+    pub fn set_operator(&mut self, op: Operator) {
+        self.value = match op {
+            Operator::IsNull | Operator::IsNotNull => ConditionValue::None,
+            Operator::In | Operator::NotIn => {
+                match std::mem::replace(&mut self.value, ConditionValue::None) {
+                    ConditionValue::List(items) => ConditionValue::List(items),
+                    ConditionValue::Text(t) if !t.trim().is_empty() => {
+                        ConditionValue::List(vec![t.trim().to_string()])
+                    }
+                    _ => ConditionValue::List(Vec::new()),
+                }
+            }
+            Operator::Between => match std::mem::replace(&mut self.value, ConditionValue::None) {
+                ConditionValue::Range(a, b) => ConditionValue::Range(a, b),
+                ConditionValue::Text(t) if !t.trim().is_empty() => {
+                    ConditionValue::Range(t.trim().to_string(), String::new())
+                }
+                ConditionValue::List(items) => {
+                    ConditionValue::Range(items.first().cloned().unwrap_or_default(), String::new())
+                }
+                _ => ConditionValue::Range(String::new(), String::new()),
+            },
+            _ => match std::mem::replace(&mut self.value, ConditionValue::None) {
+                ConditionValue::Text(t) => ConditionValue::Text(t),
+                ConditionValue::List(items) => ConditionValue::Text(items.join(", ")),
+                ConditionValue::Range(a, _) => ConditionValue::Text(a),
+                ConditionValue::None => ConditionValue::Text(String::new()),
+            },
+        };
+        self.op = op;
+    }
+
+    pub fn complete_sql(&self, d: &dyn Dialect) -> Option<String> {
         let left = self.left.sql(d);
         if left.is_empty() || !self.left.valid(d.lex()) {
             return None;
@@ -494,6 +529,71 @@ fn eq_columns_condition(
     );
     c.connector = Connector::And;
     c
+}
+
+pub fn move_in_list<T>(items: &mut Vec<T>, index: usize, delta: isize) -> bool {
+    if index >= items.len() {
+        return false;
+    }
+    let target = index as isize + delta;
+    if target < 0 || target >= items.len() as isize {
+        return false;
+    }
+    let item = items.remove(index);
+    items.insert(target as usize, item);
+    true
+}
+
+fn clean_ident_token(s: &str) -> &str {
+    let t = s.trim();
+    if t.len() >= 2
+        && ((t.starts_with('"') && t.ends_with('"'))
+            || (t.starts_with('`') && t.ends_with('`'))
+            || (t.starts_with('[') && t.ends_with(']')))
+    {
+        return &t[1..t.len() - 1];
+    }
+    t
+}
+
+fn is_ident_word(s: &str) -> bool {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_alphabetic() || first == '_') && chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// Classifies a simple typed left/criteria expression as a column reference when it
+/// is `col` / `t.col` / `*`, otherwise keeps the raw SQL expression text.
+pub fn parse_simple_expr_ref(text: &str) -> ExprRef {
+    let t = text.trim();
+    if t == "*" {
+        return ExprRef::AllColumns(None);
+    }
+    let parts: Vec<&str> = t.split('.').collect();
+    if parts.len() == 1 {
+        let name = clean_ident_token(parts[0]);
+        if is_ident_word(name) {
+            return ExprRef::Column {
+                table: None,
+                name: name.to_string(),
+            };
+        }
+    } else if parts.len() == 2 {
+        let p0 = clean_ident_token(parts[0]);
+        let p1 = clean_ident_token(parts[1]);
+        if p1 == "*" && is_ident_word(p0) {
+            return ExprRef::AllColumns(Some(p0.to_string()));
+        }
+        if is_ident_word(p0) && is_ident_word(p1) {
+            return ExprRef::Column {
+                table: Some(p0.to_string()),
+                name: p1.to_string(),
+            };
+        }
+    }
+    ExprRef::Expr(t.to_string())
 }
 
 fn valid_fragment(text: &str, lex: Lex) -> bool {
@@ -951,34 +1051,154 @@ impl Layer {
             FromItem::Subquery { alias, .. } => *alias = trimmed.to_string(),
             FromItem::Expr { alias, .. } => *alias = new_alias,
         }
-        if old_eff != new_eff && !old_eff.is_empty() {
-            for j in &mut self.joins {
-                if j.left.eq_ignore_ascii_case(&old_eff) {
-                    j.left = new_eff.clone();
-                }
-                if j.right.eq_ignore_ascii_case(&old_eff) {
-                    j.right = new_eff.clone();
-                }
-                if let Some(JoinCondition::On(conds)) = &mut j.condition {
-                    for c in conds {
-                        c.left.rename_table(&old_eff, &new_eff);
-                    }
-                }
-            }
-            for s in &mut self.select {
-                s.expr.rename_table(&old_eff, &new_eff);
-            }
-            for c in self.where_conditions.iter_mut().chain(&mut self.having) {
-                c.left.rename_table(&old_eff, &new_eff);
-            }
-            for e in &mut self.group_by {
-                e.rename_table(&old_eff, &new_eff);
-            }
-            for (e, _) in &mut self.order_by {
-                e.rename_table(&old_eff, &new_eff);
-            }
+        if old_eff != new_eff {
+            self.cascade_rename(&old_eff, &new_eff);
         }
         true
+    }
+
+    fn cascade_rename(&mut self, old_eff: &str, new_eff: &str) {
+        if old_eff.is_empty() || old_eff == new_eff {
+            return;
+        }
+        for j in &mut self.joins {
+            if j.left.eq_ignore_ascii_case(old_eff) {
+                j.left = new_eff.to_string();
+            }
+            if j.right.eq_ignore_ascii_case(old_eff) {
+                j.right = new_eff.to_string();
+            }
+            if let Some(JoinCondition::On(conds)) = &mut j.condition {
+                for c in conds {
+                    c.left.rename_table(old_eff, new_eff);
+                }
+            }
+        }
+        for s in &mut self.select {
+            s.expr.rename_table(old_eff, new_eff);
+        }
+        for c in self.where_conditions.iter_mut().chain(&mut self.having) {
+            c.left.rename_table(old_eff, new_eff);
+        }
+        for e in &mut self.group_by {
+            e.rename_table(old_eff, new_eff);
+        }
+        for (e, _) in &mut self.order_by {
+            e.rename_table(old_eff, new_eff);
+        }
+    }
+
+    /// Wraps a FROM item into a `SELECT * FROM item` subquery keeping the outer
+    /// effective name so outer references stay valid (71 §4).
+    pub fn convert_to_subquery(&mut self, index: usize) -> bool {
+        let Some(item) = self.items.get(index).cloned() else {
+            return false;
+        };
+        if matches!(item, FromItem::Subquery { .. }) {
+            return false;
+        }
+        let alias = item.effective_name();
+        if alias.trim().is_empty() {
+            return false;
+        }
+        let mut inner_item = item;
+        if let FromItem::Table(t) = &mut inner_item {
+            t.alias = None;
+        }
+        let inner = SelectQuery {
+            root: Layer {
+                items: vec![inner_item],
+                select: vec![SelectItem::all_columns(None)],
+                ..Layer::default()
+            },
+        };
+        self.items[index] = FromItem::Subquery {
+            query: Box::new(inner),
+            alias,
+        };
+        true
+    }
+
+    /// Replaces a table card's table in FROM, keeping its alias (and cascading any
+    /// effective-name change), dropping selected fields that do not exist on the new
+    /// table; returns how many selected fields were dropped (71 §4).
+    pub fn replace_table(
+        &mut self,
+        index: usize,
+        new_table: TableRef,
+        valid_columns: &[String],
+    ) -> usize {
+        let Some(item) = self.items.get(index) else {
+            return 0;
+        };
+        if !matches!(item, FromItem::Table(_)) {
+            return 0;
+        }
+        let old_eff = item.effective_name();
+        let mut replacement = new_table;
+        if replacement.alias.is_none()
+            && let FromItem::Table(old_t) = item
+        {
+            replacement.alias = old_t.alias.clone();
+        }
+        self.items[index] = FromItem::Table(replacement);
+        let new_eff = self.items[index].effective_name();
+        self.cascade_rename(&old_eff, &new_eff);
+        let key = new_eff;
+        let before = self.select.len();
+        self.select.retain(|s| {
+            !(s.expr.refs_table(&key)
+                && matches!(&s.expr, ExprRef::Column { name, .. } if !valid_columns.iter().any(|c| c == name)))
+        });
+        before - self.select.len()
+    }
+
+    /// Switches a join between ON equality conditions and USING column list (71 §4).
+    pub fn toggle_join_on_using(&mut self, d: &dyn Dialect, right_key: &str) -> bool {
+        let Some(j) = self
+            .joins
+            .iter_mut()
+            .find(|j| j.right.eq_ignore_ascii_case(right_key))
+        else {
+            return false;
+        };
+        match &j.condition {
+            Some(JoinCondition::Using(cols)) if !cols.is_empty() => {
+                let left_t = j.left.clone();
+                let right_t = j.right.clone();
+                let conds = cols
+                    .iter()
+                    .map(|col| {
+                        Condition::eq(
+                            ExprRef::Column {
+                                table: Some(left_t.clone()),
+                                name: col.clone(),
+                            },
+                            format!("{}.{}", d.quote_ident(&right_t), d.quote_ident(col)),
+                        )
+                    })
+                    .collect();
+                j.condition = Some(JoinCondition::On(conds));
+                true
+            }
+            Some(JoinCondition::On(conds)) if !conds.is_empty() => {
+                let mut names = Vec::with_capacity(conds.len());
+                for c in conds {
+                    if c.not || c.op != Operator::Eq {
+                        return false;
+                    }
+                    let ExprRef::Column { name, .. } = &c.left else {
+                        return false;
+                    };
+                    if !names.contains(name) {
+                        names.push(name.clone());
+                    }
+                }
+                j.condition = Some(JoinCondition::Using(names));
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn is_column_selected(&self, table: &str, col: &str) -> bool {
@@ -1191,6 +1411,16 @@ impl Layer {
         }
         rebalance(&mut self.where_conditions);
         rebalance(&mut self.having);
+    }
+
+    pub fn rebalance_conditions_parens(&mut self) {
+        rebalance(&mut self.where_conditions);
+        rebalance(&mut self.having);
+        for j in &mut self.joins {
+            if let Some(JoinCondition::On(conds)) = &mut j.condition {
+                rebalance(conds);
+            }
+        }
     }
 
     pub fn remove_item(&mut self, index: usize) -> bool {

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use naviduck_sql::Dialect;
 use naviduck_util::diagram::Point;
 
-use super::model::{ExprRef, FromItem, Layer, SelectItem, SelectQuery};
+use super::model::{ExprRef, FromItem, Layer, Limit, SelectItem, SelectQuery};
 
 pub const CONN_VIEW_ID_BASE: u64 = 1_000_000;
 
@@ -77,6 +77,46 @@ impl ObjectMeta {
             .filter(|fk| fk.ref_table == target_table)
             .map(|fk| (fk.column.clone(), fk.ref_column.clone()))
             .collect()
+    }
+}
+
+/// Parses LIMIT and OFFSET input strings per 71 §4: empty both -> no clause; limit only ->
+/// `LIMIT n`; both -> `LIMIT n OFFSET m`; invalid (non-digit / overflow / offset-only)
+/// returns `None` clause so invalid input never reaches SQL, plus `true` invalid flag.
+pub fn parse_limit_inputs(limit_text: &str, offset_text: &str) -> (Option<Limit>, bool) {
+    let l = limit_text.trim();
+    let o = offset_text.trim();
+    let parse_num = |s: &str| -> Option<u64> {
+        if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+            s.parse::<u64>().ok()
+        } else {
+            None
+        }
+    };
+    if l.is_empty() && o.is_empty() {
+        return (None, false);
+    }
+    let Some(limit) = parse_num(l) else {
+        return (None, true);
+    };
+    if o.is_empty() {
+        return (
+            Some(Limit {
+                limit: Some(limit),
+                offset: None,
+            }),
+            false,
+        );
+    }
+    match parse_num(o) {
+        Some(offset) => (
+            Some(Limit {
+                limit: Some(limit),
+                offset: Some(offset),
+            }),
+            false,
+        ),
+        None => (None, true),
     }
 }
 
@@ -165,6 +205,48 @@ impl BuilderSession {
         layer
     }
 
+    /// SQL model used for execution and editor text: tables missing from a loaded
+    /// catalog are omitted together with their cascading joins, fields and conditions
+    /// (71 §5), while `self.query` keeps the card visible for inspection/removal.
+    pub fn sql_query(&self) -> SelectQuery {
+        if !self.catalog_loaded {
+            return self.query.clone();
+        }
+        let mut out = self.query.clone();
+        fn strip(layer: &mut Layer, objects: &[ObjectMeta]) {
+            let missing: Vec<usize> = layer
+                .items
+                .iter()
+                .enumerate()
+                .filter_map(|(ix, item)| match item {
+                    FromItem::Table(t) => {
+                        let present = objects.iter().any(|o| {
+                            o.name == t.name
+                                && (t.schema.is_none()
+                                    || o.schema.as_deref() == t.schema.as_deref())
+                        });
+                        if present { None } else { Some(ix) }
+                    }
+                    _ => None,
+                })
+                .collect();
+            for ix in missing.into_iter().rev() {
+                layer.remove_item(ix);
+            }
+            for item in &mut layer.items {
+                if let FromItem::Subquery { query, .. } = item {
+                    strip(&mut query.root, objects);
+                }
+            }
+        }
+        strip(&mut out.root, &self.objects);
+        out
+    }
+
+    pub fn sql_is_runnable(&self, d: &dyn Dialect) -> bool {
+        self.sql_query().is_runnable(d)
+    }
+
     pub fn with_current_layer_mut<R>(&mut self, f: impl FnOnce(&mut Layer) -> R) -> R {
         fn go<R, F: FnOnce(&mut Layer) -> R>(layer: &mut Layer, path: &[usize], f: F) -> R {
             let Some((&ix, rest)) = path.split_first() else {
@@ -191,6 +273,42 @@ impl BuilderSession {
         while self.breadcrumb().len() < self.layer_path.len() + 1 {
             self.layer_path.pop();
         }
+    }
+
+    pub fn with_layer_mut_at<R>(
+        &mut self,
+        path: &[usize],
+        f: impl FnOnce(&mut Layer) -> R,
+    ) -> Option<R> {
+        fn go<R, F: FnOnce(&mut Layer) -> R>(
+            layer: &mut Layer,
+            path: &[usize],
+            f: Option<F>,
+        ) -> Option<R> {
+            let Some((&ix, rest)) = path.split_first() else {
+                return f.map(|func| func(layer));
+            };
+            match layer.items.get_mut(ix) {
+                Some(FromItem::Subquery { query, .. }) => go(&mut query.root, rest, f),
+                _ => None,
+            }
+        }
+        go(&mut self.query.root, path, Some(f))
+    }
+
+    /// Formatted SQL of the current subquery layer taken from the canonical model
+    /// (`layer_path` indices always address `self.query`, unaffected by missing-table stripping).
+    pub fn current_layer_preview_sql(&self, d: &dyn Dialect) -> String {
+        fn layer_at<'a>(mut layer: &'a Layer, path: &[usize]) -> &'a Layer {
+            for &ix in path {
+                match layer.items.get(ix) {
+                    Some(FromItem::Subquery { query, .. }) => layer = &query.root,
+                    _ => return layer,
+                }
+            }
+            layer
+        }
+        layer_at(&self.query.root, &self.layer_path).to_sql(d)
     }
 
     pub fn breadcrumb(&self) -> Vec<Option<String>> {
@@ -581,5 +699,141 @@ mod tests {
         let mut cols = vec![FieldInfo::new("p1", "INT"), FieldInfo::new("z", "INT")];
         mark_fk_flags(&mut cols, &child_meta().foreign_keys);
         assert!(cols[0].is_fk && !cols[1].is_fk);
+    }
+
+    #[test]
+    fn limit_input_parser_and_missing_table_sql_omission() {
+        assert_eq!(parse_limit_inputs("", ""), (None, false));
+        assert_eq!(
+            parse_limit_inputs("10", ""),
+            (
+                Some(Limit {
+                    limit: Some(10),
+                    offset: None
+                }),
+                false
+            )
+        );
+        assert_eq!(
+            parse_limit_inputs("10", "5"),
+            (
+                Some(Limit {
+                    limit: Some(10),
+                    offset: Some(5)
+                }),
+                false
+            )
+        );
+        for (l, o) in [
+            ("", "5"),
+            ("-1", ""),
+            ("abc", ""),
+            ("999999999999999999999999", ""),
+            ("10", "-2"),
+        ] {
+            let (limit, invalid) = parse_limit_inputs(l, o);
+            assert_eq!(limit, None, "invalid input writes no limit: {l}/{o}");
+            assert!(invalid);
+        }
+
+        let d = naviduck_mysql::MysqlDialect;
+        let tbl = |name: &str| {
+            FromItem::Table(crate::builder::model::TableRef {
+                database: None,
+                schema: None,
+                name: name.into(),
+                alias: None,
+            })
+        };
+        let mut s = BuilderSession::new(SelectQuery::default());
+        s.query.root.items.push(tbl("kept"));
+        s.query.root.items.push(tbl("gone_table"));
+        s.query
+            .root
+            .select
+            .push(crate::builder::model::SelectItem::column(
+                Some("kept"),
+                "id",
+            ));
+        s.query
+            .root
+            .select
+            .push(crate::builder::model::SelectItem::column(
+                Some("gone_table"),
+                "name",
+            ));
+        s.query.root.joins.push(crate::builder::model::Join {
+            left: "kept".into(),
+            right: "gone_table".into(),
+            kind: crate::builder::model::JoinKind::Inner,
+            condition: Some(crate::builder::model::JoinCondition::On(vec![
+                crate::builder::model::Condition::eq(
+                    ExprRef::Column {
+                        table: Some("kept".into()),
+                        name: "id".into(),
+                    },
+                    "1",
+                ),
+            ])),
+        });
+        // Catalog not loaded yet -> keeps both items.
+        assert_eq!(s.sql_query().root.items.len(), 2);
+        s.objects = vec![ObjectMeta::stub("kept", false, None, None)];
+        s.catalog_loaded = true;
+        let sql_q = s.sql_query();
+        assert_eq!(
+            sql_q.root.items.len(),
+            1,
+            "missing table omitted from SQL model"
+        );
+        assert!(sql_q.root.joins.is_empty(), "join to missing table removed");
+        assert_eq!(
+            sql_q.root.select.len(),
+            1,
+            "fields of missing table removed"
+        );
+        assert_eq!(
+            s.query.root.items.len(),
+            2,
+            "in-memory cards still show missing item for removal"
+        );
+        assert!(s.sql_is_runnable(&d), "{:?}", sql_q.problems(&d));
+    }
+
+    #[test]
+    fn current_layer_preview_ignores_missing_table_index_shift() {
+        let d = naviduck_mysql::MysqlDialect;
+        let tbl = |name: &str| {
+            FromItem::Table(crate::builder::model::TableRef {
+                database: None,
+                schema: None,
+                name: name.into(),
+                alias: None,
+            })
+        };
+        let mut inner_q = SelectQuery {
+            root: crate::builder::model::Layer {
+                items: vec![tbl("child")],
+                select: vec![crate::builder::model::SelectItem::column(None, "id")],
+                ..crate::builder::model::Layer::default()
+            },
+        };
+        inner_q.root.select[0] = crate::builder::model::SelectItem::column(Some("child"), "id");
+        let mut s = BuilderSession::new(SelectQuery::default());
+        // Missing table first, then subquery at original index 1 -> after stripping index becomes 0.
+        s.query.root.items.push(tbl("missing_first"));
+        s.query.root.items.push(FromItem::Subquery {
+            query: Box::new(inner_q),
+            alias: "sq".into(),
+        });
+        s.objects = vec![ObjectMeta::stub("child", false, None, None)];
+        s.catalog_loaded = true;
+        s.layer_path = vec![1];
+        assert!(s.sql_query().root.items.len() == 1);
+        let prev = s.current_layer_preview_sql(&d);
+        assert!(
+            prev.contains("child") && !prev.contains("sq"),
+            "preview targets real subquery layer: {prev}"
+        );
     }
 }

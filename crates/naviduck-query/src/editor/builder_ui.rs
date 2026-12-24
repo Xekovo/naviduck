@@ -4,9 +4,10 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel, v_resizable};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::{
     App, ClipboardItem, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -81,14 +82,17 @@ impl QueryEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(session) = self.builder.as_mut() {
-            session.query = q.clone();
-            session.clamp_layer_path();
-        } else {
+        if self.builder.is_none() {
             self.builder = Some(BuilderSession::new(q.clone()));
         }
+        let sql_model = {
+            let session = self.builder.as_mut().unwrap();
+            session.query = q;
+            session.clamp_layer_path();
+            session.sql_query()
+        };
         if let Some(d) = self.dialect(cx) {
-            let sql = q.to_sql(d.as_ref());
+            let sql = sql_model.to_sql(d.as_ref());
             self.write_builder_text(&sql, window, cx);
         }
         self.publish_builder_menu(cx);
@@ -101,7 +105,7 @@ impl QueryEditor {
             None => false,
             Some(session) => !self
                 .dialect(cx)
-                .is_some_and(|d| session.query.is_runnable(d.as_ref())),
+                .is_some_and(|d| session.sql_is_runnable(d.as_ref())),
         }
     }
 
@@ -241,7 +245,11 @@ impl QueryEditor {
         });
     }
 
-    pub(crate) fn render_sql_area(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    pub(crate) fn render_sql_area(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         if self.builder.is_some() {
             div()
                 .relative()
@@ -270,7 +278,7 @@ impl QueryEditor {
                                     this.editor.update(cx, |e, cx| e.focus(window, cx));
                                     window.dispatch_action(Box::new(Redo), cx);
                                 }))
-                                .child(self.render_builder_pane(cx)),
+                                .child(self.render_builder_pane(window, cx)),
                         ),
                 )
                 .into_any_element()
@@ -279,7 +287,46 @@ impl QueryEditor {
         }
     }
 
-    pub(crate) fn render_builder_pane(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    /// Returns `(no_preview, text)` for the right-hand read-only SQL preview pane.
+    /// Only affects the preview; editor SQL text always holds the full generated query.
+    pub fn builder_preview_text(&self, cx: &App) -> (bool, String) {
+        let Some(b) = self.builder.as_ref() else {
+            return (true, t!("query.builder_no_preview").to_string());
+        };
+        let any_current_item = b.current_layer().items.iter().any(|item| match item {
+            crate::builder::FromItem::Table(t) => {
+                !b.catalog_loaded
+                    || b.objects.iter().any(|o| {
+                        o.name == t.name
+                            && (t.schema.is_none() || o.schema.as_deref() == t.schema.as_deref())
+                    })
+            }
+            _ => true,
+        });
+        if !any_current_item {
+            return (true, t!("query.builder_no_preview").to_string());
+        }
+        let Some(d) = self.dialect(cx) else {
+            return (true, t!("query.builder_no_preview").to_string());
+        };
+        let only_current = self
+            .builder_ui
+            .as_ref()
+            .is_some_and(|h| h.only_current_layer);
+        let sql = if only_current && !b.layer_path.is_empty() {
+            // Take indices from canonical model so stripping missing tables cannot shift path.
+            b.current_layer_preview_sql(d.as_ref())
+        } else {
+            b.sql_query().to_sql(d.as_ref())
+        };
+        (false, sql)
+    }
+
+    pub(crate) fn render_builder_pane(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let p = palette(cx);
         // raw-px: rem base for converting Pt tokens to pixels
         let rem_px = px(tokens::BASE_PT);
@@ -341,45 +388,105 @@ impl QueryEditor {
             );
         }
 
-        let sql_text = self
+        let only_current = self
+            .builder_ui
+            .as_ref()
+            .is_some_and(|h| h.only_current_layer);
+        let in_subquery = self
             .builder
             .as_ref()
-            .and_then(|b| {
-                self.dialect(cx)
-                    .map(|d| b.query.preview_sql(&b.layer_path, d.as_ref(), false))
-            })
-            .unwrap_or_default();
+            .is_some_and(|b| !b.layer_path.is_empty());
+        let (no_preview, sql_text) = self.builder_preview_text(cx);
         let mono_family = cx.theme().mono_font_family.clone();
         let font_pt = self.font_pt(cx);
+        let this_entity = cx.entity();
 
-        let criteria = self.render_builder_criteria_summary(cx);
-        let graph_header = self.render_builder_graph_header(cx);
-        let sql_header = h_flex()
-            .h(tokens::builder::PANE_HEADER_HEIGHT.rems())
-            .px_2()
-            .gap_1()
+        let mut sql_col = v_flex()
+            .size_full()
             .min_w_0()
-            .items_center()
-            .overflow_hidden()
-            .border_b_1()
-            .border_color(p.separator)
-            .child(div().flex_1().min_w_0().text_sm().child(truncated(
-                "builder-sql-title",
-                t!("query.builder_sql_preview_title").to_string(),
-            )))
+            .min_h_0()
+            .bg(p.control_bg)
             .child(
-                gpui_kit::component::button::Button::new("builder-copy-sql")
-                    .xsmall()
-                    .ghost()
-                    .flex_none()
-                    .label(t!("query.copy").to_string())
-                    .on_click({
-                        let sql_text = sql_text.clone();
-                        move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(sql_text.clone()));
-                        }
-                    }),
+                h_flex()
+                    .h(tokens::builder::PANE_HEADER_HEIGHT.rems())
+                    .px_2()
+                    .gap_1()
+                    .min_w_0()
+                    .items_center()
+                    .border_b_1()
+                    .border_color(p.separator)
+                    .child(div().flex_1().min_w_0().text_sm().child(truncated(
+                        "builder-sql-title",
+                        t!("query.builder_sql_preview_title").to_string(),
+                    )))
+                    .child(
+                        gpui_kit::component::button::Button::new("builder-copy-sql")
+                            .xsmall()
+                            .ghost()
+                            .flex_none()
+                            .label(t!("query.copy").to_string())
+                            .disabled(no_preview)
+                            .on_click({
+                                let copy_text = if no_preview {
+                                    String::new()
+                                } else {
+                                    sql_text.clone()
+                                };
+                                move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        copy_text.clone(),
+                                    ));
+                                }
+                            }),
+                    ),
             );
+        if in_subquery {
+            sql_col = sql_col.child(
+                h_flex()
+                    .min_h(tokens::builder::PREVIEW_SWITCH_HEIGHT.rems())
+                    .w_full()
+                    .px_2()
+                    .items_center()
+                    .child(
+                        Checkbox::new("builder-only-current-layer")
+                            .xsmall()
+                            .label(t!("query.builder_only_current_layer").to_string())
+                            .checked(only_current)
+                            .on_click(move |_, _, cx| {
+                                this_entity.update(cx, |this, cx| {
+                                    if let Some(h) = this.builder_ui.as_mut() {
+                                        h.only_current_layer = !h.only_current_layer;
+                                    }
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+            );
+        }
+        let preview_content = sql_text;
+        sql_col = sql_col.child(
+            div()
+                .id("builder-sql-preview")
+                .w_full()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p_2()
+                .font_family(mono_family)
+                // raw-px: preview font size follows editor font pt setting
+                .text_size(px(font_pt))
+                .text_color(p.label)
+                .child(preview_content),
+        );
+
+        let criteria_box = div()
+            .w_full()
+            .h_full()
+            .flex_none()
+            .border_t_1()
+            .border_color(p.separator)
+            .child(self.render_builder_criteria_pane(window, cx));
 
         h_resizable("query-builder-three-panes")
             .child(
@@ -390,41 +497,27 @@ impl QueryEditor {
             )
             .child(
                 resizable_panel().child(
-                    v_flex()
-                        .size_full()
-                        .min_w_0()
-                        .min_h_0()
-                        .bg(p.control_bg)
-                        .child(graph_header)
-                        .child(graph)
-                        .child(criteria),
-                ),
-            )
-            .child(
-                resizable_panel().size(sql_w).flex_none().child(
-                    v_flex()
-                        .size_full()
-                        .min_w_0()
-                        .min_h_0()
-                        .bg(p.control_bg)
-                        .child(sql_header)
+                    v_resizable("query-builder-center")
                         .child(
-                            div()
-                                .id("builder-sql-preview")
-                                .w_full()
-                                .flex_1()
-                                .min_w_0()
-                                .min_h_0()
-                                .overflow_y_scroll()
-                                .p_2()
-                                .font_family(mono_family)
-                                // raw-px: preview font size follows editor font pt setting
-                                .text_size(px(font_pt))
-                                .text_color(p.label)
-                                .child(sql_text),
+                            resizable_panel().child(
+                                v_flex()
+                                    .size_full()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .bg(p.control_bg)
+                                    .child(self.render_builder_graph_header(cx))
+                                    .child(graph),
+                            ),
+                        )
+                        .child(
+                            resizable_panel()
+                                .size(tokens::builder::CRITERIA_HEIGHT.to_pixels(rem_px))
+                                .flex_none()
+                                .child(criteria_box),
                         ),
                 ),
             )
+            .child(resizable_panel().size(sql_w).flex_none().child(sql_col))
             .into_any_element()
     }
 }
