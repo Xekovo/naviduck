@@ -150,16 +150,66 @@ async fn suite(db: &Database) {
     dump_and_restore(db).await;
     script_transactions(db).await;
     wizard::round_trip(db).await;
-    data_transfer::round_trip_database(
-        db.session().await,
-        db.session().await,
-        db.dialect.clone(),
-        db.dialect.clone(),
-        db.scope.clone(),
-        db.scope.clone(),
-    )
-    .await;
+    transfer_round_trip(db).await;
     lost_connection(db).await;
+}
+
+async fn transfer_round_trip(db: &Database) {
+    let target_name = format!("{}_dt", db.scope.database);
+    let mut dst_params = db.params.clone();
+    dst_params.database = Some(target_name.clone());
+    let dst = Database {
+        driver: db.driver.clone(),
+        params: dst_params,
+        dialect: db.dialect.clone(),
+        scope: Scope::new("live_dst", &target_name, db.scope.schema.clone()),
+        dir: db.dir.join("dt"),
+    };
+    dst.database_op("CREATE").await;
+    let result = AssertUnwindSafe(async {
+        data_transfer::round_trip_database(
+            db.session().await,
+            dst.session().await,
+            db.dialect.clone(),
+            dst.dialect.clone(),
+            db.scope.clone(),
+            dst.scope.clone(),
+        )
+        .await;
+
+        assert_eq!(
+            dst.query("SELECT COUNT(*) FROM items").await,
+            [vec![Some("100000".into())]]
+        );
+        assert_eq!(
+            dst.query("SELECT n FROM item_view ORDER BY id").await,
+            [vec![Some("8".into())], vec![Some("9".into())]]
+        );
+        assert_eq!(
+            dst.query("SELECT COUNT(*) FROM z_owner").await,
+            [vec![Some("3".into())]]
+        );
+        let mut session = dst.session().await.lock().await.take().unwrap();
+        let mut fk_counts = Vec::new();
+        for table in ["a_item", "z_owner"] {
+            let keys = session
+                .relational()
+                .unwrap()
+                .foreign_keys(&dst.scope, table)
+                .await;
+            fk_counts.push((table, keys.map(|k| k.len())));
+        }
+        session.close().await.unwrap();
+        for (table, count) in fk_counts {
+            assert_eq!(count.unwrap(), 1, "missing FK on {table}");
+        }
+    })
+    .catch_unwind()
+    .await;
+    dst.database_op("DROP").await;
+    if let Err(err) = result {
+        std::panic::resume_unwind(err);
+    }
 }
 
 async fn dump_and_restore(db: &Database) {

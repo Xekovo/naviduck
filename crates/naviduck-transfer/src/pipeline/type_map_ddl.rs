@@ -13,6 +13,7 @@ use naviduck_util::type_map::map_column_type;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PreparedTableDdl {
     pub pre_data: Vec<String>,
+    pub post_data_constraints: Vec<String>,
     pub post_data: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -116,10 +117,29 @@ pub fn build_table_transfer_ddl(
         }
 
         // Prune constraints using `table_design::parse_entry` (no ad-hoc SQL scanner).
+        // When the target dialect cannot disable FK checks during bulk load (e.g. PostgreSQL)
+        // and supports ALTER TABLE ADD CONSTRAINT, defer FKs until after all tables and rows load.
+        let defer_fks = adv.include_foreign_keys
+            && target_dialect.import_fk_check_sql().is_none()
+            && !target_dialect.features().rebuilds_tables;
+        let mut deferred_fks = Vec::new();
+        let target_qualified = target_dialect.qualified(target_scope, target_name);
         design.constraints.retain(|entry_sql| {
             match parse_entry(entry_sql, source_dialect).map(|e| e.kind) {
                 Some(EntryKind::Primary) => true,
-                Some(EntryKind::ForeignKey) => adv.include_foreign_keys,
+                Some(EntryKind::ForeignKey) => {
+                    if !adv.include_foreign_keys {
+                        false
+                    } else if defer_fks {
+                        deferred_fks.push(format!(
+                            "ALTER TABLE {target_qualified} ADD {}",
+                            entry_sql.trim()
+                        ));
+                        false
+                    } else {
+                        true
+                    }
+                }
                 Some(EntryKind::Unique) => adv.include_uniques,
                 Some(EntryKind::Check) => adv.include_checks,
                 Some(EntryKind::Exclude) => {
@@ -151,6 +171,7 @@ pub fn build_table_transfer_ddl(
 
         match plan(target_dialect, target_scope, None, &design) {
             Ok(stmts) => {
+                out.post_data_constraints = deferred_fks;
                 for stmt in stmts {
                     let upper = stmt.trim_start().to_ascii_uppercase();
                     if upper.starts_with("CREATE TRIGGER ")
@@ -446,5 +467,99 @@ mod tests {
         assert!(res.pre_data[0].contains("\"id\" bigint NOT NULL"));
         assert!(res.pre_data[0].contains("\"status\" character varying(32)"));
         assert!(res.warnings.len() >= 3);
+    }
+
+    #[test]
+    fn defers_foreign_keys_when_target_dialect_cannot_disable_fk_checks() {
+        let pg = PostgresDialect;
+        let pg_scope = Scope::new("c", "app", Some("public".into()));
+        let mut design = TableDesign::blank(&pg);
+        design.name = "a_item".into();
+        design
+            .constraints
+            .push("CONSTRAINT \"item_owner\" FOREIGN KEY (owner_id) REFERENCES z_owner(id)".into());
+        let cols = vec![ColumnInfo {
+            name: "id".into(),
+            type_name: "integer".into(),
+            nullable: false,
+            primary_key: true,
+            default: None,
+            comment: None,
+        }];
+        let fields = vec![FieldMapItem {
+            source_name: "id".into(),
+            target_name: "id".into(),
+            type_name: "integer".into(),
+            included: true,
+        }];
+        let adv = TransferAdvancedOptions::default();
+
+        let pg_ddl = build_table_transfer_ddl(
+            &pg,
+            &pg,
+            &pg_scope,
+            "a_item",
+            "a_item",
+            &cols,
+            &fields,
+            Some(&design),
+            None,
+            true,
+            &adv,
+        );
+        assert!(!pg_ddl.pre_data[0].contains("FOREIGN KEY"));
+        assert_eq!(
+            pg_ddl.post_data_constraints,
+            vec![
+                "ALTER TABLE \"public\".\"a_item\" ADD CONSTRAINT \"item_owner\" FOREIGN KEY (owner_id) REFERENCES z_owner(id)"
+            ]
+        );
+
+        let my = MysqlDialect;
+        let my_scope = Scope::new("c", "app", None);
+        let mut my_design = TableDesign::blank(&my);
+        my_design.name = "a_item".into();
+        my_design.constraints.push(
+            "CONSTRAINT `item_owner` FOREIGN KEY (`owner_id`) REFERENCES `z_owner` (`id`)".into(),
+        );
+        let my_ddl = build_table_transfer_ddl(
+            &my,
+            &my,
+            &my_scope,
+            "a_item",
+            "a_item",
+            &cols,
+            &fields,
+            Some(&my_design),
+            None,
+            true,
+            &adv,
+        );
+        assert!(my_ddl.pre_data[0].contains("FOREIGN KEY"));
+        assert!(my_ddl.post_data_constraints.is_empty());
+
+        let sq = SqliteDialect;
+        let sq_scope = Scope::new("c", "main", None);
+        let mut sq_design = TableDesign::blank(&sq);
+        sq_design.name = "a_item".into();
+        sq_design.constraints.push(
+            "CONSTRAINT \"item_owner\" FOREIGN KEY (\"owner_id\") REFERENCES \"z_owner\" (\"id\")"
+                .into(),
+        );
+        let sq_ddl = build_table_transfer_ddl(
+            &sq,
+            &sq,
+            &sq_scope,
+            "a_item",
+            "a_item",
+            &cols,
+            &fields,
+            Some(&sq_design),
+            None,
+            true,
+            &adv,
+        );
+        assert!(sq_ddl.pre_data[0].contains("FOREIGN KEY"));
+        assert!(sq_ddl.post_data_constraints.is_empty());
     }
 }

@@ -651,6 +651,7 @@ async fn run_connection_transfer(
         .await;
     }
 
+    let mut post_data_constraints: Vec<String> = Vec::new();
     let mut post_data_triggers: Vec<String> = Vec::new();
     let mut dropped_targets: BTreeSet<String> = BTreeSet::new();
 
@@ -828,6 +829,7 @@ async fn run_connection_transfer(
                 report.warnings.push(w.clone());
                 on_event(TransferEvent::Warning(w));
             }
+            post_data_constraints.extend(prep.post_data_constraints);
             post_data_triggers.extend(prep.post_data);
 
             for ddl_sql in prep.pre_data {
@@ -1216,7 +1218,31 @@ async fn run_connection_transfer(
         });
     }
 
-    // Step 4: Post-data triggers.
+    // Step 4: Post-data foreign key constraints and triggers.
+    if !report.cancelled && report.fatal_error.is_none() {
+        for fk_sql in post_data_constraints {
+            let res = sessions::run_on(dst_session.clone(), move |rel| {
+                async move { rel.execute(&fk_sql).await }.boxed()
+            })
+            .await;
+            if let Ok(Err(err)) = res {
+                report.errors += 1;
+                on_event(TransferEvent::LogLine(format!(
+                    "ERROR adding foreign key: {err}"
+                )));
+                if single_tx
+                    || err.is_session_lost()
+                    || err.is_outcome_unknown()
+                    || !adv.continue_on_error
+                {
+                    report.outcome_unknown = err.is_outcome_unknown();
+                    report.fatal_error = Some(err.to_string());
+                    break;
+                }
+            }
+        }
+    }
+
     if !report.cancelled && report.fatal_error.is_none() {
         for trig_sql in post_data_triggers {
             let res = sessions::run_on(dst_session.clone(), move |rel| {
@@ -1431,6 +1457,7 @@ async fn run_file_transfer(
         let _ = writer.write_str(&format!("{};\n", file_dialect.begin_transaction()));
     }
 
+    let mut post_data_constraints: Vec<String> = Vec::new();
     let mut post_data_triggers: Vec<String> = Vec::new();
 
     if adv.drop_before_create {
@@ -1518,6 +1545,7 @@ async fn run_file_transfer(
                     return;
                 }
             }
+            post_data_constraints.extend(prep.post_data_constraints);
             post_data_triggers.extend(prep.post_data);
         }
 
@@ -1703,6 +1731,13 @@ async fn run_file_transfer(
     }
 
     if !report.cancelled && report.fatal_error.is_none() {
+        for fk_sql in post_data_constraints {
+            let block = format_ddl_block(&fk_sql, ObjectKind::Table, file_dialect);
+            if let Err(err) = writer.write_str(&block) {
+                report.fatal_error = Some(err.to_string());
+                return;
+            }
+        }
         for trig_sql in post_data_triggers {
             let block = format_ddl_block(&trig_sql, ObjectKind::Trigger, file_dialect);
             if let Err(err) = writer.write_str(&block) {

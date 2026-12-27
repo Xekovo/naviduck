@@ -52,6 +52,8 @@ pub(super) async fn round_trip_database(
     .await;
     assert!(report.fatal_error.is_none(), "{report:?}");
     assert!(!report.cancelled);
+    assert_eq!(report.errors, 0, "{report:?}");
+    assert_eq!(report.objects_done, report.objects_total, "{report:?}");
 }
 
 #[test]
