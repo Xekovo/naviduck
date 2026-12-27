@@ -378,6 +378,41 @@ pub struct OpenImportWizard {
     pub paths: Vec<std::path::PathBuf>,
 }
 
+// Data Transfer, Synchronization, and Data Dictionary (M8).
+
+/// Opens the 3-step Data Transfer window (`F-XFER-001`, `⇧⌘T`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenDataTransfer {
+    pub source: Option<naviduck_model::object::Scope>,
+    pub target: Option<naviduck_model::object::Scope>,
+    /// Pre-checked source table/view names (from table context menu or drag-drop).
+    pub objects: Vec<String>,
+}
+
+/// Opens the 4-step Data Synchronization window (`F-XFER-002`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenDataSync {
+    pub source: Option<naviduck_model::object::Scope>,
+    pub target: Option<naviduck_model::object::Scope>,
+}
+
+/// Opens the 3-step Structure Synchronization window (`F-XFER-003`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenStructureSync {
+    pub source: Option<naviduck_model::object::Scope>,
+    pub target: Option<naviduck_model::object::Scope>,
+}
+
+/// Opens the 5-step Data Dictionary window (`F-TOOL-004`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = naviduck, no_json)]
+pub struct OpenDataDictionary {
+    pub scope: Option<naviduck_model::object::Scope>,
+}
+
 /// Opens a specific external `.sql` file directly in a new query editor tab.
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = query, no_json)]

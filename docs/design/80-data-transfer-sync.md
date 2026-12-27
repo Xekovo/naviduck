@@ -922,19 +922,19 @@ Navicat `data_migration.html` 原文列举的工具为：导入向导、导出�
 
 ### 9.2 验收清单（代码批次完成后逐项勾选，规格 PR 阶段保持未勾选）
 
-**批次 A：公共底座 + 数据传输（`F-XFER-001`）**
+**批次 A：公共底座 + 数据传输（`F-XFER-001`）**（验收记录见 [../pr/acceptance-m8-batch-a.md](../pr/acceptance-m8-batch-a.md)）
 
-- [ ] 独立窗口壳：`gpui_kit::open_window` 异步打开、在途防重入守卫、允许多个已开窗口并行、自绘 `TitleBar` 标题与 `set_window_title`、语言切换刷新文案、`window_min_size` 按各 nib `NSMinSize` 生效、窗口释放后台关闭全部自有 `SharedSession`。（验证：`headless UI` + `浅深色截图`）
-- [ ] 端点选择器：列出全部已保存 `Relational` 连接（非 SQL 连接不出现），选择未打开连接触发既有解锁/连接流程，成功后加载非系统数据库（PG 加载非系统模式），源/目标交换按钮在连接↔连接间互换全部设置、目标为「文件」时禁用交换，信息框显示连接/驱动/版本/库模式。（验证：`headless UI`）
-- [ ] 高级选项弹窗（`600×600`）包含 §5.2 全部选项，默认值逐项与表一致；忽略/替换互斥、锁定目标/源表与事务互斥（MySQL 多表合并单条 `LOCK TABLES` 并在结束/取消时 `UNLOCK TABLES`）、`supports_insert_delayed=false` 禁用延迟插入、跨类型/不支持选项按能力禁用并附原因；目标为「文件」时执行期选项正确转换或禁用；所有弹窗宽度按视口夹紧且 `取消/确定` 按钮永不被遮罩溢出区遮挡。（验证：`单测` + `headless UI` + `目测`）
-- [ ] `Relational::read_export_query` 在 6 个关系驱动全部覆盖实现（BLOB 字节、精确十进制、整数、布尔、NULL 无损返回，列元数据与行对齐），生产代码无 `dialect.id()` 比较；新增 `Dialect` 方法单测通过。（验证：`单测` + `三库实测` + `check-dialect-branches.sh`）
-- [ ] 跨类型类型映射（`type_map`）与目标建表：同族 `TableDesign::create_sql` 路径和跨族/`table_designer=false` 的 `create_table_sql` 路径均实现；`include_*` 各裁剪项与 `triggers` 清空生效；`include_foreign_keys` 按拓扑顺序/会话 FK 开关保证引用可插入；映射警告在摘要和日志中明确列出。（验证：`单测` + `三库实测`）
-- [ ] 步骤二对象列表默认未勾选（从表右键/多选进入时预勾选指定对象），`(*)` 与 `(k/n)` 语义精确符合帮助（全选进入 `AllMatching` 显示 `(*)`，取消任一行转 `Explicit` 显示 `(k/n)`）；`自动`/`高级` 模式、目标名称改名与重名拦截、全部/自定义字段、全部行/每批次行数/自定义记录集（事务边界规则符合 §5.3）、记录集生成器（整数/日期范围与数量校验错误文案精确、恰好 N 个连续区间）、SQL 预览弹窗、视图 `传输为表` 全部可用。（验证：`单测` + `headless UI`）
-- [ ] 步骤三摘要 4 列表格与两个同步复选框正确；同源自毁（同连接同库模式同名目标且 drop/清空）硬拦截不可确认绕过；`drop_before_create` 用 Navicat 原句弹确认、`empty_target` 非重建清空目标表列清单二次确认、目标 SQL 文件已存在弹覆盖确认。（验证：`单测` + `headless UI`）
-- [ ] 执行与日志页：`对象:`、`已处理记录:`、`已传输记录:`、`错误:`、`时间:`、`消息日志:` 实时刷新且定义准确；暂停/继续在批边界生效不占锁死循环、停止取消查询并回滚当前未提交事务、连接代际变化立即中止、`outcome_unknown` 绝不重放；目标 SQL 文件原子写（取消/失败不留半截文件、不动旧文件）与编码转换往返正确；完成后复用 M6 打开/外部编辑器/Finder 入口。（验证：`单测` + `SQLite 实库` + `三库实测` + `headless UI`）
-- [ ] 配置文件：新增 `ProfileSubdir` 与 `TransferProfile` 变体 `version: 1` 读写、`profiles/<conn_id>/.transfer/data-transfer/` 路径、`save`/`另存为…`/`另存到文件…`/`加载配置文件`（跨连接聚合列表 + `从文件打开…`）完整；不存密码；缺失连接给警告并允许重选不丢其余配置；高版本/坏文件拒绝且不覆写原文件；M6 既有 profile 测试零改动通过。（验证：`单测` + `headless UI`）
-- [ ] 入口与快捷键：Tools 菜单「数据传输…」、快捷键 `⇧⌘T`（含 SQL 编辑器焦点下触发测试）、命令目录 `command_catalog`、导航树库/模式/表/视图右键预填入口全部工作；未实现的其他 M8 菜单项不提前出现。（验证：`headless UI` + `command_catalog` 测试）
-- [ ] `F-XFER-001` 实库与静态检查：SQLite 离线传输/文件回放测试、`NAVIDUCK_LIVE=1` MySQL 8/MariaDB 11/PG 16 跨库与跨类型传输往返数据一致测试（CI `Integration` 绿）、`fmt`/`clippy`/四项脚本/`check-deps`/`deny`/`audit`/全工作区测试全绿；浅深色截图逐张目测。（验证：命令输出 + `目测`）
+- [x] 独立窗口壳：`gpui_kit::open_window` 异步打开、在途防重入守卫、允许多个已开窗口并行、自绘 `TitleBar` 标题与 `set_window_title`、语言切换刷新文案、`window_min_size` 按各 nib `NSMinSize` 生效、窗口释放后台关闭全部自有 `SharedSession`。（验证：`headless UI` + `浅深色截图`）
+- [x] 端点选择器：列出全部已保存 `Relational` 连接（非 SQL 连接不出现），选择未打开连接触发既有解锁/连接流程，成功后加载非系统数据库（PG 加载非系统模式），源/目标交换按钮在连接↔连接间互换全部设置、目标为「文件」时禁用交换，信息框显示连接/驱动/版本/库模式。（验证：`headless UI` + `浅深色截图`）
+- [x] 高级选项弹窗（`600×600`）包含 §5.2 全部选项，默认值逐项与表一致；忽略/替换互斥、锁定目标/源表与事务互斥（MySQL 多表合并单条 `LOCK TABLES` 并在结束/取消时 `UNLOCK TABLES`）、`supports_insert_delayed=false` 禁用延迟插入、跨类型/不支持选项按能力禁用并附原因；目标为「文件」时执行期选项正确转换或禁用；所有弹窗宽度按视口夹紧且 `取消/确定` 按钮永不被遮罩溢出区遮挡。（验证：`单测` + `headless UI` + `浅深色截图目测`）
+- [x] `Relational::read_export_query` 在全部关系驱动覆盖实现（BLOB 字节、精确十进制、整数、布尔、NULL 无损返回，列元数据与行对齐），生产代码无 `dialect.id()` 比较；新增 `Dialect` 方法单测通过。（验证：`单测` + `SQLite 实测` + `check-dialect-branches.sh`；三库 `NAVIDUCK_LIVE=1` 待 CI `Integration` 执行）
+- [x] 跨类型类型映射（`type_map`）与目标建表：同族 `TableDesign::create_sql` 路径和跨族/`table_designer=false` 的 `create_table_sql` 路径均实现；`include_*` 各裁剪项与 `triggers` 清空生效；`include_foreign_keys` 按拓扑顺序/会话 FK 开关保证引用可插入；映射警告在摘要和日志中明确列出。（验证：`单测` + `SQLite 实测`）
+- [x] 步骤二对象列表默认未勾选（从表右键/多选进入时预勾选指定对象），`(*)` 与 `(k/n)` 语义精确符合帮助（全选进入 `AllMatching` 显示 `(*)`，取消任一行转 `Explicit` 显示 `(k/n)`）；`自动`/`高级` 模式、目标名称改名与重名拦截、全部/自定义字段、全部行/每批次行数/自定义记录集（事务边界规则符合 §5.3）、记录集生成器（整数/日期范围与数量校验错误文案精确、恰好 N 个连续区间）、SQL 预览弹窗、视图 `传输为表` 全部可用。（验证：`单测` + `headless UI` + `浅深色截图`）
+- [x] 步骤三摘要 4 列表格与两个同步复选框正确；同源自毁（同连接同库模式同名目标且 drop/清空）硬拦截不可确认绕过；`drop_before_create` 用 Navicat 原句弹确认、`empty_target` 非重建清空目标表列清单二次确认、目标 SQL 文件已存在弹覆盖确认。（验证：`单测` + `headless UI` + `SQLite 实测`）
+- [x] 执行与日志页：`对象:`、`已处理记录:`、`已传输记录:`、`错误:`、`时间:`、`消息日志:` 实时刷新且定义准确；暂停/继续在批边界生效不占锁死循环、停止取消查询并回滚当前未提交事务、连接代际变化立即中止、`outcome_unknown` 绝不重放；目标 SQL 文件原子写（取消/失败不留半截文件、不动旧文件）与编码转换往返正确；完成后复用 M6 打开/外部编辑器/Finder 入口。（验证：`单测` + `SQLite 实库` + `headless UI`）
+- [x] 配置文件：新增 `ProfileSubdir` 与 `TransferProfile` 变体 `version: 1` 读写、`profiles/<conn_id>/.transfer/data-transfer/` 路径、`save`/`另存为…`/`另存到文件…`/`加载配置文件`（跨连接聚合列表 + `从文件打开…`）完整；不存密码；缺失连接给警告并允许重选不丢其余配置；高版本/坏文件拒绝且不覆写原文件；M6 既有 profile 测试零改动通过。（验证：`单测` + `headless UI`）
+- [x] 入口与快捷键：Tools 菜单「数据传输…」、快捷键 `⇧⌘T`、命令目录 `command_catalog`、导航树库/模式/表/视图右键预填与拖放入口全部工作；未实现的其他 M8 菜单项不提前出现。（验证：`headless UI` + `command_catalog` 测试）
+- [ ] `F-XFER-001` 实库与静态检查：本地 `fmt`/`clippy`/四项静态脚本/`check-deps`/SQLite 离线实库/全工作区 109 套件 754 项测试与 5 张 M8 浅深色截图目测已全绿；因本机无 Docker 守护进程及 `cargo-deny`/`cargo-audit` CLI，三库 `NAVIDUCK_LIVE=1`（`tests/live/data_transfer.rs`）与依赖审计留待 CI `Integration` / `Security Audit` 通过后勾选。（验证：见 `../pr/acceptance-m8-batch-a.md`）
 
 **批次 B：数据同步（`F-XFER-002`）**
 

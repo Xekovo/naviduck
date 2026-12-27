@@ -278,6 +278,12 @@ impl<'a> EncodedWriter<'a> {
         self.bytes_written
     }
 
+    /// Marks the BOM as already emitted when resuming an open file writer after an async boundary.
+    pub fn without_bom(mut self) -> Self {
+        self.wrote_bom = true;
+        self
+    }
+
     pub fn write_str(&mut self, text: &str) -> Result<(), TransferError> {
         self.ensure_bom()?;
         if text.is_empty() {
@@ -418,6 +424,12 @@ impl<W: Write> EncodedSink<W> {
 
     pub fn bytes_written(&self) -> u64 {
         self.bytes_written
+    }
+
+    /// Marks the BOM as already emitted when resuming an open file writer after an async boundary.
+    pub fn without_bom(mut self) -> Self {
+        self.wrote_bom = true;
+        self
     }
 
     pub fn write_str(&mut self, text: &str) -> Result<(), TransferError> {

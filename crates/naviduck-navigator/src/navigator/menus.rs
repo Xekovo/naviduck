@@ -326,6 +326,8 @@ impl NavigatorPanel {
                     Vec::new(),
                     Vec::new(),
                     Vec::new(),
+                    Vec::new(),
+                    dialect.is_some(),
                     dialect.is_some(),
                     dialect.is_some(),
                 );
@@ -384,6 +386,8 @@ impl NavigatorPanel {
                     Vec::new(),
                     Vec::new(),
                     Vec::new(),
+                    Vec::new(),
+                    dialect.is_some(),
                     dialect.is_some(),
                     dialect.is_some(),
                 );
@@ -431,8 +435,10 @@ impl NavigatorPanel {
                         Vec::new(),
                         Vec::new(),
                         Vec::new(),
+                        Vec::new(),
                         is_rel && *k == ObjectKind::Table,
                         is_rel,
+                        is_rel && matches!(*k, ObjectKind::Table | ObjectKind::View),
                     );
                 }
                 refresh(
@@ -664,6 +670,7 @@ impl NavigatorPanel {
             if !dump_tables.iter().any(|name| name.as_ref() == o.name) {
                 dump_tables = vec![o.name.clone().into()];
             }
+            let transfer_tables: Vec<String> = dump_tables.iter().map(|s| s.to_string()).collect();
             menu = with_transfer_wizards(
                 menu,
                 &o.scope,
@@ -671,6 +678,8 @@ impl NavigatorPanel {
                 dump_tables.clone(),
                 Vec::new(),
                 Vec::new(),
+                transfer_tables,
+                d.is_some(),
                 d.is_some(),
                 d.is_some(),
             );
@@ -684,6 +693,7 @@ impl NavigatorPanel {
             if !export_views.iter().any(|name| name.as_ref() == o.name) {
                 export_views = vec![o.name.clone().into()];
             }
+            let transfer_views: Vec<String> = export_views.iter().map(|s| s.to_string()).collect();
             menu = with_transfer_wizards(
                 menu,
                 &o.scope,
@@ -691,6 +701,8 @@ impl NavigatorPanel {
                 Vec::new(),
                 export_views,
                 Vec::new(),
+                transfer_views,
+                d.is_some(),
                 d.is_some(),
                 d.is_some(),
             );
@@ -759,8 +771,10 @@ fn with_transfer_wizards(
     export_tables: Vec<SharedString>,
     export_views: Vec<SharedString>,
     export_queries: Vec<SharedString>,
+    data_transfer_objects: Vec<String>,
     import_enabled: bool,
     export_enabled: bool,
+    data_transfer_enabled: bool,
 ) -> NativeMenu {
     menu.menu_with_disabled(
         t!("nav.import_wizard").to_string(),
@@ -779,6 +793,15 @@ fn with_transfer_wizards(
             tables: export_tables,
             views: export_views,
             queries: export_queries,
+        }),
+    )
+    .menu_with_disabled(
+        t!("nav.data_transfer").to_string(),
+        !data_transfer_enabled,
+        Box::new(OpenDataTransfer {
+            source: Some(scope.clone()),
+            target: None,
+            objects: data_transfer_objects,
         }),
     )
 }

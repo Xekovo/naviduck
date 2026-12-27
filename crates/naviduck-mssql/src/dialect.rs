@@ -209,6 +209,9 @@ impl Dialect for MssqlDialect {
     fn dump_routine_terminator(&self) -> Option<&'static str> {
         Some("GO")
     }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("mssql")
+    }
 
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters
@@ -611,5 +614,10 @@ mod tests {
         assert!(d.is_system_schema("INFORMATION_SCHEMA"));
         assert!(d.is_system_schema("db_owner"));
         assert!(!d.is_system_schema("dbo"));
+        assert_eq!(
+            d.fetch_page_clause(50, 100),
+            "OFFSET 100 ROWS FETCH NEXT 50 ROWS ONLY"
+        );
+        assert_eq!(d.structure_sync_key(), Some("mssql"));
     }
 }

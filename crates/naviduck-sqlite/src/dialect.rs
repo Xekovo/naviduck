@@ -83,6 +83,9 @@ impl Dialect for SqliteDialect {
     fn import_fk_check_sql(&self) -> Option<(&'static str, &'static str)> {
         Some(("PRAGMA foreign_keys = OFF", "PRAGMA foreign_keys = ON"))
     }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("sqlite")
+    }
     fn is_system_database(&self, _: &str) -> bool {
         false
     }
@@ -270,6 +273,23 @@ mod tests {
         assert_eq!(
             SqliteDialect.master_table_sql("main").as_deref(),
             Some("SELECT * FROM \"main\".sqlite_master")
+        );
+    }
+
+    #[test]
+    fn transfer_capabilities_use_upsert_for_replace_and_sqlite_sync_key() {
+        let scope = Scope::new("c", "main", None);
+        assert_eq!(SqliteDialect.fetch_page_clause(25, 5), "LIMIT 25 OFFSET 5");
+        assert_eq!(SqliteDialect.structure_sync_key(), Some("sqlite"));
+        assert_eq!(
+            SqliteDialect.replace_batch_sql(
+                &scope,
+                "items",
+                &["id".into(), "v".into()],
+                &["id".into()],
+                &[vec!["1".into(), "'x'".into()]]
+            ),
+            Some("INSERT INTO \"main\".\"items\" (\"id\", \"v\") VALUES (1, 'x') ON CONFLICT (\"id\") DO UPDATE SET \"v\" = EXCLUDED.\"v\"".into())
         );
     }
 }

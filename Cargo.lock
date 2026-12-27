@@ -7387,6 +7387,7 @@ dependencies = [
  "naviduck-mysql",
  "naviduck-oracle",
  "naviduck-postgres",
+ "naviduck-schema",
  "naviduck-session",
  "naviduck-sql",
  "naviduck-sqlite",
@@ -7429,6 +7430,7 @@ version = "0.0.1"
 dependencies = [
  "hex",
  "jiff 0.2.46",
+ "naviduck-model",
  "naviduck-sql",
  "semver",
  "serde",

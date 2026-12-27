@@ -177,6 +177,9 @@ impl Dialect for DamengDialect {
             naviduck_sql::dialect::encode_upper_hex(bytes)
         )
     }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("dameng")
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         // STORAGE(ON …, CLUSTERBTR) and similar private clauses stay in the advanced
         // SQL frame; the option form has no mapping for them (140-dameng.md §6.3).
@@ -694,5 +697,7 @@ mod tests {
             d.duplicate_table(&scope(), "T", "T2", false, None).unwrap(),
             vec!["CREATE TABLE \"SYSDBA\".\"T2\" AS SELECT * FROM \"SYSDBA\".\"T\" WHERE 1 = 0"]
         );
+        assert_eq!(d.fetch_page_clause(100, 20), "LIMIT 100 OFFSET 20");
+        assert_eq!(d.structure_sync_key(), Some("dameng"));
     }
 }

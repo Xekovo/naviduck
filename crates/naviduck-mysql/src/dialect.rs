@@ -167,6 +167,53 @@ impl Dialect for MysqlDialect {
     fn import_fk_check_sql(&self) -> Option<(&'static str, &'static str)> {
         Some(("SET FOREIGN_KEY_CHECKS = 0", "SET FOREIGN_KEY_CHECKS = 1"))
     }
+    fn replace_batch_sql(
+        &self,
+        scope: &Scope,
+        table: &str,
+        columns: &[String],
+        _key_columns: &[String],
+        value_tuples: &[Vec<String>],
+    ) -> Option<String> {
+        if columns.is_empty() || value_tuples.is_empty() {
+            return None;
+        }
+        let target = self.qualified(scope, table);
+        let col_list = columns
+            .iter()
+            .map(|c| self.quote_ident(c))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let values_sql = value_tuples
+            .iter()
+            .map(|tuple| format!("({})", tuple.join(", ")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!(
+            "REPLACE INTO {target} ({col_list}) VALUES {values_sql}"
+        ))
+    }
+    fn lock_table_sql(&self, qualified: &str, write: bool) -> Option<String> {
+        let mode = if write { "WRITE" } else { "READ" };
+        Some(format!("LOCK TABLES {qualified} {mode}"))
+    }
+    fn lock_tables_sql(&self, tables: &[(&str, bool)]) -> Option<String> {
+        if tables.is_empty() {
+            return None;
+        }
+        let items = tables
+            .iter()
+            .map(|(q, write)| format!("{q} {}", if *write { "WRITE" } else { "READ" }))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Some(format!("LOCK TABLES {items}"))
+    }
+    fn unlock_tables_sql(&self) -> Option<&'static str> {
+        Some("UNLOCK TABLES")
+    }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("mysql")
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::Clauses
     }
@@ -317,5 +364,31 @@ mod tests {
     #[test]
     fn mysql_has_no_master_table() {
         assert!(MysqlDialect.master_table_sql("testdb").is_none());
+    }
+
+    #[test]
+    fn transfer_capabilities_and_locks_generate_mysql_syntax() {
+        let scope = Scope::new("c", "app", None);
+        assert_eq!(
+            MysqlDialect.fetch_page_clause(100, 20),
+            "LIMIT 100 OFFSET 20"
+        );
+        assert_eq!(
+            MysqlDialect.replace_batch_sql(
+                &scope,
+                "items",
+                &["id".into(), "name".into()],
+                &["id".into()],
+                &[vec!["1".into(), "'a'".into()]]
+            ),
+            Some("REPLACE INTO `app`.`items` (`id`, `name`) VALUES (1, 'a')".into())
+        );
+        assert_eq!(
+            MysqlDialect.lock_tables_sql(&[("`app`.`a`", false), ("`app`.`b`", false)]),
+            Some("LOCK TABLES `app`.`a` READ, `app`.`b` READ".into())
+        );
+        assert_eq!(MysqlDialect.unlock_tables_sql(), Some("UNLOCK TABLES"));
+        assert_eq!(MysqlDialect.structure_sync_key(), Some("mysql"));
+        assert!(!MysqlDialect.features().supports_insert_delayed);
     }
 }

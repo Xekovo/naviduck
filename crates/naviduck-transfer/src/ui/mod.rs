@@ -5,19 +5,26 @@ mod bridge;
 mod conn_export;
 mod conn_import;
 mod custom_options;
+mod data_transfer;
+mod deploy_panel;
 mod dump_sql;
+mod endpoint_picker;
 mod export_result;
 mod export_wizard;
 mod import_wizard;
 mod run_sql;
+mod script_edit_dialog;
+mod xfer_window;
 
 pub use conn_export::open_export_connections_dialog;
 pub use conn_import::{open_import_connections_dialog, open_import_connections_dialog_with_path};
+pub use data_transfer::open_data_transfer_window;
 pub use dump_sql::open_dump_sql_dialog;
 pub use export_result::open_export_result_dialog;
 pub use export_wizard::open_export_wizard;
 pub use import_wizard::open_import_wizard;
 pub use run_sql::open_run_sql_dialog;
+pub use xfer_window::register_main_window_forwarder;
 
 use gpui_kit::SharedString;
 use rust_i18n::t;

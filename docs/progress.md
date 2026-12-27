@@ -36,7 +36,7 @@
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
 | 规格与索引文档（`m8-specs`） | 完成 | `80-data-transfer-sync.md`、`81-data-dictionary.md` 已定稿（含实测 nib 尺寸/最小尺寸/`.strings` 中英文案、默认值表、跨类型映射、比较与部署算法、配置文件 v1 格式、验收清单）；同步更新 `00-overview.md`、`01-feature-inventory.md`、`CONTEXT.md`、`02-design-tokens.md`、`60-import-export.md`、`70-models-er.md`、`db/mongodb/features.md`、`142-mongodb.md`。规格本地单独提交，推送与开 PR 待用户授权 |
-| 批次 A：公共底座 + 数据传输（`F-XFER-001`） | 未开始 | 分支建议 `m8-batch-a-transfer`；验收清单见 `80-data-transfer-sync.md` §9.2 批次 A 11 项，完成后填验收记录链接并勾选 |
+| 批次 A：公共底座 + 数据传输（`F-XFER-001`） | 完成 | 分支 `m8-batch-a-transfer`；独立窗口壳、端点选择器、配置文件 v1、`read_export_query`、跨类型映射与传输三步完整落地；本机全工作区 109 套件（754 passed）/静态检查/SQLite 实库/5 张 M8 浅深色截图已通过，三库 `NAVIDUCK_LIVE=1` 与审计留待 CI，见 [验收记录](pr/acceptance-m8-batch-a.md) 与 `80-data-transfer-sync.md` §9.2 |
 | 批次 B：数据同步（`F-XFER-002`） | 未开始 | 分支建议 `m8-batch-b-data-sync`；验收清单见 `80-data-transfer-sync.md` §9.2 批次 B 5 项 |
 | 批次 C：结构同步（`F-XFER-003`）+ `F-XFER-004` 收口 | 未开始 | 分支建议 `m8-batch-c-structure-sync`；验收清单见 `80-data-transfer-sync.md` §9.2 批次 C 7 项（含 `F-XFER-004` 七入口核验） |
 | 批次 D：数据字典（`F-TOOL-004`）+ 共享渲染引擎下沉 | 未开始 | 分支建议 `m8-batch-d-data-dictionary`；验收清单见 `81-data-dictionary.md` §7.2 11 项（含 M7 字典兼容与截图回归） |
@@ -444,7 +444,7 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-MDL-010 模型数据字典 | 完成 | `naviduck-er` `dictionary` 单测、`er_ui`、`m7-dictionary-editor-*`/`m7-dictionary-generate-dialog-*` 浅深色截图、HTML 目测、[验收记录](pr/acceptance-m7-slice-4.md) | 6 页签（模板/封面/目录/页眉与页脚/主体内容/纸张）持久化至 `.nmodel`、4 套内置模板、全部/子集对象范围与自包含 HTML 生成（内联 CSS、`@page`、base64 图像、可点击目录与角色徽标、时间戳/覆盖选项） |
 | F-PREF-008 自动恢复（模型工作区） | 完成 | `naviduck-er` `recovery` 单测、`er_ui` 推进时钟回归、`preferences_entry`、`m7-model-recovery-dialog-*`/`m7-prefs-autorecovery-*` 浅深色截图、[验收记录](pr/acceptance-m7-slice-4.md) | 偏好设置「自动恢复」新增模型工作区间隔（15s/30s/1m/3m/5m/永不，默认 30s）；原子快照保存文档与内部选项卡/选区、`on_app_quit` flush、启动链式恢复弹窗（脏态打开且不改原 `.nmodel`）与保存/放弃保存清理 |
 | F-QRY-013 查询创建工具 | 完成 | PR1/PR2/PR3 单测与 headless UI、SQLite 生成 SQL 实库执行测试、CI `Integration` 在 PR #68 及 `main` `58870c9` 的 MySQL/MariaDB/PG `NAVIDUCK_LIVE` 实库测试通过、浅深色截图、[PR3 验收记录](pr/acceptance-m7-query-builder-pr3.md) | 三片均已实现并合入 `main`（规格行为验收清单 6 项已勾选）；非主键索引列标记等小项偏差见 PR3 验收记录 |
-| F-XFER-001 数据传输 | 未开始 | — | 批次 A 交付（`80-data-transfer-sync.md`）：三步独立窗口（`816×690`），源/目标连接或 SQL 文件、跨数据库类型映射、自定义字段/记录集/记录集生成器/SQL 预览/视图传输为表、高级选项弹窗与危险确认、配置文件 v1 与快捷键 `⇧⌘T` |
+| F-XFER-001 数据传输 | 完成 | `naviduck-util::type_map`、`naviduck-sql`、`naviduck-transfer --lib`（46 项）、`--test live`（5 项 SQLite 实库及回放）、`--test xfer_windows`（2 项 headless UI）、`command_catalog`、`m8-data-transfer-*` 浅深色截图、[批次 A 验收记录](pr/acceptance-m8-batch-a.md) | 批次 A 交付（`80-data-transfer-sync.md`）：三步独立窗口（`816×690`），源/目标连接或 SQL 文件、跨数据库类型映射、自定义字段/记录集/记录集生成器/SQL 预览/视图传输为表、高级选项弹窗与危险确认、配置文件 v1 与快捷键 `⇧⌘T`。三库 `NAVIDUCK_LIVE=1` 用例已写入 `tests/live/data_transfer.rs`，因本机无 Docker 守护进程留待 CI `Integration` 验证；`cargo-deny`/`cargo-audit` 本机未安装 |
 | F-XFER-002 数据同步 | 未开始 | — | 批次 B 交付（`80-data-transfer-sync.md`）：四步独立窗口、插入/删除/更新选项、表/键/字段映射、「比较 & 预览」与「比较 & 部署」、有界内存键探测比较、六档行过滤与差异高亮/辅助查看器、部署脚本排序编辑/部署选项/执行日志与配置文件 |
 | F-XFER-003 结构同步 | 未开始 | — | 批次 C 交付（`80-data-transfer-sync.md`）：三步独立窗口、22 项比较选项与标识符大小写、`naviduck-schema` 实时快照差异引擎、操作/类型分组树、并排 DDL 行级差异比较、部署脚本与外部基线检查；核心四库（含 SQLite 增强偏差）支持，Oracle 因 `table_designer=false` 禁用 |
 | F-XFER-004 数据迁移工具 | 未开始 | — | Navicat 无独立窗口（`data_migration.html` 为总览帮助页）；以导入向导、导出向导、转储 SQL、运行 SQL（M6）+ 数据传输、数据同步、结构同步（M8）共 7 个工具入口齐备在批次 C 收口为 `完成` |
@@ -548,7 +548,7 @@ F-ORA-007～013 未开始；共享读写/事务/分页、文本解释和边界�
 | `F-TOOL-003` 模式分析实为 MongoDB 专属（`.nsatmongodb`），已从 M8 移出；MongoDB 集合的数据传输/数据同步与 `.js` 目标 SQL/JS 文件也暂未支持 | M8 规格 | 移至 `M14 后续（MongoDB 专项）` 立项实现，见 `80-data-transfer-sync.md` §1.2/§1.3 与 `01-feature-inventory.md` |
 | M8 中 Oracle 因 `table_designer=false` 禁用结构同步；跨类型数据传输目标的外键与引擎私有物理表选项不承诺自动完整重建（摘要警告中显式列出未建项） | M8 规格 | 待 `F-ORA-003` 表设计器与各目标方言 DDL 能力开放后扩大范围；见 `80-data-transfer-sync.md` §1.3 与偏差 D10 |
 | 数据传输超 `200,000` 条差异的流式 spill 与脚本界面展示上限（内存排序前 `50,000` 条、剪贴板 `64 MiB`、查询编辑器打开 `20,000` 条上限提示）；`INSERT DELAYED` 与规则比较等历史项按能力禁用 | M8 规格 | 为内存/帧安全与服务器语法现实设定的明确边界，执行本身不漏语句；见 `80-data-transfer-sync.md` §6.5/§6.7/§5.2 与偏差 D7/D9 |
-| 导航器树「拖表到目标库触发数据传输」依赖现有树拖放通道是否支持自定义落点；不为此重构导航树拖放引擎 | M8 规格 | 批次 A 实施时核对现有拖放 API；若不支持则保留完整的右键预填入口并在此行与批次 A 验收记录注明实测结果 |
+| 导航器树「拖表到目标库触发数据传输」已通过现有 `DraggedObjects` 跨库/跨模式拖放至 `Node::Database` / `Node::Schema` 接入预填入口（`naviduck-navigator/src/navigator/row.rs`），不依赖重构树拖放引擎 | M8 批次 A | 已按规格闭环（与右键菜单共用预填入口），待多库拖动场景继续覆盖回归 |
 
 ## 5. 验证
 

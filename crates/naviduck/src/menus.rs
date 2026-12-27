@@ -5,10 +5,10 @@ use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType
 use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
     ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenExportWizard, OpenExternalModel,
-    OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh, ReverseDatabaseToModel,
-    RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenDataTransfer, OpenExportWizard,
+    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh,
+    ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode,
+    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -71,6 +71,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-p", er::PrintDiagram, Some("DiagramView")),
         KeyBinding::new("shift-cmd-c", OpenConsole, None),
         KeyBinding::new("shift-cmd-h", OpenHistoryLog, None),
+        KeyBinding::new("shift-cmd-t", OpenDataTransfer::default(), None),
         KeyBinding::new(
             "shift-cmd-f",
             OpenTool {
@@ -714,6 +715,11 @@ pub fn set_menus(cx: &mut App) {
         Menu::new(t!("menu.tools").to_string()).items(with_plugin_items(
             "tools",
             vec![
+                MenuItem::action(
+                    t!("menu.data_transfer").to_string(),
+                    OpenDataTransfer::default(),
+                ),
+                MenuItem::separator(),
                 MenuItem::action(t!("menu.console").to_string(), OpenConsole),
                 MenuItem::action(t!("menu.history_log").to_string(), OpenHistoryLog),
                 MenuItem::separator(),

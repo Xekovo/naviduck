@@ -11,10 +11,10 @@ use crate::actions::{
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenExternalModel, OpenExternalQuery, OpenHistoryLog,
-    OpenModelList, OpenTool, ReverseDatabaseToModel, SyncDatabaseToModel, SyncModelToDatabase,
-    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenDataTransfer, OpenExternalModel,
+    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ReverseDatabaseToModel,
+    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -676,6 +676,16 @@ fn commands() -> Vec<Spec> {
         .shortcut("cmd-.")
         .target(Target::Panel),
         // Tools
+        Spec::new(
+            "tools.data_transfer",
+            G::Tools,
+            "menu.data_transfer",
+            || Box::new(OpenDataTransfer::default()),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .shortcut("shift-cmd-t")
+        .target(Target::Workspace)
+        .keywords(&["transfer", "data", "migrate", "copy"]),
         Spec::new("tools.console", G::Tools, "menu.console", || {
             Box::new(OpenConsole)
         })

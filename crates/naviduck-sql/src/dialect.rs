@@ -226,6 +226,8 @@ pub struct DialectFeatures {
     pub max_blob_literal_bytes: Option<usize>,
     /// `DROP <KIND> ... CASCADE` is supported.
     pub supports_drop_cascade: bool,
+    /// `INSERT DELAYED INTO ...` is accepted by the server (false for all modern built-ins).
+    pub supports_insert_delayed: bool,
 }
 
 impl Default for DialectFeatures {
@@ -283,6 +285,7 @@ impl Default for DialectFeatures {
             supports_extended_insert: true,
             max_blob_literal_bytes: None,
             supports_drop_cascade: false,
+            supports_insert_delayed: false,
         }
     }
 }
@@ -800,6 +803,70 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
         })
     }
 
+    /// Trailing pagination clause without leading whitespace for deterministic ordered `SELECT`
+    /// queries (`LIMIT limit OFFSET offset` or `OFFSET offset ROWS FETCH NEXT limit ROWS ONLY`).
+    fn fetch_page_clause(&self, limit: u64, offset: u64) -> String {
+        if let Some(clause) = self.limit_offset_sql(Some(limit), Some(offset)) {
+            return clause;
+        }
+        if self.features().top_limit || self.features().fetch_first {
+            format!("OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY")
+        } else {
+            format!("LIMIT {limit} OFFSET {offset}")
+        }
+    }
+
+    /// Generates a native batch `REPLACE` or conflict-update statement for Data Transfer's
+    /// replace mode, or `None` when the dialect falls back to `KeyProbe`.
+    fn replace_batch_sql(
+        &self,
+        scope: &Scope,
+        table: &str,
+        columns: &[String],
+        key_columns: &[String],
+        value_tuples: &[Vec<String>],
+    ) -> Option<String> {
+        self.upsert_batch_sql(scope, table, columns, key_columns, value_tuples)
+    }
+
+    /// Clause inserted between `INSERT INTO t (cols)` and `VALUES` when explicitly writing into
+    /// an identity column (e.g. PostgreSQL `OVERRIDING SYSTEM VALUE`).
+    fn identity_values_override_sql(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Locks one qualified table (`write=false` for read lock, `write=true` for write lock).
+    fn lock_table_sql(&self, _qualified: &str, _write: bool) -> Option<String> {
+        None
+    }
+
+    /// Locks multiple qualified tables in one statement (required on MySQL where a second
+    /// `LOCK TABLES` implicitly releases earlier locks).
+    fn lock_tables_sql(&self, tables: &[(&str, bool)]) -> Option<String> {
+        if tables.len() == 1 {
+            self.lock_table_sql(tables[0].0, tables[0].1)
+        } else {
+            None
+        }
+    }
+
+    /// Statement releasing table locks acquired by [`Self::lock_table_sql`].
+    fn unlock_tables_sql(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Stable compatibility family key for Structure Synchronization (`None` disables it).
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Returns true when `self` and `other` share the same Structure Synchronization family.
+    fn structure_sync_compatible(&self, other: &dyn Dialect) -> bool {
+        self.structure_sync_key()
+            .zip(other.structure_sync_key())
+            .is_some_and(|(a, b)| a == b)
+    }
+
     fn drop_keyword(&self, kind: ObjectKind) -> Option<&'static str> {
         Some(match kind {
             ObjectKind::Table => "TABLE",
@@ -1314,6 +1381,56 @@ fn unquote_ident(text: &str) -> &str {
     text
 }
 
+/// Removes a `DEFINER = <account>` clause from a `CREATE ...` header while leaving
+/// `SQL SECURITY DEFINER`, comments, strings, and routine bodies untouched.
+pub fn strip_definer(ddl: &str, lex: Lex) -> String {
+    let spans = crate::span::spans(ddl, lex);
+    let code: Vec<_> = spans
+        .iter()
+        .filter(|s| s.kind.is_code() && s.kind != SpanKind::StatementEnd)
+        .collect();
+    let mut i = 0;
+    while i < code.len() {
+        let sp = code[i];
+        if sp.kind == SpanKind::OpenParen {
+            break;
+        }
+        if sp.kind == SpanKind::Word
+            && sp.text(ddl).eq_ignore_ascii_case("DEFINER")
+            && code.get(i + 1).is_some_and(|eq| eq.text(ddl) == "=")
+            && let Some(user) = code.get(i + 2)
+        {
+            let start = sp.range.start;
+            let mut end = user.range.end;
+            if user.text(ddl).eq_ignore_ascii_case("CURRENT_USER")
+                && code
+                    .get(i + 3)
+                    .is_some_and(|s| s.kind == SpanKind::OpenParen)
+                && code
+                    .get(i + 4)
+                    .is_some_and(|s| s.kind == SpanKind::CloseParen)
+            {
+                end = code[i + 4].range.end;
+            } else if code.get(i + 3).is_some_and(|at| at.text(ddl) == "@")
+                && let Some(host) = code.get(i + 4)
+            {
+                end = host.range.end;
+            }
+            let prefix = ddl[..start].trim_end_matches([' ', '\t']);
+            let suffix = ddl[end..].trim_start_matches([' ', '\t']);
+            if prefix.is_empty() {
+                return suffix.to_string();
+            }
+            if suffix.is_empty() {
+                return prefix.to_string();
+            }
+            return format!("{prefix} {suffix}");
+        }
+        i += 1;
+    }
+    ddl.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1507,6 +1624,31 @@ mod tests {
             probe
                 .upsert_batch_sql(&scope, "items", &cols, &keys, &tuples)
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn strip_definer_handles_quoted_accounts_and_preserves_sql_security_definer() {
+        assert_eq!(
+            strip_definer(
+                "CREATE DEFINER=`root`@`localhost` PROCEDURE `p`() SQL SECURITY DEFINER BEGIN SELECT 'DEFINER=`x`@`y`'; END",
+                Lex::MYSQL
+            ),
+            "CREATE PROCEDURE `p`() SQL SECURITY DEFINER BEGIN SELECT 'DEFINER=`x`@`y`'; END"
+        );
+        assert_eq!(
+            strip_definer(
+                "CREATE ALGORITHM=UNDEFINED DEFINER = 'admin'@'%' SQL SECURITY DEFINER VIEW `v` AS SELECT 1",
+                Lex::MYSQL
+            ),
+            "CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v` AS SELECT 1"
+        );
+        assert_eq!(
+            strip_definer(
+                "CREATE DEFINER = CURRENT_USER() TRIGGER `t` AFTER INSERT ON `a` FOR EACH ROW BEGIN END",
+                Lex::MYSQL
+            ),
+            "CREATE TRIGGER `t` AFTER INSERT ON `a` FOR EACH ROW BEGIN END"
         );
     }
 }

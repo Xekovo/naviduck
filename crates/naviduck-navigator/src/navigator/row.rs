@@ -273,6 +273,32 @@ impl NavigatorPanel {
                     cx.stop_propagation();
                     move_objects(&d.objects(cx), None, cx);
                 })),
+            Some(Node::Database(conn, db)) => {
+                let dst_scope = Scope::new(conn.clone(), db.clone(), None);
+                if Sessions::global(cx).read(cx).dialect(conn).is_some() {
+                    row.drag_over::<DraggedObjects>(move |s, _, _, _| s.bg(p.fill))
+                        .on_drop(cx.listener(move |_, d: &DraggedObjects, window, cx| {
+                            dispatch_drop_transfer(&d.objects(cx), &dst_scope, window, cx);
+                        }))
+                } else {
+                    row
+                }
+            }
+            Some(Node::Schema(scope)) => {
+                let dst_scope = scope.clone();
+                if Sessions::global(cx)
+                    .read(cx)
+                    .dialect(&scope.connection)
+                    .is_some()
+                {
+                    row.drag_over::<DraggedObjects>(move |s, _, _, _| s.bg(p.fill))
+                        .on_drop(cx.listener(move |_, d: &DraggedObjects, window, cx| {
+                            dispatch_drop_transfer(&d.objects(cx), &dst_scope, window, cx);
+                        }))
+                } else {
+                    row
+                }
+            }
             _ => row,
         };
         // Dropping onto a group moves into it; onto a connection, into that connection's group
@@ -462,4 +488,53 @@ impl NavigatorPanel {
             )
             .into_any_element()
     }
+}
+
+fn dispatch_drop_transfer(
+    objs: &[ObjectRef],
+    dst_scope: &Scope,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let transferable: Vec<&ObjectRef> = objs
+        .iter()
+        .filter(|o| {
+            matches!(
+                o.kind,
+                ObjectKind::Table | ObjectKind::View | ObjectKind::MaterializedView
+            )
+        })
+        .collect();
+    let Some(first) = transferable.first() else {
+        return;
+    };
+    let src_scope = &first.scope;
+    if src_scope == dst_scope {
+        return;
+    }
+    let sessions = Sessions::global(cx).read(cx);
+    if !sessions.state(&src_scope.connection).is_open()
+        || sessions.dialect(&src_scope.connection).is_none()
+        || !sessions.state(&dst_scope.connection).is_open()
+        || sessions.dialect(&dst_scope.connection).is_none()
+    {
+        return;
+    }
+    let names: Vec<String> = transferable
+        .iter()
+        .filter(|o| &o.scope == src_scope)
+        .map(|o| o.name.clone())
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    cx.stop_propagation();
+    window.dispatch_action(
+        Box::new(OpenDataTransfer {
+            source: Some(src_scope.clone()),
+            target: Some(dst_scope.clone()),
+            objects: names,
+        }),
+        cx,
+    );
 }

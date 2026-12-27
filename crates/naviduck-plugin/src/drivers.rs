@@ -12,14 +12,14 @@ use futures::FutureExt as _;
 use gpui_shell::{HostObject, HostValue};
 use naviduck_db::driver::{
     CancelHandle, Column, ColumnInfo, DbError, DbResult, Driver, DriverInfo, ForeignKey,
-    ObjectInfo, Relational, ResultSet, Session, TableChildren,
+    ObjectInfo, Relational, ResultSet, Session, TableChildren, export_column_from_sql_type,
 };
 use naviduck_db::log::Tag;
 use naviduck_db::outline::{Outline, OutlineTable};
 use naviduck_db::{BoxFuture, ConnectParams};
 use naviduck_model::object::{ObjectKind, Scope};
 use naviduck_model::plugins::PluginDriverDecl;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 use naviduck_sql::dialect::{
     ContextSelection, Dialect, DialectFeatures, ExplainStyle, TableOptionStyle,
 };
@@ -863,13 +863,32 @@ impl Relational for JsSession {
             let sql =
                 self.dialect()
                     .select_page(scope, table, "", order_by, Some(limit), offset, false);
-            let raw = self.execute_raw(&sql).await?;
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        async move {
+            let raw = self.execute_raw(sql).await?;
+            let columns = raw
+                .columns
+                .iter()
+                .map(|c| {
+                    let ty = (!c.type_name.is_empty()).then_some(c.type_name.as_str());
+                    export_column_from_sql_type(&c.name, ty)
+                })
+                .collect();
             let kinds: Vec<TypeKind> = raw
                 .columns
                 .iter()
                 .map(|c| type_kind(&c.type_name))
                 .collect();
-            Ok(raw
+            let rows = raw
                 .rows
                 .into_iter()
                 .map(|row| {
@@ -903,7 +922,8 @@ impl Relational for JsSession {
                         })
                         .collect()
                 })
-                .collect())
+                .collect();
+            Ok(ExportQueryPage { columns, rows })
         }
         .boxed()
     }
