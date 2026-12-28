@@ -1122,3 +1122,52 @@ pub fn single_statement(sql: &str, lex: Lex) -> bool {
         _ => false,
     }
 }
+
+/// Classifies `CREATE ... PROCEDURE` vs `CREATE ... FUNCTION` using the shared SQL lexer.
+pub fn routine_definition_kind(ddl: &str, lex: Lex) -> DefinitionKind {
+    for sp in span::spans(ddl, lex) {
+        if sp.kind.is_comment() {
+            continue;
+        }
+        if sp.kind == span::SpanKind::OpenParen {
+            break;
+        }
+        if sp.kind == span::SpanKind::Word {
+            let word = sp.text(ddl);
+            if word.eq_ignore_ascii_case("PROCEDURE") {
+                return DefinitionKind::Procedure;
+            }
+            if word.eq_ignore_ascii_case("FUNCTION") {
+                return DefinitionKind::Function;
+            }
+        }
+    }
+    DefinitionKind::Function
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn routine_definition_kind_handles_comments_definer_and_case() {
+        assert_eq!(
+            routine_definition_kind("/* c */ CREATE FUNCTION f1() RETURNS INT", Lex::MYSQL),
+            DefinitionKind::Function
+        );
+        assert_eq!(
+            routine_definition_kind(
+                "CREATE OR REPLACE DEFINER=`u`@`%` PROCEDURE p2(IN x INT) BEGIN END",
+                Lex::MYSQL
+            ),
+            DefinitionKind::Procedure
+        );
+        assert_eq!(
+            routine_definition_kind(
+                "CREATE PROCEDURE p(function_arg INT) AS $$ BEGIN END; $$",
+                Lex::POSTGRES
+            ),
+            DefinitionKind::Procedure
+        );
+    }
+}

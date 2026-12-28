@@ -10,12 +10,12 @@ use tokio::sync::watch;
 
 use naviduck_db::driver::{
     CancelHandle, Column, ColumnOrigin, DbError, DbResult, Driver, DriverInfo, Relational,
-    ResultSet, Session,
+    ResultSet, Session, export_column_from_sql_type,
 };
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 
 use naviduck_sql::Dialect as _;
 
@@ -232,15 +232,26 @@ impl Relational for SqliteSession {
         let sql =
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        let owned = sql.to_string();
         let conn = self.conn.clone();
         let tag = self.tag.clone();
         let workers = self.workers.clone();
         async move {
-            let logged_sql = sql.clone();
             logged(
                 &tag,
-                &logged_sql,
-                blocking(&conn, &workers, move |c| read_export_rows(c, &sql)),
+                sql,
+                blocking(&conn, &workers, move |c| read_export_rows(c, &owned)),
             )
             .await
         }
@@ -248,8 +259,12 @@ impl Relational for SqliteSession {
     }
 }
 
-fn read_export_rows(conn: &mut rusqlite::Connection, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+fn read_export_rows(conn: &mut rusqlite::Connection, sql: &str) -> DbResult<ExportQueryPage> {
     let mut stmt = conn.prepare(sql).map_err(err)?;
+    let columns = stmt
+        .columns()
+        .map(|c| export_column_from_sql_type(c.name(), c.decl_type()))
+        .collect();
     let n = stmt.column_count();
     let mut rows = stmt.raw_query();
     let mut out = Vec::new();
@@ -260,7 +275,7 @@ fn read_export_rows(conn: &mut rusqlite::Connection, sql: &str) -> DbResult<Vec<
         }
         out.push(cells);
     }
-    Ok(out)
+    Ok(ExportQueryPage { columns, rows: out })
 }
 
 fn value_export(v: ValueRef<'_>) -> ExportValue {
@@ -427,6 +442,31 @@ mod tests {
                     ExportValue::Null,
                     ExportValue::Bytes(vec![]),
                 ]
+            );
+
+            let page = session
+                .read_export_query("SELECT id, name, raw FROM t WHERE id = 1 ORDER BY id")
+                .await
+                .unwrap();
+            assert_eq!(page.columns.len(), 3);
+            assert_eq!(page.columns[0].name, "id");
+            assert_eq!(page.columns[0].sql_type.as_deref(), Some("INTEGER"));
+            assert_eq!(
+                page.columns[0].kind,
+                naviduck_model::transfer::ExportColumnKind::Integer
+            );
+            assert_eq!(page.columns[2].name, "raw");
+            assert_eq!(
+                page.columns[2].kind,
+                naviduck_model::transfer::ExportColumnKind::Binary
+            );
+            assert_eq!(
+                page.rows,
+                vec![vec![
+                    ExportValue::Int(1),
+                    ExportValue::Text("hello".into()),
+                    ExportValue::Bytes(vec![0x00, 0xFF, 0xDE, 0xAD]),
+                ]]
             );
         });
     }

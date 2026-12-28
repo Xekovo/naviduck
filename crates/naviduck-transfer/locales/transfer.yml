@@ -1167,3 +1167,856 @@ transfer.import_wizard.status_running:
 transfer.import_wizard.status_done:
   en: "Import finished: +%{added} added, ~%{updated} updated, -%{deleted} deleted, %{errors} error(s)."
   zh-CN: "导入完成：新增 %{added}，更新 %{updated}，删除 %{deleted}，错误 %{errors}。"
+
+
+transfer.xfer.common.back:
+  en: "Back"
+  zh-CN: "上一步"
+
+transfer.xfer.common.next:
+  en: "Next"
+  zh-CN: "下一步"
+
+transfer.xfer.common.start:
+  en: "Start"
+  zh-CN: "开始"
+
+transfer.xfer.common.options:
+  en: "Options…"
+  zh-CN: "选项…"
+
+transfer.xfer.common.pause:
+  en: "Pause"
+  zh-CN: "暂停"
+
+transfer.xfer.common.resume:
+  en: "Resume"
+  zh-CN: "继续"
+
+transfer.xfer.common.stop:
+  en: "Stop"
+  zh-CN: "停止"
+
+transfer.xfer.common.finish:
+  en: "Finish"
+  zh-CN: "完成"
+
+transfer.xfer.common.close:
+  en: "Close"
+  zh-CN: "关闭"
+
+transfer.xfer.common.cancel:
+  en: "Cancel"
+  zh-CN: "取消"
+
+transfer.xfer.common.ok:
+  en: "OK"
+  zh-CN: "确定"
+
+transfer.xfer.common.continue_btn:
+  en: "Continue"
+  zh-CN: "继续"
+
+transfer.xfer.common.stop_and_close:
+  en: "Stop & Close"
+  zh-CN: "停止并关闭"
+
+transfer.xfer.common.busy_close_title:
+  en: "Task In Progress"
+  zh-CN: "任务正在进行"
+
+transfer.xfer.common.busy_close_desc:
+  en: "A task is currently running. Closing this window will stop it. Are you sure you want to close?"
+  zh-CN: "任务正在进行，关闭窗口将停止任务。确定关闭吗？"
+
+transfer.xfer.common.connecting_wait:
+  en: "Opening connection… please wait and try again."
+  zh-CN: "连接正在打开，请稍候再点开始。"
+
+transfer.xfer.common.session_reset_aborted:
+  en: "Connection was closed or reopened; the running operation has been stopped."
+  zh-CN: "连接已关闭或重新打开，当前任务已停止。"
+
+transfer.xfer.common.open_file:
+  en: "Open"
+  zh-CN: "打开"
+
+transfer.xfer.common.open_external:
+  en: "Open with External Editor"
+  zh-CN: "使用外部编辑器打开"
+
+transfer.xfer.common.show_in_finder:
+  en: "Show in Finder"
+  zh-CN: "在 Finder 中显示"
+
+transfer.xfer.common.copy_clipboard:
+  en: "Copy to Clipboard"
+  zh-CN: "复制到剪贴板"
+
+transfer.xfer.common.copied:
+  en: "Copied to clipboard"
+  zh-CN: "已复制到剪贴板"
+
+transfer.xfer.profile.load:
+  en: "Load Profile"
+  zh-CN: "加载配置文件"
+
+transfer.xfer.profile.save:
+  en: "Save Profile"
+  zh-CN: "保存配置文件"
+
+transfer.xfer.profile.save_item:
+  en: "Save"
+  zh-CN: "保存"
+
+transfer.xfer.profile.save_as:
+  en: "Save As…"
+  zh-CN: "另存为…"
+
+transfer.xfer.profile.save_to_file:
+  en: "Save to File…"
+  zh-CN: "保存到文件…"
+
+transfer.xfer.profile.open_from_file:
+  en: "Open from File…"
+  zh-CN: "从文件打开…"
+
+transfer.xfer.profile.empty:
+  en: "No saved profiles"
+  zh-CN: "暂无已保存的配置"
+
+transfer.xfer.profile.name_title:
+  en: "Save Profile"
+  zh-CN: "保存配置文件"
+
+transfer.xfer.profile.name_prompt:
+  en: "Profile Name:"
+  zh-CN: "配置名称："
+
+transfer.xfer.profile.replace_title:
+  en: "Replace Profile"
+  zh-CN: "替换配置文件"
+
+transfer.xfer.profile.replace_desc:
+  en: "Profile \"%{name}\" already exists. Replace it?"
+  zh-CN: "配置“%{name}”已存在，是否覆盖？"
+
+transfer.xfer.profile.replace_btn:
+  en: "Replace"
+  zh-CN: "覆盖"
+
+transfer.xfer.profile.loaded:
+  en: "Loaded profile: %{name}"
+  zh-CN: "已加载配置文件：%{name}"
+
+transfer.xfer.profile.saved:
+  en: "Saved profile: %{name}"
+  zh-CN: "已保存配置文件：%{name}"
+
+transfer.xfer.profile.load_failed:
+  en: "Failed to load profile: %{err}"
+  zh-CN: "加载配置文件失败：%{err}"
+
+transfer.xfer.profile.save_failed:
+  en: "Failed to save profile: %{err}"
+  zh-CN: "保存配置文件失败：%{err}"
+
+transfer.xfer.endpoint.source:
+  en: "Source"
+  zh-CN: "源"
+
+transfer.xfer.endpoint.target:
+  en: "Target"
+  zh-CN: "目标"
+
+transfer.xfer.endpoint.connection:
+  en: "Connection"
+  zh-CN: "连接"
+
+transfer.xfer.endpoint.file:
+  en: "File"
+  zh-CN: "文件"
+
+transfer.xfer.endpoint.database:
+  en: "Database"
+  zh-CN: "数据库"
+
+transfer.xfer.endpoint.schema:
+  en: "Schema"
+  zh-CN: "模式"
+
+transfer.xfer.endpoint.information:
+  en: "Information"
+  zh-CN: "信息"
+
+transfer.xfer.endpoint.swap_tooltip:
+  en: "Swap source and target"
+  zh-CN: "交换源和目标"
+
+transfer.xfer.endpoint.swap_disabled_file:
+  en: "Cannot swap when target is set to File"
+  zh-CN: "目标为文件时不能交换"
+
+transfer.xfer.endpoint.not_open_suffix:
+  en: "%{name} (not open)"
+  zh-CN: "%{name}（未打开）"
+
+transfer.xfer.endpoint.deleted_placeholder:
+  en: "Deleted connection (please reselect)"
+  zh-CN: "已删除的连接（请重新选择）"
+
+transfer.xfer.endpoint.deleted_info:
+  en: "Original connection: %{name} (id: %{id})\nThis connection no longer exists. Please choose a replacement."
+  zh-CN: "原连接名称：%{name}（ID: %{id}）\n该连接已不存在，请重新选择连接。"
+
+transfer.xfer.endpoint.retry_connect:
+  en: "Retry Connect"
+  zh-CN: "重试连接"
+
+transfer.xfer.endpoint.refresh_meta:
+  en: "Refresh"
+  zh-CN: "刷新"
+
+transfer.xfer.endpoint.status_connected:
+  en: "Connected"
+  zh-CN: "已连接"
+
+transfer.xfer.endpoint.status_closed:
+  en: "Not open (will open on selection or start)"
+  zh-CN: "未连接（将在选择或开始时打开）"
+
+transfer.xfer.endpoint.status_failed:
+  en: "Connection failed: %{err}"
+  zh-CN: "连接失败：%{err}"
+
+transfer.xfer.endpoint.info_lines:
+  en: "Connection: %{conn}\nDriver: %{driver}\nServer Version: %{version}\nHost / Path: %{host}\nProfile: %{profile}\nDatabase: %{database}%{schema}\nStatus: %{status}"
+  zh-CN: "连接：%{conn}\n驱动：%{driver}\n服务器版本：%{version}\n主机 / 路径：%{host}\n配置文件：%{profile}\n数据库：%{database}%{schema}\n状态：%{status}"
+
+transfer.xfer.endpoint.info_schema_part:
+  en: "\nSchema: %{schema}"
+  zh-CN: "\n模式：%{schema}"
+
+transfer.xfer.endpoint.info_file:
+  en: "Target File: %{path}\nEncoding: %{encoding}\nSQL Format: %{dialect}"
+  zh-CN: "目标文件：%{path}\n编码：%{encoding}\nSQL 格式：%{dialect}"
+
+transfer.xfer.endpoint.same_server_dialect:
+  en: "Same as Source Server"
+  zh-CN: "与源服务器相同"
+
+transfer.xfer.endpoint.sql_path_label:
+  en: "File Path"
+  zh-CN: "文件路径"
+
+transfer.xfer.endpoint.sql_path_placeholder:
+  en: "Select output .sql file…"
+  zh-CN: "选择输出 .sql 文件…"
+
+transfer.xfer.endpoint.browse:
+  en: "Browse…"
+  zh-CN: "浏览…"
+
+transfer.xfer.endpoint.encoding_label:
+  en: "Encoding"
+  zh-CN: "编码"
+
+transfer.xfer.endpoint.sql_format_label:
+  en: "SQL Format"
+  zh-CN: "SQL 格式"
+
+transfer.xfer.endpoint.no_databases:
+  en: "No databases available"
+  zh-CN: "无可用数据库"
+
+transfer.xfer.deploy.tab_script:
+  en: "Deployment Script"
+  zh-CN: "部署脚本"
+
+transfer.xfer.deploy.tab_log:
+  en: "Message Log"
+  zh-CN: "消息日志"
+
+transfer.xfer.deploy.copy_script:
+  en: "Copy Script to Clipboard"
+  zh-CN: "复制脚本到剪贴板"
+
+transfer.xfer.deploy.open_query:
+  en: "Open Script in Query Editor"
+  zh-CN: "在查询编辑器打开脚本"
+
+transfer.xfer.deploy.reorder:
+  en: "Reorder Script"
+  zh-CN: "重新排序脚本"
+
+transfer.xfer.deploy.edit:
+  en: "Edit Deployment Script"
+  zh-CN: "编辑部署脚本"
+
+transfer.xfer.deploy.select_all:
+  en: "Select All"
+  zh-CN: "全选"
+
+transfer.xfer.deploy.deselect_all:
+  en: "Deselect All"
+  zh-CN: "取消全选"
+
+transfer.xfer.deploy.move_up:
+  en: "Move Up"
+  zh-CN: "上移"
+
+transfer.xfer.deploy.move_down:
+  en: "Move Down"
+  zh-CN: "下移"
+
+transfer.xfer.dt.title:
+  en: "Data Transfer"
+  zh-CN: "数据传输"
+
+transfer.xfer.dt.step1_short:
+  en: "Connection & Options"
+  zh-CN: "选择连接"
+
+transfer.xfer.dt.step2_short:
+  en: "Objects & Mode"
+  zh-CN: "选择对象"
+
+transfer.xfer.dt.step3_short:
+  en: "Summary & Start"
+  zh-CN: "确认"
+
+transfer.xfer.dt.header_step1:
+  en: "Step 1 of 3: Select source, target and advanced options"
+  zh-CN: "第 1 步（共 3 步）：选择源连接、目标与高级选项"
+
+transfer.xfer.dt.header_step2:
+  en: "Step 2 of 3: Choose database objects and configure transfer modes"
+  zh-CN: "第 2 步（共 3 步）：选择数据库对象与传输模式"
+
+transfer.xfer.dt.header_step3:
+  en: "Step 3 of 3: Review summary and start transfer"
+  zh-CN: "第 3 步（共 3 步）：确认摘要并开始传输"
+
+transfer.xfer.dt.header_running:
+  en: "Transferring objects and records…"
+  zh-CN: "正在传输对象与记录…"
+
+transfer.xfer.dt.header_finished:
+  en: "Data transfer finished"
+  zh-CN: "数据传输完成"
+
+transfer.xfer.dt.step1_same_scope_warn:
+  en: "Source and target point to the same database/schema. Rename target objects in Step 2 or turn off Drop/Empty before Start."
+  zh-CN: "源和目标指向相同的数据库/模式；请在第 2 步重命名目标对象，或在开始前关闭删除/清空选项。"
+
+transfer.xfer.dt.options_title:
+  en: "Options"
+  zh-CN: "选项"
+
+transfer.xfer.dt.options_file_hint:
+  en: "Target is SQL File: options below govern generated SQL statements; runtime locks and error continuation are disabled."
+  zh-CN: "目标为 SQL 文件：选项将转换为脚本生成规则；运行期锁定与错误继续已禁用。"
+
+transfer.xfer.dt.group_table:
+  en: "Table Options"
+  zh-CN: "表选项"
+
+transfer.xfer.dt.group_record:
+  en: "Record Options"
+  zh-CN: "记录选项"
+
+transfer.xfer.dt.group_other:
+  en: "Other Options"
+  zh-CN: "其他选项"
+
+transfer.xfer.dt.opt_create_tables:
+  en: "Create tables"
+  zh-CN: "创建表"
+
+transfer.xfer.dt.opt_include_indexes:
+  en: "Include indexes"
+  zh-CN: "包含索引"
+
+transfer.xfer.dt.opt_include_fk:
+  en: "Include foreign key constraints"
+  zh-CN: "包含外键约束"
+
+transfer.xfer.dt.opt_include_uniques:
+  en: "Include uniques"
+  zh-CN: "包含唯一键"
+
+transfer.xfer.dt.opt_include_rules:
+  en: "Include rules"
+  zh-CN: "包含规则"
+
+transfer.xfer.dt.opt_rules_unsupported:
+  en: "Current dialects do not support rule metadata discovery"
+  zh-CN: "当前数据库方言不支持规则元数据读取"
+
+transfer.xfer.dt.opt_include_checks:
+  en: "Include checks"
+  zh-CN: "包含检查"
+
+transfer.xfer.dt.opt_include_engine:
+  en: "Include engine/table type"
+  zh-CN: "包含引擎或表类型"
+
+transfer.xfer.dt.opt_include_charset:
+  en: "Include character set"
+  zh-CN: "包含字符集"
+
+transfer.xfer.dt.opt_include_ai:
+  en: "Include auto increment"
+  zh-CN: "包含自动递增"
+
+transfer.xfer.dt.opt_include_other_opts:
+  en: "Include other table options"
+  zh-CN: "包含其他表选项"
+
+transfer.xfer.dt.opt_include_triggers:
+  en: "Include triggers"
+  zh-CN: "包含触发器"
+
+transfer.xfer.dt.opt_include_excludes:
+  en: "Include excludes"
+  zh-CN: "包含排除"
+
+transfer.xfer.dt.opt_include_storage:
+  en: "Include storage"
+  zh-CN: "包含存储"
+
+transfer.xfer.dt.opt_convert_case:
+  en: "Convert object name to"
+  zh-CN: "转换对象名称为"
+
+transfer.xfer.dt.opt_case_lower:
+  en: "Lower case"
+  zh-CN: "小写"
+
+transfer.xfer.dt.opt_case_upper:
+  en: "Upper case"
+  zh-CN: "大写"
+
+transfer.xfer.dt.opt_create_records:
+  en: "Create records"
+  zh-CN: "创建记录"
+
+transfer.xfer.dt.opt_ignore_lob:
+  en: "Ignore LOB/LONG/RAW"
+  zh-CN: "忽略 LOB、LONG 或 RAW"
+
+transfer.xfer.dt.opt_ignore_lob_tip:
+  en: "Skips BLOB/CLOB/LONG columns; may fail if target column is NOT NULL without default"
+  zh-CN: "跳过 BLOB/CLOB/LONG 列；若目标列 NOT NULL 且无默认值可能导致写入失败"
+
+transfer.xfer.dt.opt_lock_target:
+  en: "Lock target tables"
+  zh-CN: "锁定目标表"
+
+transfer.xfer.dt.opt_use_tx:
+  en: "Use transaction"
+  zh-CN: "使用事务"
+
+transfer.xfer.dt.opt_multi_insert:
+  en: "Run multiple insert statements"
+  zh-CN: "运行多个插入语句"
+
+transfer.xfer.dt.opt_multi_insert_tip:
+  en: "Bundles INSERTs in one query batch when supported; otherwise executes sequentially in the same transaction"
+  zh-CN: "支持多语句的方言合并发送；否则在同一事务中按语句逐条执行（结果一致）"
+
+transfer.xfer.dt.opt_complete_insert:
+  en: "Use complete insert statements"
+  zh-CN: "使用完整插入语句"
+
+transfer.xfer.dt.opt_extended_insert:
+  en: "Use extended insert statements"
+  zh-CN: "使用扩展插入语句"
+
+transfer.xfer.dt.opt_max_stmt_kb:
+  en: "Maximum Statement Size:"
+  zh-CN: "最大语句大小:"
+
+transfer.xfer.dt.opt_delayed_insert:
+  en: "Use delayed insert statements"
+  zh-CN: "使用延迟插入语句"
+
+transfer.xfer.dt.opt_delayed_tip:
+  en: "Not supported by current dialects (removed in MySQL 8)"
+  zh-CN: "当前数据库/方言不支持延迟插入（MySQL 8 已移除该语法）"
+
+transfer.xfer.dt.opt_ignore_insert:
+  en: "Use ignore insert statements"
+  zh-CN: "使用忽略插入语句"
+
+transfer.xfer.dt.opt_replace_insert:
+  en: "Use replace insert statements"
+  zh-CN: "使用替换插入语句"
+
+transfer.xfer.dt.opt_blob_hex:
+  en: "Use hexadecimal format for BLOB"
+  zh-CN: "为 BLOB 使用十六进制格式"
+
+transfer.xfer.dt.opt_blob_hex_tip:
+  en: "Binary values are always serialized as lossless hex literals"
+  zh-CN: "二进制始终以十六进制无损字面量写入"
+
+transfer.xfer.dt.opt_continue_on_error:
+  en: "Continue on error"
+  zh-CN: "遇到错误时继续"
+
+transfer.xfer.dt.opt_lock_source:
+  en: "Lock source tables"
+  zh-CN: "锁定源表"
+
+transfer.xfer.dt.opt_lock_source_tip:
+  en: "Writes to source tables are blocked while locked"
+  zh-CN: "锁表期间源库写入会被阻塞"
+
+transfer.xfer.dt.opt_create_db:
+  en: "Create target database/schema if not exist"
+  zh-CN: "创建目标数据库或模式（如果不存在）"
+
+transfer.xfer.dt.opt_show_create:
+  en: "Use DDL from SHOW CREATE TABLE"
+  zh-CN: "使用 SHOW CREATE TABLE 中的 DDL"
+
+transfer.xfer.dt.opt_definers:
+  en: "Include definers"
+  zh-CN: "包含定义者"
+
+transfer.xfer.dt.opt_single_tx:
+  en: "Use single transaction"
+  zh-CN: "使用单一事务"
+
+transfer.xfer.dt.opt_single_tx_tip:
+  en: "Non-transactional DDLs cannot be rolled back; on error with single transaction enabled, the whole batch rolls back."
+  zh-CN: "DDL 在非事务型数据库不可回滚；开启单一事务时遇到错误将整体回滚。"
+
+transfer.xfer.dt.opt_drop_before:
+  en: "Drop target objects before create"
+  zh-CN: "创建前删除目标对象"
+
+transfer.xfer.dt.opt_drop_cascade:
+  en: "Drop with CASCADE"
+  zh-CN: "用级联删除"
+
+transfer.xfer.dt.opt_empty_before:
+  en: "Empty target tables before creating records"
+  zh-CN: "创建记录前清空目标表"
+
+transfer.xfer.dt.opt_include_src_schema:
+  en: "Include source schema name"
+  zh-CN: "包含源模式名称"
+
+transfer.xfer.dt.opt_include_owners:
+  en: "Include owners"
+  zh-CN: "包含所有者"
+
+transfer.xfer.dt.search_objects:
+  en: "Search objects"
+  zh-CN: "搜索对象"
+
+transfer.xfer.dt.col_source_object:
+  en: "Source Object"
+  zh-CN: "源对象"
+
+transfer.xfer.dt.col_target_name:
+  en: "Target Name"
+  zh-CN: "目标名称"
+
+transfer.xfer.dt.col_transfer_mode:
+  en: "Transfer Mode"
+  zh-CN: "传输模式"
+
+transfer.xfer.dt.col_object_type:
+  en: "Type"
+  zh-CN: "类型"
+
+transfer.xfer.dt.col_target:
+  en: "Target"
+  zh-CN: "目标"
+
+transfer.xfer.dt.kind_table:
+  en: "Table"
+  zh-CN: "表"
+
+transfer.xfer.dt.kind_view:
+  en: "View"
+  zh-CN: "视图"
+
+transfer.xfer.dt.mode_auto:
+  en: "Auto"
+  zh-CN: "自动"
+
+transfer.xfer.dt.mode_advanced:
+  en: "Advanced"
+  zh-CN: "高级"
+
+transfer.xfer.dt.invert_selection:
+  en: "Invert Selection"
+  zh-CN: "反选"
+
+transfer.xfer.dt.reset_auto:
+  en: "Auto (Reset to default)"
+  zh-CN: "自动（重置为默认传输模式）"
+
+transfer.xfer.dt.customize_advanced:
+  en: "Advanced…"
+  zh-CN: "高级…"
+
+transfer.xfer.dt.select_object_hint:
+  en: "Select a table or view to customize its transfer mode."
+  zh-CN: "选择一个表或视图以自定义传输模式"
+
+transfer.xfer.dt.auto_summary:
+  en: "All fields, all rows, default 1000 rows per batch."
+  zh-CN: "全部字段、全部行、默认 1000 行/批。"
+
+transfer.xfer.dt.transfer_as_table:
+  en: "Transfer as table"
+  zh-CN: "传输为表"
+
+transfer.xfer.dt.all_fields:
+  en: "All fields"
+  zh-CN: "全部字段"
+
+transfer.xfer.dt.custom_fields:
+  en: "Custom fields"
+  zh-CN: "自定义字段"
+
+transfer.xfer.dt.field_source:
+  en: "Source Field"
+  zh-CN: "源字段"
+
+transfer.xfer.dt.field_target:
+  en: "Target Field"
+  zh-CN: "目标字段"
+
+transfer.xfer.dt.field_type:
+  en: "Type"
+  zh-CN: "类型"
+
+transfer.xfer.dt.add_field:
+  en: "Add Field"
+  zh-CN: "添加字段"
+
+transfer.xfer.dt.all_rows:
+  en: "All rows"
+  zh-CN: "全部行"
+
+transfer.xfer.dt.rows_per_batch:
+  en: "Rows per batch"
+  zh-CN: "每批次的行数"
+
+transfer.xfer.dt.custom_recordsets:
+  en: "Custom recordsets"
+  zh-CN: "自定义记录集"
+
+transfer.xfer.dt.add_recordset:
+  en: "Add Recordset"
+  zh-CN: "添加记录集"
+
+transfer.xfer.dt.recordset_gen_btn:
+  en: "Recordset Generator…"
+  zh-CN: "记录集生成器…"
+
+transfer.xfer.dt.sql_preview_btn:
+  en: "SQL Preview"
+  zh-CN: "SQL 预览"
+
+transfer.xfer.dt.tx_per_recordset:
+  en: "Use transaction for each recordset"
+  zh-CN: "对每个记录集使用事务"
+
+transfer.xfer.dt.recgen_title:
+  en: "Recordset Generator"
+  zh-CN: "记录集生成器"
+
+transfer.xfer.dt.recgen_field:
+  en: "Field Name:"
+  zh-CN: "字段名称:"
+
+transfer.xfer.dt.recgen_type:
+  en: "Type:"
+  zh-CN: "类型:"
+
+transfer.xfer.dt.recgen_type_int:
+  en: "Integer"
+  zh-CN: "整数"
+
+transfer.xfer.dt.recgen_type_date:
+  en: "Date"
+  zh-CN: "日期"
+
+transfer.xfer.dt.recgen_start:
+  en: "Start Value:"
+  zh-CN: "开始值:"
+
+transfer.xfer.dt.recgen_end:
+  en: "End Value:"
+  zh-CN: "结束值:"
+
+transfer.xfer.dt.recgen_count:
+  en: "Number of Recordsets:"
+  zh-CN: "记录集数量:"
+
+transfer.xfer.dt.recgen_note:
+  en: "Note: Values only support integer and date (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)."
+  zh-CN: "注意：值仅支持整数和日期（支持 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS）"
+
+transfer.xfer.dt.recgen_err_count:
+  en: "Number of recordsets should be between 1 and 10000."
+  zh-CN: "记录集数应在 1 和 10000 之间"
+
+transfer.xfer.dt.recgen_err_int_start:
+  en: "Start value should be an integer."
+  zh-CN: "开始值应为整数"
+
+transfer.xfer.dt.recgen_err_int_end:
+  en: "End value should be an integer."
+  zh-CN: "结束值应为整数"
+
+transfer.xfer.dt.recgen_err_int_order:
+  en: "Start value must be less than end value."
+  zh-CN: "开始值必须小于结束值"
+
+transfer.xfer.dt.recgen_err_span:
+  en: "Integer range span is too small for the requested recordset count."
+  zh-CN: "整数区间跨度不足以分成指定数量的记录集"
+
+transfer.xfer.dt.recgen_err_date_start:
+  en: "Start value should be a date."
+  zh-CN: "开始值应为日期"
+
+transfer.xfer.dt.recgen_err_date_end:
+  en: "End value should be a date."
+  zh-CN: "结束值应为日期"
+
+transfer.xfer.dt.recgen_err_date_order:
+  en: "Start date must be earlier than end date."
+  zh-CN: "开始日期必须早于结束日期"
+
+transfer.xfer.dt.recgen_err_no_field:
+  en: "No integer or date field selected."
+  zh-CN: "未选择整数或日期字段"
+
+transfer.xfer.dt.preview_title:
+  en: "SQL Preview"
+  zh-CN: "SQL 预览"
+
+transfer.xfer.dt.err_no_objects:
+  en: "Select at least one table or view to transfer."
+  zh-CN: "请至少选择一个要传输的表或视图。"
+
+transfer.xfer.dt.err_empty_target_name:
+  en: "Target name cannot be empty."
+  zh-CN: "目标名称不能为空。"
+
+transfer.xfer.dt.err_duplicate_target:
+  en: "Duplicate target name \"%{name}\" (conflicts with %{other})."
+  zh-CN: "目标名称“%{name}”重复（与 %{other} 冲突）。"
+
+transfer.xfer.dt.err_no_fields:
+  en: "Select at least one field in Custom fields mode."
+  zh-CN: "自定义字段模式下至少保留一个已勾选字段。"
+
+transfer.xfer.dt.err_invalid_batch_rows:
+  en: "Rows per batch must be between 1 and 10000000."
+  zh-CN: "每批次行数必须在 1 至 10000000 之间。"
+
+transfer.xfer.dt.err_invalid_filter:
+  en: "Invalid filter expression: %{err}"
+  zh-CN: "过滤表达式无效：%{err}"
+
+transfer.xfer.dt.summary_heading:
+  en: "Summary:"
+  zh-CN: "摘要:"
+
+transfer.xfer.dt.summary_total:
+  en: "%{count} object(s) selected"
+  zh-CN: "共 %{count} 个对象"
+
+transfer.xfer.dt.summary_mode_custom:
+  en: "Custom fields (%{fields}) · %{sets} recordset(s)"
+  zh-CN: "自定义字段 (%{fields}) · %{sets} 个记录集"
+
+transfer.xfer.dt.summary_mode_view_table:
+  en: "Transfer as table"
+  zh-CN: "传输为表"
+
+transfer.xfer.dt.warnings_title:
+  en: "Type & Capability Notices:"
+  zh-CN: "类型映射与能力提示："
+
+transfer.xfer.dt.block_self_destruct_title:
+  en: "Self-Overwrite Blocked"
+  zh-CN: "禁止覆盖同库源表"
+
+transfer.xfer.dt.block_self_destruct_desc:
+  en: "Source and target refer to the same database/schema, and Drop/Empty would destroy source table(s): %{tables}. Rename target objects or disable Drop/Empty options."
+  zh-CN: "同库传输会删除/清空源表本身（%{tables}），请修改目标名称或取消删除/清空选项。"
+
+transfer.xfer.dt.block_replace_pk_title:
+  en: "Primary Key Required for Replace"
+  zh-CN: "替换插入缺少主键"
+
+transfer.xfer.dt.block_replace_pk_desc:
+  en: "Use replace insert statements is enabled, but the following target table(s) have no primary key: %{tables}. Disable replace mode or include a primary key."
+  zh-CN: "已开启“使用替换插入语句”，但以下表没有主键或匹配键：%{tables}。请关闭替换插入或确保目标表有主键。"
+
+transfer.xfer.dt.confirm_danger_title:
+  en: "Confirm Target Modification"
+  zh-CN: "确认修改目标数据"
+
+transfer.xfer.dt.confirm_drop_line:
+  en: "Are you sure to drop target objects before create? Objects to be dropped (%{count}): %{names}"
+  zh-CN: "你确定要在创建之前删除目标对象吗？将删除 %{count} 个已存在对象：%{names}"
+
+transfer.xfer.dt.confirm_empty_line:
+  en: "Existing rows in the following target table(s) will be emptied before inserting: %{names}"
+  zh-CN: "以下已存在目标表的数据将被清空后重新写入：%{names}"
+
+transfer.xfer.dt.confirm_overwrite_file_title:
+  en: "Overwrite SQL File"
+  zh-CN: "覆盖 SQL 文件"
+
+transfer.xfer.dt.confirm_overwrite_file_desc:
+  en: "File \"%{path}\" already exists. Overwrite it?"
+  zh-CN: "文件“%{path}”已存在，确定要覆盖吗？"
+
+transfer.xfer.dt.overwrite_btn:
+  en: "Overwrite"
+  zh-CN: "覆盖"
+
+transfer.xfer.dt.stat_objects:
+  en: "Objects:"
+  zh-CN: "对象:"
+
+transfer.xfer.dt.stat_processed:
+  en: "Processed Records:"
+  zh-CN: "已处理记录:"
+
+transfer.xfer.dt.stat_transferred:
+  en: "Transferred Records:"
+  zh-CN: "已传输记录:"
+
+transfer.xfer.dt.stat_errors:
+  en: "Errors:"
+  zh-CN: "错误:"
+
+transfer.xfer.dt.stat_time:
+  en: "Time:"
+  zh-CN: "时间:"
+
+transfer.xfer.dt.status_done_ok:
+  en: "Completed successfully"
+  zh-CN: "传输完成"
+
+transfer.xfer.dt.status_done_partial:
+  en: "Completed with errors or stopped early"
+  zh-CN: "已完成（存在错误或已取消）"
+
+transfer.xfer.dt.status_failed:
+  en: "Failed: %{err}"
+  zh-CN: "传输失败：%{err}"

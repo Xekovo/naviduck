@@ -14,6 +14,6 @@ pub mod splitter;
 
 pub use dialect::{
     ColumnType, ConstraintKind, ContextSelection, Dialect, DialectFeatures, ExplainStyle,
-    TableOptionStyle, TypeArgs, rename_create_table,
+    TableOptionStyle, TypeArgs, rename_create_table, strip_definer,
 };
 pub use span::Lex;

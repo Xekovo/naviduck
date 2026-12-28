@@ -9,7 +9,8 @@ use std::sync::Arc;
 use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use naviduck_model::object::{ObjectKind, Scope};
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportColumn, ExportColumnKind, ExportQueryPage, ExportValue};
+use naviduck_util::sql_type::{TypeKind, is_integer_sql_type, type_kind};
 
 use crate::params::ConnectParams;
 use naviduck_sql::dialect::Dialect;
@@ -511,6 +512,72 @@ pub trait Relational: Send {
                 .collect())
         }
         .boxed()
+    }
+
+    /// Executes a complete pre-built read-only `SELECT` query verbatim and returns column
+    /// metadata together with lossless [`ExportValue`] rows.
+    ///
+    /// All built-in relational drivers override this using the same lossless conversion path as
+    /// [`Self::read_export_batch`]; the default falls back to [`Self::execute`] for test doubles.
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        async move {
+            let sets = self.execute(sql).await?;
+            let Some(set) = sets.into_iter().next() else {
+                return Ok(ExportQueryPage::default());
+            };
+            let columns = set
+                .columns
+                .into_iter()
+                .map(|c| {
+                    let sql_type = (!c.type_name.is_empty()).then_some(c.type_name);
+                    export_column_from_sql_type(c.name, sql_type.as_deref())
+                })
+                .collect();
+            let rows = set
+                .rows
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .map(|cell| match cell {
+                            None => ExportValue::Null,
+                            Some(s) => ExportValue::Text(s),
+                        })
+                        .collect()
+                })
+                .collect();
+            Ok(ExportQueryPage { columns, rows })
+        }
+        .boxed()
+    }
+}
+
+/// Maps a column name and optional SQL type spelling to an [`ExportColumn`].
+pub fn export_column_from_sql_type(
+    name: impl Into<String>,
+    sql_type: Option<&str>,
+) -> ExportColumn {
+    let ty = sql_type.map(str::trim).filter(|s| !s.is_empty());
+    let kind = match ty.map(type_kind) {
+        Some(TypeKind::Bool) => ExportColumnKind::Boolean,
+        Some(TypeKind::Binary) => ExportColumnKind::Binary,
+        Some(TypeKind::Time) => ExportColumnKind::DateTime,
+        Some(TypeKind::Json) => ExportColumnKind::Json,
+        Some(TypeKind::Number) => {
+            if ty.is_some_and(is_integer_sql_type) {
+                ExportColumnKind::Integer
+            } else {
+                ExportColumnKind::Real
+            }
+        }
+        _ => ExportColumnKind::Text,
+    };
+    ExportColumn {
+        name: name.into(),
+        sql_type: ty.map(ToOwned::to_owned),
+        kind,
     }
 }
 

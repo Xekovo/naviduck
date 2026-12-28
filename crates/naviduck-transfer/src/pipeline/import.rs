@@ -26,6 +26,10 @@ use crate::codec::value_format::parse_import_cell;
 use crate::dump::format_dump_value;
 
 use super::PipelineImportSource;
+use super::row_writer::{
+    SqlOutcome, build_insert_batches, build_update_sql, build_where_clause, chunk_tuples_by_bytes,
+    exec_with_guard, probe_row_exists,
+};
 
 pub struct ImportTableJob {
     pub mapping: TableMapping,
@@ -57,12 +61,6 @@ pub struct ImportWizardReport {
     pub outcome_unknown: bool,
     pub fatal_error: Option<String>,
     pub wrote_any_sql: bool,
-}
-
-enum SqlOutcome {
-    Ok(u64),
-    RowError(String),
-    Fatal(String, bool), // (msg, outcome_unknown)
 }
 
 /// Executes the 8-step Import Wizard pipeline on a dedicated write session.
@@ -414,66 +412,29 @@ async fn write_table_rows(
 
         match mode {
             ImportMode::Append | ImportMode::Copy => {
-                if use_extended {
-                    let mut idx = 0usize;
-                    while idx < formatted_rows.len() {
-                        let mut sql =
-                            format!("INSERT INTO {target_qualified} ({quoted_col_list}) VALUES ");
-                        let mut batch_count = 0usize;
-                        while idx < formatted_rows.len() {
-                            let tuple = format!("({})", formatted_rows[idx].join(", "));
-                            if batch_count > 0 && sql.len() + tuple.len() + 2 > max_stmt_bytes {
-                                break;
-                            }
-                            if batch_count > 0 {
-                                sql.push_str(", ");
-                            }
-                            sql.push_str(&tuple);
-                            batch_count += 1;
-                            idx += 1;
-                        }
-                        match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
-                        {
-                            SqlOutcome::Ok(_) => report.stats.added += batch_count as u64,
-                            SqlOutcome::RowError(msg) => {
-                                report.stats.errors += batch_count as u64;
-                                on_event(ImportWizardEvent::LogLine(format!(
-                                    "ERROR [{table}]: {msg}"
-                                )));
-                                if !adv.continue_on_error {
-                                    return Err(TransferError::InvalidOption(msg));
-                                }
-                            }
-                            SqlOutcome::Fatal(msg, unknown) => {
-                                report.stats.errors += 1;
-                                report.outcome_unknown = unknown;
+                for (sql, batch_count) in build_insert_batches(
+                    &target_qualified,
+                    Some(&quoted_col_list),
+                    None,
+                    &formatted_rows,
+                    use_extended,
+                    max_stmt_bytes,
+                ) {
+                    match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await {
+                        SqlOutcome::Ok(_) => report.stats.added += batch_count as u64,
+                        SqlOutcome::RowError(msg) => {
+                            report.stats.errors += batch_count as u64;
+                            on_event(ImportWizardEvent::LogLine(format!(
+                                "ERROR [{table}]: {msg}"
+                            )));
+                            if !adv.continue_on_error {
                                 return Err(TransferError::InvalidOption(msg));
                             }
                         }
-                    }
-                } else {
-                    for tuple in &formatted_rows {
-                        let sql = format!(
-                            "INSERT INTO {target_qualified} ({quoted_col_list}) VALUES ({})",
-                            tuple.join(", ")
-                        );
-                        match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
-                        {
-                            SqlOutcome::Ok(_) => report.stats.added += 1,
-                            SqlOutcome::RowError(msg) => {
-                                report.stats.errors += 1;
-                                on_event(ImportWizardEvent::LogLine(format!(
-                                    "ERROR [{table}]: {msg}"
-                                )));
-                                if !adv.continue_on_error {
-                                    return Err(TransferError::InvalidOption(msg));
-                                }
-                            }
-                            SqlOutcome::Fatal(msg, unknown) => {
-                                report.stats.errors += 1;
-                                report.outcome_unknown = unknown;
-                                return Err(TransferError::InvalidOption(msg));
-                            }
+                        SqlOutcome::Fatal(msg, unknown) => {
+                            report.stats.errors += 1;
+                            report.outcome_unknown = unknown;
+                            return Err(TransferError::InvalidOption(msg));
                         }
                     }
                 }
@@ -510,27 +471,14 @@ async fn write_table_rows(
             }
             ImportMode::AppendOrUpdate => {
                 if dialect.upsert_strategy() != UpsertStrategy::KeyProbe && use_extended {
-                    let mut idx = 0usize;
-                    while idx < formatted_rows.len() {
-                        let mut chunk_tuples = Vec::new();
-                        let mut approx_bytes = 128usize;
-                        while idx < formatted_rows.len() {
-                            let row_len: usize =
-                                formatted_rows[idx].iter().map(|s| s.len() + 2).sum();
-                            if !chunk_tuples.is_empty() && approx_bytes + row_len > max_stmt_bytes {
-                                break;
-                            }
-                            approx_bytes += row_len;
-                            chunk_tuples.push(formatted_rows[idx].clone());
-                            idx += 1;
-                        }
+                    for chunk_tuples in chunk_tuples_by_bytes(&formatted_rows, max_stmt_bytes) {
                         let sql = dialect
                             .upsert_batch_sql(
                                 scope,
                                 table,
                                 &target_col_names,
                                 key_cols,
-                                &chunk_tuples,
+                                chunk_tuples,
                             )
                             .expect("non-KeyProbe dialect builds upsert SQL");
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
@@ -652,27 +600,14 @@ async fn write_table_rows(
                 if dialect.insert_ignore_strategy() != InsertIgnoreStrategy::KeyProbe
                     && use_extended
                 {
-                    let mut idx = 0usize;
-                    while idx < formatted_rows.len() {
-                        let mut chunk_tuples = Vec::new();
-                        let mut approx_bytes = 128usize;
-                        while idx < formatted_rows.len() {
-                            let row_len: usize =
-                                formatted_rows[idx].iter().map(|s| s.len() + 2).sum();
-                            if !chunk_tuples.is_empty() && approx_bytes + row_len > max_stmt_bytes {
-                                break;
-                            }
-                            approx_bytes += row_len;
-                            chunk_tuples.push(formatted_rows[idx].clone());
-                            idx += 1;
-                        }
+                    for chunk_tuples in chunk_tuples_by_bytes(&formatted_rows, max_stmt_bytes) {
                         let sql = dialect
                             .insert_ignore_batch_sql(
                                 scope,
                                 table,
                                 &target_col_names,
                                 key_cols,
-                                &chunk_tuples,
+                                chunk_tuples,
                             )
                             .expect("non-KeyProbe dialect builds insert-ignore SQL");
                         match exec_with_guard(rel, dialect, &sql, use_savepoints, &mut sp_seq).await
@@ -798,138 +733,6 @@ async fn write_table_rows(
         return Err(TransferError::Cancelled);
     }
     Ok(())
-}
-
-async fn exec_with_guard(
-    rel: &mut dyn Relational,
-    dialect: &dyn Dialect,
-    sql: &str,
-    use_savepoint: bool,
-    sp_seq: &mut u64,
-) -> SqlOutcome {
-    let sp_name = if use_savepoint {
-        *sp_seq += 1;
-        let name = format!("nd_imp_sp_{}", *sp_seq);
-        if let Err(err) = rel.execute(&dialect.savepoint_sql(&name)).await {
-            return SqlOutcome::Fatal(err.to_string(), err.is_outcome_unknown());
-        }
-        Some(name)
-    } else {
-        None
-    };
-
-    match rel.execute(sql).await {
-        Ok(sets) => {
-            if let Some(name) = sp_name
-                && let Some(rel_sql) = dialect.release_savepoint_sql(&name)
-            {
-                let _ = rel.execute(&rel_sql).await;
-            }
-            let affected: u64 = sets.iter().filter_map(|s| s.affected_rows).sum();
-            SqlOutcome::Ok(affected)
-        }
-        Err(err) => {
-            if err.is_session_lost() || err.is_outcome_unknown() {
-                return SqlOutcome::Fatal(err.to_string(), err.is_outcome_unknown());
-            }
-            if let Some(name) = sp_name {
-                let _ = rel.execute(&dialect.rollback_savepoint_sql(&name)).await;
-                if let Some(rel_sql) = dialect.release_savepoint_sql(&name) {
-                    let _ = rel.execute(&rel_sql).await;
-                }
-            }
-            SqlOutcome::RowError(err.to_string())
-        }
-    }
-}
-
-async fn probe_row_exists(
-    rel: &mut dyn Relational,
-    dialect: &dyn Dialect,
-    sql: &str,
-    use_savepoint: bool,
-    sp_seq: &mut u64,
-) -> Result<bool, (String, bool)> {
-    let sp_name = if use_savepoint {
-        *sp_seq += 1;
-        let name = format!("nd_imp_probe_{}", *sp_seq);
-        if let Err(err) = rel.execute(&dialect.savepoint_sql(&name)).await {
-            return Err((err.to_string(), err.is_outcome_unknown()));
-        }
-        Some(name)
-    } else {
-        None
-    };
-
-    match rel.execute(sql).await {
-        Ok(sets) => {
-            if let Some(name) = sp_name
-                && let Some(rel_sql) = dialect.release_savepoint_sql(&name)
-            {
-                let _ = rel.execute(&rel_sql).await;
-            }
-            Ok(sets.first().is_some_and(|s| !s.rows.is_empty()))
-        }
-        Err(err) => {
-            if err.is_session_lost() || err.is_outcome_unknown() {
-                return Err((err.to_string(), err.is_outcome_unknown()));
-            }
-            if let Some(name) = sp_name {
-                let _ = rel.execute(&dialect.rollback_savepoint_sql(&name)).await;
-                if let Some(rel_sql) = dialect.release_savepoint_sql(&name) {
-                    let _ = rel.execute(&rel_sql).await;
-                }
-            }
-            Err((err.to_string(), false))
-        }
-    }
-}
-
-fn build_where_clause(
-    dialect: &dyn Dialect,
-    cols: &[String],
-    keys: &[String],
-    tuple: &[String],
-) -> String {
-    cols.iter()
-        .enumerate()
-        .filter(|(_, c)| keys.iter().any(|k| k == *c))
-        .map(|(i, c)| {
-            let lit = tuple.get(i).map_or("NULL", String::as_str);
-            if lit == "NULL" {
-                format!("{} IS NULL", dialect.quote_ident(c))
-            } else {
-                format!("{} = {lit}", dialect.quote_ident(c))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" AND ")
-}
-
-fn build_update_sql(
-    dialect: &dyn Dialect,
-    target_qualified: &str,
-    cols: &[String],
-    keys: &[String],
-    tuple: &[String],
-) -> Option<String> {
-    let sets: Vec<String> = cols
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| !keys.iter().any(|k| k == *c))
-        .map(|(i, c)| {
-            let lit = tuple.get(i).map_or("NULL", String::as_str);
-            format!("{} = {lit}", dialect.quote_ident(c))
-        })
-        .collect();
-    if sets.is_empty() {
-        return None;
-    }
-    let where_clause = build_where_clause(dialect, cols, keys, tuple);
-    Some(format!(
-        "UPDATE {target_qualified} SET {} WHERE {where_clause}",
-        sets.join(", ")
-    ))
 }
 
 #[cfg(test)]

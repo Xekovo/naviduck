@@ -10,13 +10,13 @@ use tokio::sync::watch;
 
 use naviduck_db::driver::{
     CancelHandle, Column, ColumnOrigin, DbError, DbResult, Driver, DriverInfo, Relational,
-    ResultSet, Session,
+    ResultSet, Session, export_column_from_sql_type,
 };
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 
 use super::DamengDialect;
 use crate::metadata;
@@ -333,15 +333,26 @@ impl Relational for DamengSession {
         let sql =
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
+        async move {
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        let owned = sql.to_string();
         let client = self.client.clone();
         let tag = self.tag.clone();
         let workers = self.workers.clone();
         async move {
-            let logged_sql = sql.clone();
             logged(
                 &tag,
-                &logged_sql,
-                blocking(&client, &workers, move |c| read_export_rows(c, &sql)),
+                sql,
+                blocking(&client, &workers, move |c| read_export_rows(c, &owned)),
             )
             .await
         }
@@ -349,13 +360,19 @@ impl Relational for DamengSession {
     }
 }
 
-fn read_export_rows(client: &mut DmClient, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+fn read_export_rows(client: &mut DmClient, sql: &str) -> DbResult<ExportQueryPage> {
     match client.execute(sql, &[]).map_err(err)? {
-        ExecuteResult::Query { rows, .. } => Ok(rows
-            .into_iter()
-            .map(|row| row.iter().map(value_export).collect())
-            .collect()),
-        ExecuteResult::Affected(_) | ExecuteResult::Call { .. } => Ok(Vec::new()),
+        ExecuteResult::Query { columns, rows } => Ok(ExportQueryPage {
+            columns: columns
+                .iter()
+                .map(|c| export_column_from_sql_type(&c.name, Some(&c.type_name)))
+                .collect(),
+            rows: rows
+                .into_iter()
+                .map(|row| row.iter().map(value_export).collect())
+                .collect(),
+        }),
+        ExecuteResult::Affected(_) | ExecuteResult::Call { .. } => Ok(ExportQueryPage::default()),
     }
 }
 

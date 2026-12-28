@@ -25,7 +25,7 @@ mod macos {
     use naviduck::main_window::MainWindow;
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
-        NewConnection, NewConnectionOf, OpenObject, ReopenConnectionId,
+        NewConnection, NewConnectionOf, OpenDataTransfer, OpenObject, ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -2768,6 +2768,80 @@ mod macos {
                 cx.update_window(handle, |_, window, cx| window.close_all_dialogs(cx))
                     .unwrap();
                 naviduck_er::recovery::forget(rec_ws.id);
+            }
+        }
+
+        // M8 Data Transfer window snapshots (light/dark Step 1, Options dialog, Step 2)
+        let sqlite_id = cx.update(|cx| {
+            ConnectionStore::global(cx)
+                .read(cx)
+                .connections()
+                .iter()
+                .find(|c| c.driver == "sqlite")
+                .map(|c| c.id.clone())
+        });
+        if let Some(cid) = sqlite_id {
+            cx.update(|cx| {
+                if !Sessions::global(cx).read(cx).state(&cid).is_open() {
+                    let id = cid.clone();
+                    Sessions::global(cx).update(cx, |s, cx| {
+                        s.open(id, naviduck_db::Secrets::default(), cx);
+                    });
+                }
+            });
+            wait(&mut cx, |app| {
+                Sessions::global(app).read(app).state(&cid).is_open()
+            });
+            let prev_windows: Vec<_> = cx.update(|cx| cx.windows());
+            let scope = Scope::new(cid, "main", None);
+            dispatch(
+                &mut cx,
+                Box::new(OpenDataTransfer {
+                    source: Some(scope.clone()),
+                    target: Some(scope),
+                    objects: Vec::new(),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_windows.contains(w))
+            });
+            if let Some(dt_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_windows.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, dt_win, "m8-data-transfer-step1-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dt_win, "m8-data-transfer-step1-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(dt_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dt-open-options", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dt_win, "m8-data-transfer-options-light.png");
+                cx.update_window(dt_win, |_, window, cx| window.close_all_dialogs(cx))
+                    .unwrap();
+                cx.run_until_parked();
+
+                cx.update_window(dt_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dt-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                cx.run_until_parked();
+                shot_of(&mut cx, dt_win, "m8-data-transfer-step2-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dt_win, "m8-data-transfer-step2-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(dt_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
             }
         }
 

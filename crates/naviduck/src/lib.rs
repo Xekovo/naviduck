@@ -213,6 +213,24 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
     naviduck_query::init(cx);
     naviduck_designer::init(cx);
     naviduck_transfer::init(cx);
+    naviduck_transfer::register_main_window_forwarder(
+        |action, cx| {
+            let target = cx
+                .try_global::<ForegroundMain>()
+                .map(|m| m.window)
+                .filter(|h| cx.windows().contains(h))
+                .or_else(|| front_window(cx));
+            let Some(window) = target else {
+                return;
+            };
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    window.dispatch_action(action, cx);
+                });
+            });
+        },
+        cx,
+    );
     naviduck_er::init(cx);
     #[cfg(target_os = "macos")]
     naviduck_er::actions::register_diagram_print_hook(
@@ -521,6 +539,10 @@ pub fn register_app_actions(cx: &mut App) {
                 );
             });
         }
+    });
+    cx.on_action(|a: &naviduck_app_state::actions::OpenDataTransfer, cx| {
+        cx.stop_propagation();
+        naviduck_transfer::open_data_transfer_window(a.clone(), cx);
     });
 }
 

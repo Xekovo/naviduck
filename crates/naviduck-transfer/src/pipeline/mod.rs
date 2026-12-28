@@ -10,9 +10,14 @@ use naviduck_model::transfer::{
     CancelFlag, ExportColumn, ExportValue, TransferError, TransferStats,
 };
 
+pub mod deploy;
 pub mod export;
 pub mod import;
 pub mod mapping;
+pub mod recordset;
+pub mod row_writer;
+pub mod transfer;
+pub mod type_map_ddl;
 
 /// Streaming file output abstraction used by [`export::run_export_wizard`].
 pub trait PipelineExporter: Send {

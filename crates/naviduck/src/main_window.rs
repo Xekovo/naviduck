@@ -1353,6 +1353,12 @@ impl Render for MainWindow {
             .on_action(cx.listener(|_, a: &OpenImportWizard, window, cx| {
                 naviduck_transfer::open_import_wizard(a.clone(), window, cx);
             }))
+            .on_action(cx.listener(
+                |_, a: &naviduck_app_state::actions::OpenDataTransfer, _, cx| {
+                    cx.stop_propagation();
+                    naviduck_transfer::open_data_transfer_window(a.clone(), cx);
+                },
+            ))
             .on_action(cx.listener(|_, _: &ExportConnections, window, cx| {
                 naviduck_transfer::open_export_connections_dialog(window, cx);
             }))

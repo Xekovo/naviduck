@@ -11,13 +11,13 @@ use mysql_async::{Conn, Opts, OptsBuilder, SslOpts};
 
 use naviduck_db::driver::{
     CancelHandle, Column, ColumnOrigin, DbError, DbResult, Driver, DriverInfo, Relational,
-    ResultSet, Session,
+    ResultSet, Session, export_column_from_sql_type,
 };
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportColumn, ExportQueryPage, ExportValue};
 
 use naviduck_sql::Dialect as _;
 
@@ -294,8 +294,19 @@ impl Relational for MySqlSession {
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
         async move {
-            let fut = query_export(&mut self.conn, &sql);
-            let result = logged(&self.tag, &sql, async {
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        async move {
+            let fut = query_export(&mut self.conn, sql);
+            let result = logged(&self.tag, sql, async {
                 match self.read_timeout {
                     Some(limit_dur) => tokio::time::timeout(limit_dur, fut)
                         .await
@@ -317,14 +328,22 @@ impl Relational for MySqlSession {
     }
 }
 
-async fn query_export(conn: &mut Conn, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+async fn query_export(conn: &mut Conn, sql: &str) -> DbResult<ExportQueryPage> {
     let mut result = conn.query_iter(sql).await.map_err(err)?;
+    let mut columns = Vec::new();
     let mut out = Vec::new();
     if !result.is_empty() {
         let col_meta: Vec<(ColumnType, ColumnFlags, u16)> = result
             .columns_ref()
             .iter()
-            .map(|c| (c.column_type(), c.flags(), c.character_set()))
+            .map(|c| {
+                let ty = sql_type(c.column_type(), c.flags(), c.character_set());
+                columns.push(export_column_from_sql_type(
+                    c.name_str().into_owned(),
+                    (!ty.is_empty()).then_some(ty.as_str()),
+                ));
+                (c.column_type(), c.flags(), c.character_set())
+            })
             .collect();
         let rows: Vec<mysql_async::Row> = result.collect().await.map_err(err)?;
         for row in rows {
@@ -345,7 +364,8 @@ async fn query_export(conn: &mut Conn, sql: &str) -> DbResult<Vec<Vec<ExportValu
             let _: Vec<mysql_async::Row> = result.collect().await.map_err(err)?;
         }
     }
-    Ok(out)
+    let _: Vec<ExportColumn> = columns;
+    Ok(ExportQueryPage { columns, rows: out })
 }
 
 fn is_mysql_binary_column(ty: ColumnType, charset: u16) -> bool {

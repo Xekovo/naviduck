@@ -151,6 +151,43 @@ pub fn is_string_type(type_name: &str) -> bool {
     matches!(type_kind(type_name), TypeKind::Text | TypeKind::Json)
 }
 
+/// Returns true when a [`TypeKind::Number`] SQL type name represents an integer column
+/// (no fractional scale), used to distinguish integer vs decimal export column kinds and
+/// recordset generator step compatibility.
+pub fn is_integer_sql_type(type_name: &str) -> bool {
+    let base = type_name
+        .trim()
+        .split(|c: char| c == '(' || c.is_whitespace())
+        .next()
+        .unwrap_or("")
+        .trim_end_matches("[]");
+    const INTEGER_TYPES: &[&str] = &[
+        "int",
+        "integer",
+        "tinyint",
+        "smallint",
+        "mediumint",
+        "bigint",
+        "int2",
+        "int4",
+        "int8",
+        "serial",
+        "smallserial",
+        "bigserial",
+        "year",
+        "oid",
+        "mysql_type_tiny",
+        "mysql_type_short",
+        "mysql_type_int24",
+        "mysql_type_long",
+        "mysql_type_longlong",
+        "mysql_type_year",
+    ];
+    INTEGER_TYPES
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(base))
+}
+
 /// Date, time, or timestamp. `None` for every other type.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Temporal {

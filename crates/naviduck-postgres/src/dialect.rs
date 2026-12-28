@@ -181,6 +181,12 @@ impl Dialect for PostgresDialect {
     fn insert_ignore_strategy(&self) -> naviduck_sql::dialect::InsertIgnoreStrategy {
         naviduck_sql::dialect::InsertIgnoreStrategy::OnConflictDoNothing
     }
+    fn identity_values_override_sql(&self) -> Option<&'static str> {
+        Some("OVERRIDING SYSTEM VALUE")
+    }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("postgres")
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters
     }
@@ -371,6 +377,24 @@ mod tests {
         assert_eq!(
             PostgresDialect.update_statements(&scope, "actor", &cols, &["actor_id".into()], &rows),
             "UPDATE \"public\".\"actor\" SET \"first_name\" = 'O''Hara', \"note\" = NULL WHERE \"actor_id\" = '1';"
+        );
+    }
+
+    #[test]
+    fn transfer_capabilities_emit_identity_override_and_sync_key() {
+        assert_eq!(
+            PostgresDialect.fetch_page_clause(50, 10),
+            "LIMIT 50 OFFSET 10"
+        );
+        assert_eq!(
+            PostgresDialect.identity_values_override_sql(),
+            Some("OVERRIDING SYSTEM VALUE")
+        );
+        assert_eq!(PostgresDialect.structure_sync_key(), Some("postgres"));
+        assert!(
+            PostgresDialect
+                .lock_table_sql("\"public\".\"t\"", false)
+                .is_none()
         );
     }
 }

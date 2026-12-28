@@ -19,12 +19,13 @@ use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt as _};
 
 use naviduck_db::driver::{
     CancelHandle, Column, DbError, DbResult, Driver, DriverInfo, Relational, ResultSet, Session,
+    export_column_from_sql_type,
 };
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 use naviduck_sql::span::{self, Lex, SpanKind};
 
 use crate::dialect::MssqlDialect;
@@ -529,23 +530,47 @@ impl Relational for MssqlSession {
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
         async move {
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        async move {
             let client = &mut self.client;
             let tag = &self.tag;
-            logged(tag, &sql, run_export_simple(client, &sql)).await
+            logged(tag, sql, run_export_simple(client, sql)).await
         }
         .boxed()
     }
 }
 
-async fn run_export_simple(client: &mut TdsClient, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+async fn run_export_simple(client: &mut TdsClient, sql: &str) -> DbResult<ExportQueryPage> {
     let mut stream = client.simple_query(sql).await.map_err(map_err)?;
+    let mut columns = Vec::new();
     let mut rows = Vec::new();
     while let Some(item) = stream.try_next().await.map_err(map_err)? {
-        if let QueryItem::Row(row) = item {
-            rows.push(row.into_iter().map(export_column_data).collect());
+        match item {
+            QueryItem::Metadata(meta) if columns.is_empty() => {
+                columns = meta
+                    .columns()
+                    .iter()
+                    .map(|c| {
+                        export_column_from_sql_type(c.name(), Some(col_type_name(c.column_type())))
+                    })
+                    .collect();
+            }
+            QueryItem::Metadata(_) => {}
+            QueryItem::Row(row) => {
+                rows.push(row.into_iter().map(export_column_data).collect());
+            }
         }
     }
-    Ok(rows)
+    Ok(ExportQueryPage { columns, rows })
 }
 
 fn export_column_data(data: ColumnData<'_>) -> ExportValue {

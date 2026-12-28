@@ -244,6 +244,9 @@ impl Dialect for OracleDialect {
             naviduck_sql::dialect::encode_upper_hex(bytes)
         )
     }
+    fn structure_sync_key(&self) -> Option<&'static str> {
+        Some("oracle")
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::StorageParameters
     }
@@ -293,5 +296,10 @@ mod tests {
         assert_eq!(d.rollback_savepoint_sql("sp"), "ROLLBACK TO sp");
         assert!(d.release_savepoint_sql("sp").is_none());
         assert!(!d.features().table_designer);
+        assert_eq!(
+            d.fetch_page_clause(20, 40),
+            "OFFSET 40 ROWS FETCH NEXT 20 ROWS ONLY"
+        );
+        assert_eq!(d.structure_sync_key(), Some("oracle"));
     }
 }

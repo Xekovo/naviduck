@@ -346,7 +346,8 @@ pub mod model {
     pub const PRESENTATION_BAR_INSET: Pt = Pt(16.);
 }
 
-/// Model data dictionary editor and generator (70-models-er.md §12, §16).
+/// Model data dictionary editor and generator (70-models-er.md §12, §16) and database data
+/// dictionary wizard (81-data-dictionary.md §6.2).
 pub mod dictionary {
     use super::Pt;
     // nib:ModelWorkspaceDataDictionaryDesignViewController (616×699)
@@ -363,6 +364,15 @@ pub mod dictionary {
     pub const PREVIEW_HEIGHT: Pt = Pt(128.);
     pub const DIALOG_WIDTH: Pt = Pt(560.);
     pub const OBJECT_LIST_HEIGHT: Pt = Pt(240.);
+    // nib:DataDictionaryLayoutTemplateModule top segmented bar (48) & preview pane width (397)
+    pub const LAYOUT_NAV_HEIGHT: Pt = Pt(48.);
+    pub const LAYOUT_PREVIEW_WIDTH: Pt = Pt(397.);
+    // nib:DataDictionaryObjectSelectionModule search toolbar (32) & NSSearchField (22)
+    pub const OBJECT_SEARCH_BAR_HEIGHT: Pt = Pt(32.);
+    pub const SEARCH_INPUT_HEIGHT: Pt = Pt(22.);
+    // Provisional paper preview min width and running status card width (81-data-dictionary.md §6.2)
+    pub const PREVIEW_MIN_WIDTH: Pt = Pt(280.);
+    pub const RESULT_STATUS_CARD_WIDTH: Pt = Pt(280.);
 }
 
 /// Objects tab ER diagram view (70-models-er.md §13, §16).
@@ -531,6 +541,62 @@ pub mod transfer {
     pub const PREVIEW_HEIGHT: Pt = Pt(150.);
     pub const RULER_HEIGHT: Pt = Pt(54.);
     pub const MAPPING_TABLE_HEIGHT: Pt = Pt(190.);
+    // M8 Data Transfer, Data Synchronization, Structure Synchronization (80-data-transfer-sync.md §8.1)
+    // nib:*WindowController/NSWindowRect (816×690)
+    pub const SYNC_WINDOW_WIDTH: Pt = Pt(816.);
+    pub const SYNC_WINDOW_HEIGHT: Pt = Pt(690.);
+    // nib:DataTransferWindowController/NSMinSize (655×492)
+    pub const TRANSFER_MIN_WIDTH: Pt = Pt(655.);
+    pub const TRANSFER_MIN_HEIGHT: Pt = Pt(492.);
+    // nib:DataSynchronizationWindowController/NSMinSize (700×632)
+    pub const DATA_SYNC_MIN_WIDTH: Pt = Pt(700.);
+    pub const DATA_SYNC_MIN_HEIGHT: Pt = Pt(632.);
+    // nib:StructureSynchronizationWindowController/NSMinSize (655×593)
+    pub const STRUCTURE_SYNC_MIN_WIDTH: Pt = Pt(655.);
+    pub const STRUCTURE_SYNC_MIN_HEIGHT: Pt = Pt(593.);
+    // nib:*WindowController top summary banner (72) & bottom action strip (64)
+    pub const WINDOW_HEADER_HEIGHT: Pt = Pt(72.);
+    pub const WINDOW_FOOTER_HEIGHT: Pt = Pt(64.);
+    // nib:DataTransferWindowController Back/Next (90×32), Options (72) & Swap (36×36)
+    pub const NAV_BUTTON_WIDTH: Pt = Pt(90.);
+    pub const NAV_BUTTON_HEIGHT: Pt = Pt(32.);
+    pub const OPTION_BUTTON_WIDTH: Pt = Pt(72.);
+    pub const SWAP_BUTTON_SIZE: Pt = Pt(36.);
+    // nib:DataTransferOptionModule / DataSynchronizationOptionModule / StructureSynchronizationOptionModule
+    pub const TRANSFER_OPTION_WIDTH: Pt = Pt(600.);
+    pub const TRANSFER_OPTION_HEIGHT: Pt = Pt(600.);
+    pub const DATA_SYNC_OPTION_WIDTH: Pt = Pt(544.);
+    pub const DATA_SYNC_OPTION_HEIGHT: Pt = Pt(165.);
+    pub const STRUCTURE_OPTION_WIDTH: Pt = Pt(660.);
+    pub const STRUCTURE_OPTION_HEIGHT: Pt = Pt(590.);
+    // nib:DataSynchronizationDeploymentOptionModule / StructureSynchronizationDeploymentOptionModule
+    pub const DATA_SYNC_DEPLOY_OPTION_WIDTH: Pt = Pt(544.);
+    pub const DATA_SYNC_DEPLOY_OPTION_HEIGHT: Pt = Pt(181.);
+    pub const STRUCTURE_DEPLOY_OPTION_WIDTH: Pt = Pt(544.);
+    pub const STRUCTURE_DEPLOY_OPTION_HEIGHT: Pt = Pt(145.);
+    // nib:DataTransferRecordsetGenerator / DataTransferSQLPreviewDialog / SynchronizationSQLEditingPanel
+    pub const RECORDSET_GEN_WIDTH: Pt = Pt(474.);
+    pub const RECORDSET_GEN_HEIGHT: Pt = Pt(211.);
+    pub const SQL_PREVIEW_DIALOG_WIDTH: Pt = Pt(600.);
+    pub const SQL_PREVIEW_DIALOG_HEIGHT: Pt = Pt(400.);
+    pub const SCRIPT_EDIT_WIDTH: Pt = Pt(754.);
+    pub const SCRIPT_EDIT_HEIGHT: Pt = Pt(561.);
+    // nib:SynchronizationCompareProgressWindowController / SynchronizationDeploymentScriptModule
+    pub const COMPARE_PROGRESS_WIDTH: Pt = Pt(480.);
+    pub const COMPARE_PROGRESS_HEIGHT: Pt = Pt(177.);
+    pub const COMPARE_PROGRESS_BAR_HEIGHT: Pt = Pt(20.);
+    pub const DEPLOY_PANEL_BAR_HEIGHT: Pt = Pt(39.);
+    // Provisional sub-dialogs and diff layout until compared side by side
+    pub const MAPPING_EDIT_WIDTH: Pt = Pt(560.);
+    pub const MAPPING_EDIT_HEIGHT: Pt = Pt(420.);
+    pub const FIELD_MAPPING_WIDTH: Pt = Pt(560.);
+    pub const FIELD_MAPPING_HEIGHT: Pt = Pt(480.);
+    pub const ASSISTANT_VIEWER_WIDTH: Pt = Pt(640.);
+    pub const ASSISTANT_VIEWER_HEIGHT: Pt = Pt(480.);
+    pub const DDL_DIFF_HEIGHT: Pt = Pt(200.);
+    pub const DIFF_LINE_NUMBER_WIDTH: Pt = Pt(40.);
+    // nib:StructureSynchronizationOptionModule table sub-item indent (188 - 168 = 20)
+    pub const TREE_SUB_INDENT: Pt = Pt(20.);
 }
 
 /// Preferences window size (no rem exists yet when the window is created, so convert 1:1).

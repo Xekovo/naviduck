@@ -2,13 +2,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::{FutureExt as _, future::BoxFuture};
+use naviduck_db::driver::export_column_from_sql_type;
 use naviduck_db::log::{Tag, logged};
 use naviduck_db::params::ConnectParams;
 use naviduck_db::{
     CancelHandle, Column, DbError, DbResult, Driver, DriverInfo, Relational, ResultSet, Session,
 };
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 use naviduck_sql::Lex;
 use oracledb::{
     Config, Connection, ErrorKind, OracleIntervalDS, OracleIntervalYM, OracleTimestamp,
@@ -243,10 +244,21 @@ impl Relational for OracleSession {
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
         async move {
-            let owned = sql.clone();
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        let owned = sql.to_string();
+        async move {
             logged(
                 &self.tag,
-                &sql,
+                sql,
                 blocking(&self.client, &self.workers, move |c| {
                     read_export_rows(&c.conn, &owned)
                 }),
@@ -257,9 +269,14 @@ impl Relational for OracleSession {
     }
 }
 
-fn read_export_rows(conn: &Connection, sql: &str) -> DbResult<Vec<Vec<ExportValue>>> {
+fn read_export_rows(conn: &Connection, sql: &str) -> DbResult<ExportQueryPage> {
     let stmt = conn.statement(sql).map_err(err)?.build().map_err(err)?;
     let mut cursor = stmt.query(&[]).map_err(err)?;
+    let columns = cursor
+        .columns()
+        .iter()
+        .map(|c| export_column_from_sql_type(c.name(), Some(&c.data_type())))
+        .collect();
     let mut rows = Vec::new();
     for row in &mut cursor {
         let row = row.map_err(err)?;
@@ -269,7 +286,7 @@ fn read_export_rows(conn: &Connection, sql: &str) -> DbResult<Vec<Vec<ExportValu
         }
         rows.push(cells);
     }
-    Ok(rows)
+    Ok(ExportQueryPage { columns, rows })
 }
 
 fn value_export(row: &oracledb::Row, i: usize) -> DbResult<ExportValue> {

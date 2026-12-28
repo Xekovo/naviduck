@@ -8,7 +8,7 @@ use futures::{FutureExt as _, StreamExt as _};
 use native_tls::{Certificate, Identity, TlsConnector};
 use naviduck_model::connection::{HostPreference, SslMode};
 use naviduck_model::object::Scope;
-use naviduck_model::transfer::ExportValue;
+use naviduck_model::transfer::{ExportQueryPage, ExportValue};
 use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::config::{SslMode as PgSslMode, TargetSessionAttrs};
 use tokio_postgres::tls::{MakeTlsConnect, TlsConnect};
@@ -19,7 +19,7 @@ use tokio_postgres::{
 
 use naviduck_db::driver::{
     CancelHandle, Column, ColumnOrigin, DbError, DbResult, Driver, DriverInfo, Relational,
-    ResultSet, Session,
+    ResultSet, Session, export_column_from_sql_type,
 };
 use naviduck_db::execution::{Cancellation, RecoveryState};
 use naviduck_db::log::{Tag, logged};
@@ -532,14 +532,33 @@ impl Relational for PgSession {
             self.dialect()
                 .select_page(scope, table, "", order_by, Some(limit), offset, false);
         async move {
-            let stmt = self.client.prepare(&sql).await.map_err(err)?;
+            let page = self.read_export_query(&sql).await?;
+            Ok(page.rows)
+        }
+        .boxed()
+    }
+
+    fn read_export_query<'a>(
+        &'a mut self,
+        sql: &'a str,
+    ) -> BoxFuture<'a, DbResult<ExportQueryPage>> {
+        async move {
+            let stmt = self.client.prepare(sql).await.map_err(err)?;
+            let columns = stmt
+                .columns()
+                .iter()
+                .map(|c| {
+                    let ty = type_name(c.type_());
+                    export_column_from_sql_type(c.name(), Some(ty.as_str()))
+                })
+                .collect();
             let col_types: Vec<tokio_postgres::types::Type> =
                 stmt.columns().iter().map(|c| c.type_().clone()).collect();
-            let msgs = logged(&self.tag, &sql, async {
-                self.client.simple_query(&sql).await.map_err(err)
+            let msgs = logged(&self.tag, sql, async {
+                self.client.simple_query(sql).await.map_err(err)
             })
             .await?;
-            let mut out = Vec::new();
+            let mut rows = Vec::new();
             for m in msgs {
                 if let SimpleQueryMessage::Row(row) = m {
                     let mut cells = Vec::with_capacity(row.len());
@@ -547,10 +566,10 @@ impl Relational for PgSession {
                         let ty = col_types.get(i);
                         cells.push(pg_text_to_export_value(row.get(i), ty));
                     }
-                    out.push(cells);
+                    rows.push(cells);
                 }
             }
-            Ok(out)
+            Ok(ExportQueryPage { columns, rows })
         }
         .boxed()
     }

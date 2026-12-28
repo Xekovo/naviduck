@@ -132,6 +132,13 @@ pub struct ExportColumn {
     pub kind: ExportColumnKind,
 }
 
+/// One lossless page of query rows returned by `Relational::read_export_query`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportQueryPage {
+    pub columns: Vec<ExportColumn>,
+    pub rows: Vec<Vec<ExportValue>>,
+}
+
 /// Rectangular cell range in a result grid (0-based, inclusive bounds).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExportSelection {
@@ -735,6 +742,394 @@ pub struct ImportWizardProfileData {
     pub advanced: ImportAdvancedOptions,
 }
 
+/// Saved relational endpoint reference (zero credentials).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EndpointProfileRef {
+    pub connection_id: String,
+    pub connection_name_snapshot: String,
+    pub database: String,
+    pub schema: Option<String>,
+}
+
+/// Case conversion applied to transferred target object names (`F-XFER-001`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjectNameCase {
+    #[default]
+    Lower,
+    Upper,
+}
+
+/// Target SQL dialect selection when Data Transfer writes to a `.sql` file.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum DialectChoice {
+    #[default]
+    SameAsSource,
+    Custom {
+        dialect_key: String,
+    },
+}
+
+/// Target endpoint configuration for Data Transfer (`F-XFER-001`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TransferTargetConfig {
+    Connection(EndpointProfileRef),
+    SqlFile {
+        path: String,
+        encoding: String,
+        #[serde(default)]
+        dialect_choice: DialectChoice,
+    },
+}
+
+impl Default for TransferTargetConfig {
+    fn default() -> Self {
+        Self::Connection(EndpointProfileRef::default())
+    }
+}
+
+/// Advanced options dialog state for Data Transfer (`DataTransferOptionModule`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferAdvancedOptions {
+    // Table Options
+    pub create_tables: bool,
+    pub include_indexes: bool,
+    pub include_foreign_keys: bool,
+    pub include_uniques: bool,
+    pub include_rules: bool,
+    pub include_checks: bool,
+    pub include_engine: bool,
+    pub include_charset: bool,
+    pub include_auto_increment: bool,
+    pub include_other_table_options: bool,
+    pub include_triggers: bool,
+    pub include_excludes: bool,
+    pub include_storage: bool,
+    pub convert_object_name: bool,
+    pub name_case: ObjectNameCase,
+    // Record Options
+    pub create_records: bool,
+    pub ignore_lob: bool,
+    pub lock_target_tables: bool,
+    pub use_transaction: bool,
+    pub multi_insert_batch: bool,
+    pub use_complete_insert: bool,
+    pub use_extended_insert: bool,
+    pub max_statement_kb: usize,
+    pub use_delayed_insert: bool,
+    pub use_ignore_insert: bool,
+    pub use_replace_insert: bool,
+    pub blob_hex_format: bool,
+    // Other Options
+    pub continue_on_error: bool,
+    pub lock_source_tables: bool,
+    pub create_target_db_schema: bool,
+    pub use_show_create_ddl: bool,
+    pub include_definers: bool,
+    pub use_single_transaction: bool,
+    pub drop_before_create: bool,
+    pub drop_cascade: bool,
+    pub empty_target_before_insert: bool,
+    pub include_source_schema: bool,
+    pub include_owners: bool,
+}
+
+impl Default for TransferAdvancedOptions {
+    fn default() -> Self {
+        Self {
+            create_tables: true,
+            include_indexes: true,
+            include_foreign_keys: true,
+            include_uniques: true,
+            include_rules: false,
+            include_checks: true,
+            include_engine: true,
+            include_charset: true,
+            include_auto_increment: true,
+            include_other_table_options: false,
+            include_triggers: false,
+            include_excludes: true,
+            include_storage: false,
+            convert_object_name: false,
+            name_case: ObjectNameCase::Lower,
+            create_records: true,
+            ignore_lob: false,
+            lock_target_tables: false,
+            use_transaction: true,
+            multi_insert_batch: true,
+            use_complete_insert: true,
+            use_extended_insert: true,
+            max_statement_kb: 256,
+            use_delayed_insert: false,
+            use_ignore_insert: false,
+            use_replace_insert: false,
+            blob_hex_format: true,
+            continue_on_error: false,
+            lock_source_tables: false,
+            create_target_db_schema: false,
+            use_show_create_ddl: false,
+            include_definers: false,
+            use_single_transaction: false,
+            drop_before_create: false,
+            drop_cascade: false,
+            empty_target_before_insert: false,
+            include_source_schema: false,
+            include_owners: false,
+        }
+    }
+}
+
+/// Which source objects are selected in Data Transfer Step 2 (`(*)` vs `(k/n)`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum SelectionSpec {
+    AllMatching,
+    Explicit {
+        selected: std::collections::BTreeSet<String>,
+    },
+}
+
+impl Default for SelectionSpec {
+    fn default() -> Self {
+        Self::Explicit {
+            selected: std::collections::BTreeSet::new(),
+        }
+    }
+}
+
+/// Per-column mapping in Data Transfer Step 2 custom field mode.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FieldMapItem {
+    pub source_name: String,
+    pub target_name: String,
+    pub type_name: String,
+    pub included: bool,
+}
+
+/// Row range mode in Data Transfer Step 2 Advanced mode.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecordRangeMode {
+    #[default]
+    AllRows,
+    BatchRows {
+        rows: u64,
+    },
+    CustomRecordsets {
+        filters: Vec<String>,
+        use_transaction_per_recordset: bool,
+    },
+}
+
+/// Per-object transfer mode configuration in Data Transfer Step 2.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObjectTransferMode {
+    pub is_advanced: bool,
+    pub target_name: String,
+    pub target_name_overridden: bool,
+    pub custom_fields: Option<Vec<FieldMapItem>>,
+    pub range: RecordRangeMode,
+    pub transfer_as_table: bool,
+}
+
+/// Saved Data Transfer configuration (`profiles/<conn_id>/.transfer/data-transfer/<name>.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataTransferProfileData {
+    pub source: EndpointProfileRef,
+    pub target: TransferTargetConfig,
+    pub advanced: TransferAdvancedOptions,
+    pub selection: SelectionSpec,
+    pub object_modes: std::collections::BTreeMap<String, ObjectTransferMode>,
+}
+
+/// Data Synchronization Step 1 comparison options (`DataSynchronizationOptionModule`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataSyncCompareOptions {
+    pub insert: bool,
+    pub delete: bool,
+    pub update: bool,
+}
+
+impl Default for DataSyncCompareOptions {
+    fn default() -> Self {
+        Self {
+            insert: true,
+            delete: true,
+            update: true,
+        }
+    }
+}
+
+/// Data Synchronization Step 4 deployment options (`DataSynchronizationDeploymentOptionModule`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataSyncDeployOptions {
+    pub use_transaction: bool,
+    pub continue_on_error: bool,
+    pub batch_multiple: bool,
+    pub log_queries: bool,
+}
+
+impl Default for DataSyncDeployOptions {
+    fn default() -> Self {
+        Self {
+            use_transaction: true,
+            continue_on_error: false,
+            batch_multiple: false,
+            log_queries: false,
+        }
+    }
+}
+
+/// Saved per-table mapping in Data Synchronization (`F-XFER-002`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataSyncTableMappingProfile {
+    pub source_table: String,
+    pub target_table: String,
+    pub enabled: bool,
+    pub key_pairs: Vec<(String, String)>,
+    pub field_pairs: Vec<(String, String)>,
+}
+
+/// Saved Data Synchronization configuration (`profiles/<conn_id>/.transfer/data-sync/<name>.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataSyncProfileData {
+    pub source: EndpointProfileRef,
+    pub target: EndpointProfileRef,
+    pub options: DataSyncCompareOptions,
+    pub deploy_options: DataSyncDeployOptions,
+    pub show_identical_tables: bool,
+    pub table_mappings: Vec<DataSyncTableMappingProfile>,
+}
+
+/// Identifier case sensitivity policy for Structure Synchronization (`F-XFER-003`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IdentifierCase {
+    #[default]
+    ServerDefault,
+    Respect,
+    Ignore,
+}
+
+/// Structure Synchronization Step 1 comparison options (`StructureSynchronizationOptionModule`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StructureCompareOptions {
+    pub tables: bool,
+    pub primary_keys: bool,
+    pub foreign_keys: bool,
+    pub indexes: bool,
+    pub excludes: bool,
+    pub uniques: bool,
+    pub checks: bool,
+    pub charset: bool,
+    pub auto_increment: bool,
+    pub partitions: bool,
+    pub table_options: bool,
+    pub views: bool,
+    pub functions: bool,
+    pub sequences: bool,
+    pub triggers: bool,
+    pub events: bool,
+    pub storage: bool,
+    pub rules: bool,
+    pub definer: bool,
+    pub use_cascade: bool,
+    pub sequence_last_value: bool,
+    pub identifier_case: IdentifierCase,
+}
+
+impl Default for StructureCompareOptions {
+    fn default() -> Self {
+        Self {
+            tables: true,
+            primary_keys: true,
+            foreign_keys: true,
+            indexes: true,
+            excludes: true,
+            uniques: true,
+            checks: true,
+            charset: true,
+            auto_increment: true,
+            partitions: true,
+            table_options: true,
+            views: true,
+            functions: true,
+            sequences: true,
+            triggers: true,
+            events: true,
+            storage: true,
+            rules: false,
+            definer: false,
+            use_cascade: false,
+            sequence_last_value: false,
+            identifier_case: IdentifierCase::ServerDefault,
+        }
+    }
+}
+
+/// Structure Synchronization Step 3 deployment options (`StructureSynchronizationDeploymentOptionModule`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StructureDeployOptions {
+    pub continue_on_error: bool,
+    pub log_queries: bool,
+}
+
+/// Saved Structure Synchronization configuration (`profiles/<conn_id>/.transfer/structure-sync/<name>.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StructureSyncProfileData {
+    pub source: EndpointProfileRef,
+    pub target: EndpointProfileRef,
+    pub options: StructureCompareOptions,
+    pub deploy_options: StructureDeployOptions,
+}
+
+/// Scope selected in Data Dictionary Wizard Step 1 (`F-TOOL-004`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DictionaryScopeSelection {
+    pub connection_id: String,
+    pub database: String,
+    pub schema: Option<String>,
+}
+
+/// Ordered object item selected in Data Dictionary Wizard Step 2 (`F-TOOL-004`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DictionaryObjectSelection {
+    pub connection_id: String,
+    pub database: String,
+    pub schema: Option<String>,
+    pub kind: String,
+    pub name: String,
+}
+
+/// Saved Data Dictionary Wizard configuration (`profiles/<conn_id>/.transfer/data-dictionary/<name>.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DataDictionaryWizardProfileData {
+    pub scopes: Vec<DictionaryScopeSelection>,
+    pub objects: Vec<DictionaryObjectSelection>,
+    pub config: serde_json::Value,
+    pub output_path: String,
+    pub append_timestamp: bool,
+    pub overwrite_existing: bool,
+    pub continue_on_error: bool,
+}
+
 /// Top-level versioned wizard configuration file (`version: 1`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -747,6 +1142,22 @@ pub enum TransferProfile {
         version: u32,
         data: ImportWizardProfileData,
     },
+    DataTransfer {
+        version: u32,
+        data: DataTransferProfileData,
+    },
+    DataSync {
+        version: u32,
+        data: DataSyncProfileData,
+    },
+    StructureSync {
+        version: u32,
+        data: StructureSyncProfileData,
+    },
+    DataDictionary {
+        version: u32,
+        data: DataDictionaryWizardProfileData,
+    },
 }
 
 impl TransferProfile {
@@ -754,7 +1165,12 @@ impl TransferProfile {
 
     pub fn version(&self) -> u32 {
         match self {
-            Self::Export { version, .. } | Self::Import { version, .. } => *version,
+            Self::Export { version, .. }
+            | Self::Import { version, .. }
+            | Self::DataTransfer { version, .. }
+            | Self::DataSync { version, .. }
+            | Self::StructureSync { version, .. }
+            | Self::DataDictionary { version, .. } => *version,
         }
     }
 }

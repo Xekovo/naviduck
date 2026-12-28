@@ -16,3 +16,6 @@ serde.workspace = true
 serde_json.workspace = true
 sqlformat = "0.5"
 unicode-width = "0.2.2"
+
+[dev-dependencies]
+naviduck-model.workspace = true
