@@ -99,15 +99,54 @@ pub async fn run_deploy_script<F>(
     cancel: Arc<AtomicBool>,
     cancel_slot: Arc<Mutex<Option<CancelHandle>>>,
     pause: Arc<PauseController>,
+    on_event: F,
+) -> DeployReport
+where
+    F: FnMut(DeployEvent) + Send + 'static,
+{
+    let active: Vec<DeployStatement> = statements.into_iter().filter(|s| s.enabled).collect();
+    let total = active.len();
+    run_deploy_script_with_tail(
+        session,
+        dialect,
+        scope,
+        active,
+        None,
+        total,
+        options,
+        cancel,
+        cancel_slot,
+        pause,
+        on_event,
+    )
+    .await
+}
+
+/// Executes `head_statements` followed by any lazily streamed `tail_statements` inside one
+/// guarded transaction / savepoint / multi-statement batch loop.
+#[allow(clippy::too_many_arguments)]
+pub async fn run_deploy_script_with_tail<F>(
+    session: SharedSession,
+    dialect: Arc<dyn Dialect>,
+    scope: Scope,
+    head_statements: Vec<DeployStatement>,
+    tail_statements: Option<Box<dyn Iterator<Item = DeployStatement> + Send>>,
+    total_count: usize,
+    options: DeployRunOptions,
+    cancel: Arc<AtomicBool>,
+    cancel_slot: Arc<Mutex<Option<CancelHandle>>>,
+    pause: Arc<PauseController>,
     mut on_event: F,
 ) -> DeployReport
 where
     F: FnMut(DeployEvent) + Send + 'static,
 {
     let started = std::time::Instant::now();
-    let active: Vec<DeployStatement> = statements.into_iter().filter(|s| s.enabled).collect();
-    let total = active.len();
-    if total == 0 {
+    let active_head: Vec<DeployStatement> =
+        head_statements.into_iter().filter(|s| s.enabled).collect();
+    let mut tail_iter = tail_statements.map(|it| it.filter(|s| s.enabled));
+    let total = total_count;
+    if total == 0 && active_head.is_empty() && tail_iter.is_none() {
         return DeployReport::default();
     }
 
@@ -144,9 +183,15 @@ where
             let batch_allowed =
                 options.batch_multiple && dialect.features().supports_multi_statement_batch;
             let mut sp_seq = 0u64;
+            let mut stream = active_head
+                .into_iter()
+                .chain(std::iter::from_fn(move || {
+                    tail_iter.as_mut().and_then(|it| it.next())
+                }))
+                .peekable();
             let mut idx = 0usize;
 
-            while idx < active.len() {
+            while let Some(first) = stream.next() {
                 if cancel_c.load(Ordering::Relaxed) {
                     report.cancelled = true;
                     break;
@@ -157,23 +202,25 @@ where
                 }
 
                 let (batch_sql, batch_len, label) = if batch_allowed {
-                    let mut combined = String::new();
-                    let mut count = 0usize;
-                    let first_label = active[idx].label.clone();
-                    while idx + count < active.len() && count < 100 {
-                        let stmt_sql = active[idx + count].sql.trim().trim_end_matches(';');
-                        if count > 0 && combined.len() + stmt_sql.len() + 2 > 256 * 1024 {
+                    let first_label = first.label.clone();
+                    let mut combined = first.sql.trim().trim_end_matches(';').to_string();
+                    let mut count = 1usize;
+                    while count < 100 {
+                        let Some(next_stmt) = stream.peek() else {
+                            break;
+                        };
+                        let next_sql = next_stmt.sql.trim().trim_end_matches(';');
+                        if combined.len() + next_sql.len() + 2 > 256 * 1024 {
                             break;
                         }
-                        if count > 0 {
-                            combined.push_str("; ");
-                        }
-                        combined.push_str(stmt_sql);
+                        combined.push_str("; ");
+                        combined.push_str(next_sql);
                         count += 1;
+                        let _ = stream.next();
                     }
                     (combined, count, first_label)
                 } else {
-                    (active[idx].sql.clone(), 1, active[idx].label.clone())
+                    (first.sql, 1, first.label)
                 };
 
                 if options.log_queries {
@@ -216,7 +263,7 @@ where
                 report.elapsed_ms = started.elapsed().as_millis() as u64;
                 on_event(DeployEvent::Progress {
                     done: idx,
-                    total,
+                    total: report.total.max(idx),
                     succeeded: report.succeeded,
                     failed: report.failed,
                     elapsed_ms: report.elapsed_ms,

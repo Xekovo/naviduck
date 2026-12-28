@@ -25,7 +25,8 @@ mod macos {
     use naviduck::main_window::MainWindow;
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
-        NewConnection, NewConnectionOf, OpenDataTransfer, OpenObject, ReopenConnectionId,
+        NewConnection, NewConnectionOf, OpenDataSync, OpenDataTransfer, OpenObject,
+        ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -2840,6 +2841,141 @@ mod macos {
                 cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
                 cx.update_window(dt_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // M8 Batch B: Data Synchronization 4-step window snapshots (light/dark)
+            let ds_src_db = home.join("ds_src.db");
+            let ds_dst_db = home.join("ds_dst.db");
+            std::fs::write(&ds_src_db, b"").unwrap();
+            std::fs::write(&ds_dst_db, b"").unwrap();
+            naviduck_db::runtime::runtime().block_on(async {
+                let drv = Arc::new(naviduck_sqlite::SqliteDriver::default());
+                for (path, sql) in [
+                    (
+                        &ds_src_db,
+                        "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total NUMERIC);
+                         INSERT INTO orders VALUES (1, 'Alice', 100.00), (2, 'Bob', 250.50), (3, 'Carol', 75.00);",
+                    ),
+                    (
+                        &ds_dst_db,
+                        "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total NUMERIC);
+                         INSERT INTO orders VALUES (1, 'Alice', 100.00), (2, 'Bob', 199.00), (4, 'Dave', 50.00);",
+                    ),
+                ] {
+                    let mut s = naviduck_db::connect(
+                        drv.clone(),
+                        naviduck_db::ConnectParams {
+                            file: Some(path.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    s.relational().unwrap().execute(sql).await.unwrap();
+                    s.close().await.unwrap();
+                }
+            });
+            let mut ds_c1 = naviduck_model::connection::Connection::new("sqlite");
+            ds_c1.name = "DS Source".into();
+            ds_c1.general.file = Some(ds_src_db.to_string_lossy().into());
+            let mut ds_c2 = naviduck_model::connection::Connection::new("sqlite");
+            ds_c2.name = "DS Target".into();
+            ds_c2.general.file = Some(ds_dst_db.to_string_lossy().into());
+            let ds_c1_id = ds_c1.id.clone();
+            let ds_c2_id = ds_c2.id.clone();
+            cx.update(|cx| {
+                ConnectionStore::global(cx).update(cx, |s, cx| {
+                    s.upsert(ds_c1, &[], cx).unwrap();
+                    s.upsert(ds_c2, &[], cx).unwrap();
+                });
+                Sessions::global(cx).update(cx, |s, cx| {
+                    s.open(ds_c1_id.clone(), naviduck_db::Secrets::default(), cx);
+                    s.open(ds_c2_id.clone(), naviduck_db::Secrets::default(), cx);
+                });
+            });
+            wait(&mut cx, |app| {
+                Sessions::global(app).read(app).state(&ds_c1_id).is_open()
+                    && Sessions::global(app).read(app).state(&ds_c2_id).is_open()
+            });
+
+            let prev_ds_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenDataSync {
+                    source: Some(Scope::new(ds_c1_id, "main", None)),
+                    target: Some(Scope::new(ds_c2_id, "main", None)),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_ds_wins.contains(w))
+            });
+            if let Some(ds_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_ds_wins.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, ds_win, "m8-data-sync-step1-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, ds_win, "m8-data-sync-step1-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 2: Table Mapping
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(ds_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            if window.try_find("ds-auto-map").is_none() {
+                                window.click("ds-next", cx);
+                            }
+                            window.try_find("ds-map-row-orders").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, ds_win, "m8-data-sync-step2-light.png");
+
+                // Step 3: Compare Results
+                cx.update_window(ds_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ds-compare-preview", cx);
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(ds_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("ds-show-identical").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, ds_win, "m8-data-sync-step3-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, ds_win, "m8-data-sync-step3-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 4: Deployment Script
+                cx.update_window(ds_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ds-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, ds_win, "m8-data-sync-step4-light.png");
+
+                cx.update_window(ds_win, |_, window, _| window.remove_window())
                     .unwrap();
                 cx.run_until_parked();
             }

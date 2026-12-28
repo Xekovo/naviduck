@@ -51,6 +51,10 @@ impl Render for PoppedOut {
                 cx.stop_propagation();
                 naviduck_transfer::open_data_transfer_window(a.clone(), cx);
             })
+            .on_action(|a: &naviduck_app_state::actions::OpenDataSync, _, cx| {
+                cx.stop_propagation();
+                naviduck_transfer::open_data_sync_window(a.clone(), cx);
+            })
             .when(!presentation, |root| {
                 root.child(
                     TitleBar::new().child(div().flex_1().flex().justify_center().children(title)),
