@@ -12,7 +12,7 @@
 
 ---
 
-Naviduck 是一个以 macOS 优先的数据库图形客户端：用 [gpui-kit](https://crates.io/crates/gpui-kit) 从零复刻 Navicat Premium 17 的界面与交互，不依赖 Electron，也不 fork gpui-kit。
+Naviduck 是一个以 macOS 优先的数据库图形客户端，基于 [xhofe/navidog](https://github.com/xhofe/navidog)（原 `gpui-kit` 版本）分叉并持续演进，使用 [gpui-kit](https://crates.io/crates/gpui-kit) 复刻 Navicat Premium 17 的界面与交互，不依赖 Electron，也不 fork gpui-kit。
 
 ![screenshot](https://i.ibb.co/84Nj1Vz3/image-1.webp)
 
@@ -77,6 +77,12 @@ docker compose down
 
 工作区按依赖方向拆分 crate（见 [00-overview](docs/design/00-overview.md)）：`naviduck-model`（纯数据）、`naviduck-db`（驱动契约与运行时）、`naviduck-sql`（方言与词法）、每种数据库一个 `naviduck-<db>` crate、`naviduck-session`/`naviduck-app-state`（会话与状态）、`naviduck-*` 界面 crate；外壳 `crates/naviduck` 组合窗口与面板。核心层不依赖 GPUI，`scripts/check-deps.sh` 在 CI 检查。
 
+## 上游来源与致谢
+
+本项目基于 [`xhofe/navidog`](https://github.com/xhofe/navidog)（原 `gpui-kit` 版本）分叉并继续演进，仓库保留了上游自起始提交 `e6c6e0d5` 至 `874baa8` 的完整 Git 提交历史。感谢原作者 [Andy Hsu（`xhofe`）](https://github.com/xhofe) 以及 [`hengistchan`（HJ）](https://github.com/hengistchan) 等上游贡献者奠定的基础与前期工作。
+
+分叉后的主要变更与扩展（应用重命名与切割、DM8 / Redis / MongoDB / SQL Server / Oracle 驱动接入、插件体系、导入导出、模型与 ER 图、查询创建工具、数据传输与跨平台/发布增强等）简要记录于 [NOTICE](NOTICE)。
+
 ## 许可
 
-Apache-2.0。第三方图标版权见各 SVG 文件头注释（Tabler Icons、Devicon）；Naviduck 图标为本项目原创图形。
+本项目采用 [Apache-2.0](LICENSE) 许可证分发，上游归属与变更说明见 [NOTICE](NOTICE)。第三方图标版权见各 SVG 文件头注释（Tabler Icons、Devicon）；Naviduck 图标为本项目原创图形。

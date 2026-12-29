@@ -1,0 +1,77 @@
+Naviduck
+https://github.com/ekovovo/naviduck
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Upstream Attribution
+================================================================================
+
+Naviduck is a fork and continuation of navidog (https://github.com/xhofe/navidog),
+preserving the full upstream Git commit history from the initial commit
+`e6c6e0d5` (2026-10-07) through `874baa8` (2026-11-14).
+
+Original Author:
+- Andy Hsu (`xhofe`, https://github.com/xhofe)
+
+Upstream Contributors (per Git commit history):
+- `hengistchan` (`HJ`, https://github.com/hengistchan)
+- Other contributors recorded in the repository's Git log
+
+================================================================================
+Summary of Major Modifications
+================================================================================
+
+Since diverging from upstream commit `874baa8`, the Naviduck maintainers have
+modified existing crates, documentation, and build scripts, and added new
+modules, including:
+
+1. Project Rename & Upstream Separation (commit `5c67f30` and follow-ups):
+   - Renamed workspace crates (`navidog*` -> `naviduck*`), environment
+     variables (`NAVIDOG_*` -> `NAVIDUCK_*`), bundle identifier
+     (`ci.nn.navidog` -> `com.ekovovo.naviduck`), app icons (original Naviduck
+     emblem), and update/release target (`ekovovo/naviduck`).
+
+2. Additional Database Drivers & Capability Extensions (M14):
+   - Dameng DM8 (`naviduck-dameng`) with capability hooks in `naviduck-sql` /
+     `naviduck-schema`.
+   - Redis (`naviduck-redis`, `naviduck-keyval`) with `KeyValue` driver traits,
+     keyspace browser, key editor, and console.
+   - MongoDB (`naviduck-mongodb`, `naviduck-doc`) with `Document` driver traits,
+     collection viewer (grid/tree/JSON), and console.
+   - Microsoft SQL Server (`naviduck-mssql`) via `tiberius` and `Lex::MSSQL`.
+   - Oracle (`naviduck-oracle`) baseline integration via `oracledb`.
+
+3. Plugin System (M5):
+   - `naviduck-plugin` and `gpui-shell` host integration: plugin discovery,
+     permission authorization UI, command/menu/when-predicate extensions,
+     import/export format bridges, cell formatters, Dock panels, and JS
+     database drivers.
+
+4. Import, Export & Data Transfer / Synchronization (M6, M8):
+   - `naviduck-transfer`: SQL file runner and dumper, result-set export,
+     multi-format import/export wizards, connection bundle & `.ncx` import,
+     and Data Transfer (`F-XFER-001`) with cross-dialect type mapping.
+
+5. Models, ER Diagrams & Query Builder (M7):
+   - `naviduck-er` and shared diagram primitives (`naviduck-ui::diagram`,
+     `naviduck-util::diagram`): model workspaces, diagram canvas, export/print,
+     reverse/forward engineering, model/DB comparison, data dictionary, and
+     model auto-recovery.
+   - Visual Query Builder (`F-QRY-013`) in `naviduck-query`.
+
+6. Platform, Dependencies & Release Tooling:
+   - Command Palette, Linux/Windows in-window menu bar & settings shortcut,
+     resumable HTTP Range updates, versioned config migration (`F-REL-004`),
+     ad-hoc macOS signing/DMG verification scripts, migration from `chrono` to
+     `jiff`, and upgrade to `gpui-kit` 1.1.0 / Rust 1.100.1.
+
+================================================================================
+Third-Party Notices
+================================================================================
+
+- Third-party database SVG icons under `crates/naviduck-ui/assets/icons/db/`
+  retain their upstream copyright headers (Tabler Icons, Devicon).
+- `vendor/quickjs-jit-stdlib/` carries its own `LICENSE-APACHE` and `NOTICE`
+  files (redistributed from Amazon LLRT, Copyright Amazon.com, Inc. or its
+  affiliates).
