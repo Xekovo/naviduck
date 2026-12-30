@@ -1469,6 +1469,74 @@ transfer.xfer.deploy.move_down:
   en: "Move Down"
   zh-CN: "下移"
 
+transfer.xfer.deploy.options:
+  en: "Deployment Options…"
+  zh-CN: "部署选项…"
+
+transfer.xfer.deploy.edit_selected_sql:
+  en: "Selected Statement SQL"
+  zh-CN: "当前语句 SQL"
+
+transfer.xfer.deploy.restore_original:
+  en: "Restore Original"
+  zh-CN: "还原原始语句"
+
+transfer.xfer.deploy.empty_script:
+  en: "No executable statements selected."
+  zh-CN: "没有可执行的脚本"
+
+transfer.xfer.deploy.stat_total:
+  en: "Total:"
+  zh-CN: "总计:"
+
+transfer.xfer.deploy.stat_succeeded:
+  en: "Succeeded:"
+  zh-CN: "成功:"
+
+transfer.xfer.deploy.stat_failed:
+  en: "Failed:"
+  zh-CN: "失败:"
+
+transfer.xfer.deploy.stat_time:
+  en: "Time:"
+  zh-CN: "时间:"
+
+transfer.xfer.deploy.logs_truncated:
+  en: "(Log is too long; earlier entries omitted)"
+  zh-CN: "（日志过长，已省略较早条目）"
+
+transfer.xfer.deploy.banner_truncated:
+  en: "Total %{total} statements; UI displays the first %{shown}. All selected statements will run on Start."
+  zh-CN: "脚本共 %{total} 条，界面展示前 %{shown} 条；执行时将运行全部勾选的语句。"
+
+transfer.xfer.deploy.clipboard_truncated:
+  en: "SQL text exceeded 64 MiB and was truncated for clipboard copy."
+  zh-CN: "SQL 文本超过 64 MiB，已截断后复制到剪贴板。"
+
+transfer.xfer.deploy.query_editor_truncated:
+  en: "Only the first %{limit} statements were opened in Query Editor."
+  zh-CN: "脚本过长，仅在查询编辑器中打开前 %{limit} 条语句。"
+
+transfer.xfer.compare.comparing:
+  en: "Comparing databases…"
+  zh-CN: "正在比较数据库..."
+
+transfer.xfer.compare.stage_fetching_fields:
+  en: "Getting fields…"
+  zh-CN: "正在获取字段"
+
+transfer.xfer.compare.stage_fetching_source:
+  en: "Getting source table info…"
+  zh-CN: "正在获取源表的信息"
+
+transfer.xfer.compare.stage_fetching_target:
+  en: "Getting target table info…"
+  zh-CN: "正在获取目标表的信息"
+
+transfer.xfer.compare.stage_comparing:
+  en: "Comparing data of \"%{table}\"…"
+  zh-CN: "正在比较 \"%{table}\" 的数据"
+
 transfer.xfer.dt.title:
   en: "Data Transfer"
   zh-CN: "数据传输"
@@ -2020,3 +2088,331 @@ transfer.xfer.dt.status_done_partial:
 transfer.xfer.dt.status_failed:
   en: "Failed: %{err}"
   zh-CN: "传输失败：%{err}"
+
+transfer.xfer.ds.title:
+  en: "Data Synchronization"
+  zh-CN: "数据同步"
+
+transfer.xfer.ds.step1_short:
+  en: "Connection & Options"
+  zh-CN: "选择连接"
+
+transfer.xfer.ds.step2_short:
+  en: "Table Mapping"
+  zh-CN: "选择表映射"
+
+transfer.xfer.ds.step3_short:
+  en: "Compare Results"
+  zh-CN: "比较结果"
+
+transfer.xfer.ds.step4_short:
+  en: "Deployment"
+  zh-CN: "编辑和运行脚本"
+
+transfer.xfer.ds.header_step1:
+  en: "Step 1 of 4: Select connections and comparison options"
+  zh-CN: "第 1 步（共 4 步）：选择连接和比较选项"
+
+transfer.xfer.ds.header_step2:
+  en: "Step 2 of 4: Select table, key, and field mappings"
+  zh-CN: "第 2 步（共 4 步）：选择表映射"
+
+transfer.xfer.ds.header_step3:
+  en: "Step 3 of 4: Review data comparison results"
+  zh-CN: "第 3 步（共 4 步）：查看数据比较结果"
+
+transfer.xfer.ds.header_step4:
+  en: "Step 4 of 4: Edit and run deployment script"
+  zh-CN: "第 4 步（共 4 步）：编辑和运行脚本"
+
+transfer.xfer.ds.err_same_scope:
+  en: "Source and target database/schema cannot be the same."
+  zh-CN: "源和目标的数据库/模式不能相同"
+
+transfer.xfer.ds.opt_insert:
+  en: "Insert: Insert records if the records do not exist in the destination(s)"
+  zh-CN: "插入：如果这个记录不存在目标，插入记录"
+
+transfer.xfer.ds.opt_delete:
+  en: "Delete: Delete extra records from the destination(s)"
+  zh-CN: "删除：从目标删除额外的记录"
+
+transfer.xfer.ds.opt_update:
+  en: "Update: Update the destination if the record is different from the source"
+  zh-CN: "更新：如果这个记录与源不同，更新目标"
+
+transfer.xfer.ds.opt_require_one:
+  en: "Enable at least one synchronization action."
+  zh-CN: "请至少启用一种同步动作。"
+
+transfer.xfer.ds.compare_and_preview:
+  en: "Compare & Preview"
+  zh-CN: "比较 & 预览"
+
+transfer.xfer.ds.compare_and_deploy:
+  en: "Compare & Deploy"
+  zh-CN: "比较 & 部署"
+
+transfer.xfer.ds.recompare:
+  en: "Recompare"
+  zh-CN: "重新比较"
+
+transfer.xfer.ds.show_identical:
+  en: "Show identical table and others"
+  zh-CN: "显示相同的表和其他"
+
+transfer.xfer.ds.search_tables:
+  en: "Search tables"
+  zh-CN: "搜索表"
+
+transfer.xfer.ds.auto_map:
+  en: "Auto Map"
+  zh-CN: "自动映射"
+
+transfer.xfer.ds.auto_map_confirm_title:
+  en: "Auto Map Tables"
+  zh-CN: "自动映射"
+
+transfer.xfer.ds.auto_map_confirm_desc:
+  en: "Re-running auto mapping will overwrite your manual mapping changes. Continue?"
+  zh-CN: "重新自动映射会覆盖手动调整的映射，确定继续？"
+
+transfer.xfer.ds.mapped_count:
+  en: "Mapped %{mapped} / %{total} source tables"
+  zh-CN: "已映射 %{mapped} / %{total} 张源表"
+
+transfer.xfer.ds.col_source_table:
+  en: "Source Table"
+  zh-CN: "源表"
+
+transfer.xfer.ds.col_target_table:
+  en: "Target Table"
+  zh-CN: "目标表"
+
+transfer.xfer.ds.col_key_mapping:
+  en: "Key Mapping"
+  zh-CN: "键映射"
+
+transfer.xfer.ds.col_field_mapping:
+  en: "Field Mapping"
+  zh-CN: "字段映射"
+
+transfer.xfer.ds.none_target:
+  en: "--"
+  zh-CN: "--"
+
+transfer.xfer.ds.no_key_set:
+  en: "No key set"
+  zh-CN: "未设置键"
+
+transfer.xfer.ds.mapped_fields_summary:
+  en: "%{included} / %{total} fields"
+  zh-CN: "已映射 %{included} / %{total} 字段"
+
+transfer.xfer.ds.mapping_hint:
+  en: "Only checked rows with valid non-null key mappings will be compared."
+  zh-CN: "只有已勾选且完成键映射的行才会参与比较；键列必须非空。"
+
+transfer.xfer.ds.err_no_valid_mapping:
+  en: "Check at least one table with a valid non-null key mapping."
+  zh-CN: "请至少勾选一张表并完成非空键映射。"
+
+transfer.xfer.ds.key_map_title:
+  en: "Key Mapping"
+  zh-CN: "键映射"
+
+transfer.xfer.ds.src_key_col:
+  en: "Source Key"
+  zh-CN: "源键列"
+
+transfer.xfer.ds.dst_key_col:
+  en: "Target Key"
+  zh-CN: "目标键列"
+
+transfer.xfer.ds.add_key:
+  en: "Add Key Column"
+  zh-CN: "添加键列"
+
+transfer.xfer.ds.remove_key:
+  en: "Remove"
+  zh-CN: "删除"
+
+transfer.xfer.ds.no_non_null_cols:
+  en: "No non-null columns available for key mapping."
+  zh-CN: "没有非空列可作同步键。"
+
+transfer.xfer.ds.field_map_title:
+  en: "Field Mapping"
+  zh-CN: "字段映射"
+
+transfer.xfer.ds.col_transfer:
+  en: "Transfer"
+  zh-CN: "传输"
+
+transfer.xfer.ds.col_src_field:
+  en: "Source Field"
+  zh-CN: "源字段"
+
+transfer.xfer.ds.col_src_type:
+  en: "Source Type"
+  zh-CN: "源类型"
+
+transfer.xfer.ds.col_dst_field:
+  en: "Target Field"
+  zh-CN: "目标字段"
+
+transfer.xfer.ds.match_by_name:
+  en: "Match by Name"
+  zh-CN: "按名称匹配"
+
+transfer.xfer.ds.field_map_note:
+  en: "Key columns are always mapped to locate rows and are not overwritten in UPDATE SET; target identity/generated columns are unchecked by default."
+  zh-CN: "键列默认映射用于定位记录，不在 SET 中重复更新；目标自增/生成列默认不勾选。"
+
+transfer.xfer.ds.menu_auto_map_row:
+  en: "Auto Map Keys & Fields"
+  zh-CN: "自动映射键和字段"
+
+transfer.xfer.ds.menu_edit_keys:
+  en: "Edit Key Mapping…"
+  zh-CN: "编辑键映射…"
+
+transfer.xfer.ds.menu_edit_fields:
+  en: "Edit Field Mapping…"
+  zh-CN: "编辑字段映射…"
+
+transfer.xfer.ds.menu_disable_row:
+  en: "Disable Mapping"
+  zh-CN: "禁用映射"
+
+transfer.xfer.ds.col_insert:
+  en: "Insert"
+  zh-CN: "插入"
+
+transfer.xfer.ds.col_update:
+  en: "Update"
+  zh-CN: "更新"
+
+transfer.xfer.ds.col_delete:
+  en: "Delete"
+  zh-CN: "删除"
+
+transfer.xfer.ds.filter_all:
+  en: "All Rows"
+  zh-CN: "所有行"
+
+transfer.xfer.ds.filter_diff:
+  en: "Difference"
+  zh-CN: "不同"
+
+transfer.xfer.ds.filter_insert:
+  en: "Insert"
+  zh-CN: "插入"
+
+transfer.xfer.ds.filter_update:
+  en: "Update"
+  zh-CN: "更新"
+
+transfer.xfer.ds.filter_delete:
+  en: "Delete"
+  zh-CN: "删除"
+
+transfer.xfer.ds.filter_same:
+  en: "Same"
+  zh-CN: "相同"
+
+transfer.xfer.ds.page_first:
+  en: "First Page"
+  zh-CN: "第一页"
+
+transfer.xfer.ds.page_prev:
+  en: "Previous Page"
+  zh-CN: "上一页"
+
+transfer.xfer.ds.page_next:
+  en: "Next Page"
+  zh-CN: "下一页"
+
+transfer.xfer.ds.page_last:
+  en: "Last Page"
+  zh-CN: "最后一页"
+
+transfer.xfer.ds.records_per_page:
+  en: "records per page"
+  zh-CN: "条记录（每页）"
+
+transfer.xfer.ds.preview_truncated_note:
+  en: "Preview caches up to 20,000 rows per table; deployment includes all differences."
+  zh-CN: "预览最多缓存每表前 20,000 行，部署包含全部差异。"
+
+transfer.xfer.ds.show_assistant:
+  en: "Show Assistant Viewer"
+  zh-CN: "显示辅助查看器"
+
+transfer.xfer.ds.assistant_title:
+  en: "Assistant Viewer"
+  zh-CN: "辅助查看器"
+
+transfer.xfer.ds.assistant_row_pos:
+  en: "Row %{idx} of %{total}"
+  zh-CN: "第 %{idx} / %{total} 行"
+
+transfer.xfer.ds.assistant_field:
+  en: "Field"
+  zh-CN: "字段"
+
+transfer.xfer.ds.assistant_src_val:
+  en: "Source Value"
+  zh-CN: "源值"
+
+transfer.xfer.ds.assistant_dst_val:
+  en: "Target Value"
+  zh-CN: "目标值"
+
+transfer.xfer.ds.assistant_diff:
+  en: "Diff"
+  zh-CN: "差异"
+
+transfer.xfer.ds.assistant_changed:
+  en: "Different"
+  zh-CN: "不同"
+
+transfer.xfer.ds.assistant_same:
+  en: "Same"
+  zh-CN: "相同"
+
+transfer.xfer.ds.deploy_opt_title:
+  en: "Deployment Options"
+  zh-CN: "部署选项"
+
+transfer.xfer.ds.deploy_opt_tx:
+  en: "Use transaction"
+  zh-CN: "使用事务"
+
+transfer.xfer.ds.deploy_opt_continue:
+  en: "Continue on error"
+  zh-CN: "遇到错误时继续"
+
+transfer.xfer.ds.deploy_opt_batch:
+  en: "Run multiple queries in each execution"
+  zh-CN: "在每个运行中运行多个查询"
+
+transfer.xfer.ds.deploy_opt_batch_unsupported:
+  en: "Target dialect does not support multi-statement batches"
+  zh-CN: "目标方言不支持单次执行多条查询"
+
+transfer.xfer.ds.deploy_opt_log:
+  en: "Include deployment query in message log"
+  zh-CN: "在消息日志中包含部署查询"
+
+transfer.xfer.ds.deploy_finished_msg:
+  en: "Deployment finished (total: %{total}, succeeded: %{succeeded}, failed: %{failed})"
+  zh-CN: "完成部署（总计：%{total}，成功：%{succeeded}，失败：%{failed}）"
+
+transfer.xfer.ds.compare_cancelled_toast:
+  en: "Comparison cancelled."
+  zh-CN: "已取消比较。"
+
+transfer.xfer.ds.select_table_hint:
+  en: "Select a table above to inspect row differences."
+  zh-CN: "请在上方选择一张表以查看记录差异。"

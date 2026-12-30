@@ -2,9 +2,11 @@
 //! `ExportConnectionsDialog`, `ImportConnectionsDialog`).
 
 mod bridge;
+mod compare_progress;
 mod conn_export;
 mod conn_import;
 mod custom_options;
+mod data_sync;
 mod data_transfer;
 mod deploy_panel;
 mod dump_sql;
@@ -18,6 +20,7 @@ mod xfer_window;
 
 pub use conn_export::open_export_connections_dialog;
 pub use conn_import::{open_import_connections_dialog, open_import_connections_dialog_with_path};
+pub use data_sync::open_data_sync_window;
 pub use data_transfer::open_data_transfer_window;
 pub use dump_sql::open_dump_sql_dialog;
 pub use export_result::open_export_result_dialog;

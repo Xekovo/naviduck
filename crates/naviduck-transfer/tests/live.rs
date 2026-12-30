@@ -1,6 +1,8 @@
 //! M6 integration tests. Only use the local docker-compose servers, never a saved connection.
 //! NAVIDUCK_LIVE=1 cargo test -p naviduck-transfer --test live --locked
 
+#[path = "live/data_sync.rs"]
+mod data_sync;
 #[path = "live/data_transfer.rs"]
 mod data_transfer;
 #[path = "live/wizard.rs"]
@@ -151,7 +153,101 @@ async fn suite(db: &Database) {
     script_transactions(db).await;
     wizard::round_trip(db).await;
     transfer_round_trip(db).await;
+    data_sync_round_trip(db).await;
     lost_connection(db).await;
+}
+
+async fn data_sync_round_trip(db: &Database) {
+    let target_name = format!("{}_ds", db.scope.database);
+    let mut dst_params = db.params.clone();
+    dst_params.database = Some(target_name.clone());
+    let dst = Database {
+        driver: db.driver.clone(),
+        params: dst_params,
+        dialect: db.dialect.clone(),
+        scope: Scope::new("live_ds_dst", &target_name, db.scope.schema.clone()),
+        dir: db.dir.join("ds"),
+    };
+    dst.database_op("CREATE").await;
+    let result = AssertUnwindSafe(async {
+        let create_sql = "CREATE TABLE ds_items (id INTEGER PRIMARY KEY, label VARCHAR(64), amount DECIMAL(10, 2));";
+        db.query(create_sql).await;
+        dst.query(create_sql).await;
+        db.query(
+            "INSERT INTO ds_items VALUES (1, 'same', 10.50), (2, 'upd_src', 20.00), (3, 'ins_src', 30.25);",
+        )
+        .await;
+        dst.query(
+            "INSERT INTO ds_items VALUES (1, 'same', 10.5), (2, 'upd_dst', 99.00), (4, 'del_dst', 40.00);",
+        )
+        .await;
+
+        data_sync::compare_deploy_and_verify_zero(
+            || db.session(),
+            || dst.session(),
+            db.dialect.clone(),
+            dst.dialect.clone(),
+            db.scope.clone(),
+            dst.scope.clone(),
+            &["ds_items".into()],
+        )
+        .await;
+
+        // Verify PostgreSQL savepoint isolation under use_transaction + continue_on_error.
+        if db.dialect.features().errors_abort_transaction {
+            let stmts = vec![
+                naviduck_transfer::pipeline::deploy::DeployStatement {
+                    label: "good 1".into(),
+                    sql: format!(
+                        "INSERT INTO {} (id, label, amount) VALUES (10, 'sp_ok', 1.0)",
+                        dst.dialect.qualified(&dst.scope, "ds_items")
+                    ),
+                    enabled: true,
+                },
+                naviduck_transfer::pipeline::deploy::DeployStatement {
+                    label: "bad dup".into(),
+                    sql: format!(
+                        "INSERT INTO {} (id, label, amount) VALUES (1, 'dup', 1.0)",
+                        dst.dialect.qualified(&dst.scope, "ds_items")
+                    ),
+                    enabled: true,
+                },
+                naviduck_transfer::pipeline::deploy::DeployStatement {
+                    label: "good 2".into(),
+                    sql: format!(
+                        "INSERT INTO {} (id, label, amount) VALUES (11, 'sp_ok2', 2.0)",
+                        dst.dialect.qualified(&dst.scope, "ds_items")
+                    ),
+                    enabled: true,
+                },
+            ];
+            let rep = naviduck_transfer::pipeline::deploy::run_deploy_script(
+                dst.session().await,
+                dst.dialect.clone(),
+                dst.scope.clone(),
+                stmts,
+                naviduck_transfer::pipeline::deploy::DeployRunOptions {
+                    use_transaction: true,
+                    continue_on_error: true,
+                    batch_multiple: false,
+                    log_queries: false,
+                },
+                Default::default(),
+                Default::default(),
+                naviduck_transfer::pipeline::export::PauseController::new(),
+                |_| {},
+            )
+            .await;
+            assert_eq!(rep.succeeded, 2, "{rep:?}");
+            assert_eq!(rep.failed, 1, "{rep:?}");
+        }
+    })
+    .catch_unwind()
+    .await;
+    dst.database_op("DROP").await;
+    if let Err(err) = result {
+        std::panic::resume_unwind(err);
+    }
 }
 
 async fn transfer_round_trip(db: &Database) {
