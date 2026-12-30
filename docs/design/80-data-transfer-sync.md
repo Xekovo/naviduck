@@ -944,15 +944,15 @@ Navicat `data_migration.html` 原文列举的工具为：导入向导、导出�
 - [x] 部署语句按当前勾选状态与顺序生成；步骤四 `部署脚本`/`消息日志` 双视图、四工具栏入口（部署选项 `544×181` 四项默认值与多语句批量能力门控、重新排序脚本打开 `754×561` 编辑弹窗支持上下移动/全选/改 SQL 文本/取消放弃、复制到剪贴板含 64 MiB 上限提示、在查询编辑器打开经 `OpenQueryDraft` 转到主窗口目标库）完整；执行支持事务回滚、PG 保存点隔离遇错继续、多查询批次（仅 `supports_multi_statement_batch`）、日志开关（出错语句必写日志）、暂停/继续、停止、`outcome_unknown` 立即中止；完成后 `database_changed` 联动刷新并提供 `重新比较` 验证 0 差异。（验证：`单测` + `SQLite` + `headless UI` + `目测`；`三库实测` 含 PG 保存点用例已入 `tests/live/data_sync.rs` 待 CI）
 - [x] 数据同步配置文件（`data-sync` 目录与 `data_sync` tag）保存/加载往返保留映射与选项，部署大差异 spill 临时文件在结束/取消/重比较/关窗时清理；SQLite 实库通过、MySQL/MariaDB/PG `NAVIDUCK_LIVE` 及跨类型同步测试已写入待 CI 执行，10 万行性能基准记录进 `../pr/acceptance-m8-batch-b.md`。（验证：`单测` + `SQLite` + `headless UI` + `基准`）
 
-**批次 C：结构同步（`F-XFER-003`）与数据迁移工具（`F-XFER-004`）**
+**批次 C：结构同步（`F-XFER-003`）与数据迁移工具（`F-XFER-004`）**（验收记录见 [../pr/acceptance-m8-batch-c.md](../pr/acceptance-m8-batch-c.md)）
 
-- [ ] 结构兼容族（`structure_sync_key`）与同 `table_designer` 能力门控生效：跨族（如 MySQL↔PG）禁用比较并指引去数据传输，源目标完全相同禁用，Oracle（`table_designer=false`）禁用并说明原因；SQLite 结构同步开启（能力增强偏差已在规格和验收记录说明）。（验证：`单测` + `headless UI`）
-- [ ] 比较选项弹窗（`660×590`）含 §7.2 全部选项、默认值、表子项禁用联动与 `supports_exclude`/`supports_partitions`/`supports_drop_cascade`/`lists_kind(Sequence)`/`sequence_restart_sql` 能力门控；标识符大小写三档（`默认`/`大小写相关`/`不区分大小写`）；只保留一个无歧义的 `比较索引` 项（规则见 §7.2）。（验证：`单测` + `headless UI` + `目测`）
-- [ ] `schema_diff` 实时快照对比：表字段/主键/外键/索引/唯一/检查/排除/自增/字符集/分区/表选项/触发器按勾选维度参与差异（未勾选维度保留目标原值使 `plan_with` 不生成对应 SQL），表快照差异、非表对象（视图、函数/过程区分、序列、事件）按归一化 DDL（词法 token 忽略 SQL 关键字大小写但保留字符串字面量大小写）对比；同名重载歧义项不覆盖不静默勾选；解析失败对象强制不可勾选；FK 正/逆拓扑部署顺序（父先建、子先删）、`plan_with` SQLite 重建（`occupied` 表名防冲突）正确。（验证：`单测` + `SQLite 实库` + `三库实测`）
-- [ ] 步骤二分组下拉（`按操作分组` 默认 / `按对象类型分组`）、三列树（`源对象`/`操作`/`目标对象`）与可展开 `sub_items` 明细（子项无单独复选框，部署以对象为单位）、复选切换即时刷新 `部署脚本` 页、`DDL 比较`（并排真实源/目标 DDL，行级 LCS/Myers 对齐与三色高亮图例、行号、不换行横向滚动）与 `部署脚本` 页签、底部菜单四入口可用。（验证：`单测` + `headless UI` + `浅深色截图目测`）
-- [ ] 步骤三部署：选项弹窗（`544×145`）只有 `遇到错误时继续` 与 `在消息日志中包含部署查询` 两项（默认 false）；`transactional_ddl=false` 显示不可回滚提示，支持事务时按对象包事务；部署前目标外部基线变更检测并弹确认（不自动 DROP 别人新建同名表）；执行/暂停/停止/消息日志/`重新比较` 闭环，部署成功后重比较全部差异为 `Same`（含触发器只改不重建整表验证）；结束后触发 `database_changed`/`Catalog`/`OutlineCache` 刷新。（验证：`单测` + `三库实测` + `headless UI`）
-- [ ] 结构同步配置文件（`structure-sync` / `structure_sync`）完整往返；SQLite 与 `NAVIDUCK_LIVE` MySQL/MariaDB/PG（含 PG 序列/视图/函数/schema、MySQL/MariaDB 外键与触发器）实库往返通过；`progress.md` 与规格勾选同步。（验证：`三库实测` + `单测` + `headless UI`）
-- [ ] `F-XFER-004` 数据迁移工具收口：7 个组成工具入口全部存在且可用（M6 四件套 + 本里程碑传输/数据同步/结构同步），Tools 菜单相对顺序符合 AX，`command_catalog` 与 headless 测试验证通过，`progress.md` 标 `F-XFER-004` 为 `完成` 并写明覆盖关系与 Oracle 结构同步限制。（验证：`command_catalog` + `headless UI`）
+- [x] 结构兼容族（`structure_sync_key`）与同 `table_designer` 能力门控生效：跨族（如 MySQL↔PG）禁用比较并指引去数据传输，源目标完全相同禁用，Oracle（`table_designer=false`）禁用并说明原因；SQLite 结构同步开启（能力增强偏差已在规格和验收记录说明）。（验证：`单测` + `headless UI`）
+- [x] 比较选项弹窗（`660×590`）含 §7.2 全部选项、默认值、表子项禁用联动与 `supports_exclude`/`supports_partitions`/`supports_drop_cascade`/`lists_kind(Sequence)`/`sequence_restart_sql` 能力门控；标识符大小写三档（`默认`/`大小写相关`/`不区分大小写`）；只保留一个无歧义的 `比较索引` 项（规则见 §7.2）。（验证：`单测` + `headless UI` + `目测`）
+- [x] `schema_diff` 实时快照对比：表字段/主键/外键/索引/唯一/检查/排除/自增/字符集/分区/表选项/触发器按勾选维度参与差异（未勾选维度保留目标原值使 `plan_with` 不生成对应 SQL），表快照差异、非表对象（视图、函数/过程区分、序列、事件）按归一化 DDL（词法 token 忽略 SQL 关键字大小写但保留字符串字面量大小写）对比；同名重载歧义项不覆盖不静默勾选；解析失败对象强制不可勾选；FK 正/逆拓扑部署顺序（父先建、子先删）、`plan_with` SQLite 重建（`occupied` 表名防冲突）正确。（验证：`单测` + `SQLite 实库`；三库 `NAVIDUCK_LIVE=1` 用例已入 `tests/live/structure_sync.rs` 待 CI）
+- [x] 步骤二分组下拉（`按操作分组` 默认 / `按对象类型分组`）、三列树（`源对象`/`操作`/`目标对象`）与可展开 `sub_items` 明细（子项无单独复选框，部署以对象为单位）、复选切换即时刷新 `部署脚本` 页、`DDL 比较`（并排真实源/目标 DDL，行级 LCS/Myers 对齐与三色高亮图例、行号、不换行横向滚动）与 `部署脚本` 页签、底部菜单四入口可用。（验证：`单测` + `headless UI` + `浅深色截图目测`）
+- [x] 步骤三部署：选项弹窗（`544×145`）只有 `遇到错误时继续` 与 `在消息日志中包含部署查询` 两项（默认 false）；`transactional_ddl=false` 显示不可回滚提示，支持事务时按对象包事务；部署前目标外部基线变更检测并弹确认（不自动 DROP 别人新建同名表）；执行/暂停/停止/消息日志/`重新比较` 闭环，部署成功后重比较全部差异为 `Same`（含触发器只改不重建整表验证）；结束后触发 `database_changed`/`Catalog`/`OutlineCache` 刷新。（验证：`SQLite 实库` + `headless UI` + `浅深色截图目测`；三库 `NAVIDUCK_LIVE=1` 用例已入 `tests/live/structure_sync.rs` 待 CI）
+- [x] 结构同步配置文件（`structure-sync` / `structure_sync`）完整往返；SQLite 实库往返通过，`NAVIDUCK_LIVE` MySQL/MariaDB/PG（含 PG 序列/视图/函数/schema、MySQL/MariaDB 外键与触发器）用例已入 `tests/live/structure_sync.rs` 待 CI；`progress.md` 与规格勾选同步。（验证：`单测` + `SQLite 实库` + `headless UI`）
+- [x] `F-XFER-004` 数据迁移工具收口：7 个组成工具入口全部存在且可用（M6 四件套 + 本里程碑传输/数据同步/结构同步），Tools 菜单相对顺序符合 AX，`command_catalog` 与 headless 测试验证通过，`progress.md` 标 `F-XFER-004` 为 `完成` 并写明覆盖关系与 Oracle 结构同步限制。（验证：`command_catalog` + `headless UI`）
 
 ---
 

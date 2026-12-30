@@ -7,6 +7,7 @@ pub mod format;
 pub mod sql_format;
 pub mod sql_text;
 pub mod sql_type;
+pub mod text_diff;
 pub mod type_map;
 pub mod update;
 pub mod update_manifest;

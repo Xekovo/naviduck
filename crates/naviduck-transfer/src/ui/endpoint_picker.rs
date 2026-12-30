@@ -333,6 +333,22 @@ impl EndpointCard {
         })
     }
 
+    pub fn driver_and_version(&self, cx: &App) -> (String, String) {
+        let Some(cid) = self.connection_id.as_deref() else {
+            return (String::new(), String::new());
+        };
+        let driver = ConnectionStore::global(cx)
+            .read(cx)
+            .get(cid)
+            .map(|c| c.driver.clone())
+            .unwrap_or_default();
+        let version = match Sessions::global(cx).read(cx).state(cid) {
+            ConnState::Open { version, .. } => version.clone(),
+            _ => String::new(),
+        };
+        (driver, version)
+    }
+
     pub fn to_profile_ref(&self, cx: &App) -> EndpointProfileRef {
         let Some(cid) = self.connection_id.as_ref() else {
             return EndpointProfileRef {

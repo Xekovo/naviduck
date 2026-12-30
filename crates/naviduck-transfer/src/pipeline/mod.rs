@@ -17,6 +17,7 @@ pub mod import;
 pub mod mapping;
 pub mod recordset;
 pub mod row_writer;
+pub mod structure_sync;
 pub mod transfer;
 pub mod type_map_ddl;
 pub mod value_cmp;

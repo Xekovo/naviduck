@@ -5,6 +5,7 @@
 //! scanning.
 
 pub mod object_design;
+pub mod schema_diff;
 pub mod table_design;
 
 #[cfg(test)]

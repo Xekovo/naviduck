@@ -338,6 +338,16 @@ impl NavigatorPanel {
                         source: Some(scope.clone()),
                         target: None,
                     }),
+                )
+                .menu_with_disabled(
+                    t!("nav.structure_sync").to_string(),
+                    !dialect
+                        .as_ref()
+                        .is_some_and(|d| d.features().table_designer),
+                    Box::new(OpenStructureSync {
+                        source: Some(scope.clone()),
+                        target: None,
+                    }),
                 );
                 let menu = if dialect.is_some() {
                     menu.separator().menu(
@@ -403,6 +413,16 @@ impl NavigatorPanel {
                     t!("nav.data_sync").to_string(),
                     dialect.is_none(),
                     Box::new(OpenDataSync {
+                        source: Some(scope.clone()),
+                        target: None,
+                    }),
+                )
+                .menu_with_disabled(
+                    t!("nav.structure_sync").to_string(),
+                    !dialect
+                        .as_ref()
+                        .is_some_and(|d| d.features().table_designer),
+                    Box::new(OpenStructureSync {
                         source: Some(scope.clone()),
                         target: None,
                     }),

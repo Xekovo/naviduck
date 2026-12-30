@@ -867,6 +867,68 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
             .is_some_and(|(a, b)| a == b)
     }
 
+    /// Session-scoped statements run before Structure Synchronization deployment when the dialect
+    /// rebuilds tables (outside any per-object transaction).
+    fn structure_rebuild_prologue_sql(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
+    /// Session-scoped statements run after Structure Synchronization deployment to restore
+    /// settings changed by [`Self::structure_rebuild_prologue_sql`].
+    fn structure_rebuild_epilogue_sql(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+
+    /// Query reading a sequence's current value for Structure Synchronization (`None` disables
+    /// comparing sequence last values).
+    fn sequence_last_value_sql(&self, _scope: &Scope, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// Statement resetting a sequence's current/restart value (`None` disables sequence last-value
+    /// synchronization).
+    fn sequence_restart_sql(&self, _scope: &Scope, _name: &str, _value: i64) -> Option<String> {
+        None
+    }
+
+    /// `DROP <KIND> [IF EXISTS] <target> [CASCADE]` supporting both catalog objects and
+    /// `DefinitionKind` routines (`Function` vs `Procedure`).
+    fn drop_definition_sql(
+        &self,
+        scope: &Scope,
+        kind: crate::definition::DefinitionKind,
+        name: &str,
+        if_exists: bool,
+        cascade: bool,
+    ) -> Option<String> {
+        use crate::definition::DefinitionKind;
+        match kind {
+            DefinitionKind::Function | DefinitionKind::Procedure => {
+                if !self.object_kinds().contains(&ObjectKind::Function) {
+                    return None;
+                }
+                let kw = if kind == DefinitionKind::Procedure {
+                    "PROCEDURE"
+                } else {
+                    "FUNCTION"
+                };
+                let target = self.qualified(scope, name);
+                let mut sql = if if_exists {
+                    format!("DROP {kw} IF EXISTS {target}")
+                } else {
+                    format!("DROP {kw} {target}")
+                };
+                if cascade && self.features().supports_drop_cascade {
+                    sql.push_str(" CASCADE");
+                }
+                Some(sql)
+            }
+            other => other
+                .catalog_kind()
+                .and_then(|ok| self.drop_object_sql(scope, ok, name, if_exists, cascade)),
+        }
+    }
+
     fn drop_keyword(&self, kind: ObjectKind) -> Option<&'static str> {
         Some(match kind {
             ObjectKind::Table => "TABLE",

@@ -5,6 +5,8 @@
 mod data_sync;
 #[path = "live/data_transfer.rs"]
 mod data_transfer;
+#[path = "live/structure_sync.rs"]
+mod structure_sync;
 #[path = "live/wizard.rs"]
 mod wizard;
 
@@ -154,6 +156,7 @@ async fn suite(db: &Database) {
     wizard::round_trip(db).await;
     transfer_round_trip(db).await;
     data_sync_round_trip(db).await;
+    structure_sync_round_trip(db).await;
     lost_connection(db).await;
 }
 
@@ -299,6 +302,66 @@ async fn transfer_round_trip(db: &Database) {
         for (table, count) in fk_counts {
             assert_eq!(count.unwrap(), 1, "missing FK on {table}");
         }
+    })
+    .catch_unwind()
+    .await;
+    dst.database_op("DROP").await;
+    if let Err(err) = result {
+        std::panic::resume_unwind(err);
+    }
+}
+
+async fn structure_sync_round_trip(db: &Database) {
+    let target_name = format!("{}_ss", db.scope.database);
+    let mut dst_params = db.params.clone();
+    dst_params.database = Some(target_name.clone());
+    let dst = Database {
+        driver: db.driver.clone(),
+        params: dst_params,
+        dialect: db.dialect.clone(),
+        scope: Scope::new("live_ss_dst", &target_name, db.scope.schema.clone()),
+        dir: db.dir.join("ss"),
+    };
+    dst.database_op("CREATE").await;
+    let pg = db.scope.schema.is_some();
+    let result = AssertUnwindSafe(async {
+        let src_setup = if pg {
+            "CREATE TABLE ss_authors (id INTEGER PRIMARY KEY, name VARCHAR(80) NOT NULL);
+             CREATE TABLE ss_books (id INTEGER PRIMARY KEY, author_id INTEGER NOT NULL REFERENCES ss_authors(id), title TEXT NOT NULL);
+             CREATE INDEX idx_ss_books_title ON ss_books (title);
+             CREATE VIEW v_ss_books AS SELECT id, title FROM ss_books;
+             CREATE SEQUENCE ss_seq START WITH 10 INCREMENT BY 2;
+             CREATE FUNCTION ss_add(a integer, b integer) RETURNS integer LANGUAGE SQL AS $$ SELECT a + b; $$;"
+        } else {
+            "CREATE TABLE ss_authors (id INTEGER PRIMARY KEY, name VARCHAR(80) NOT NULL);
+             CREATE TABLE ss_books (id INTEGER PRIMARY KEY, author_id INTEGER NOT NULL, title VARCHAR(120) NOT NULL, INDEX idx_ss_books_title (title), CONSTRAINT fk_ss_author FOREIGN KEY (author_id) REFERENCES ss_authors(id));
+             CREATE VIEW v_ss_books AS SELECT id, title FROM ss_books;"
+        };
+        let dst_setup = "CREATE TABLE ss_authors (id INTEGER PRIMARY KEY, name VARCHAR(40));
+                         CREATE TABLE ss_obsolete (id INTEGER PRIMARY KEY);";
+        db.query(src_setup).await;
+        dst.query(dst_setup).await;
+
+        let driver_id = db.driver.info().id.clone();
+        let ver = if pg {
+            "16"
+        } else if driver_id == "mariadb" {
+            "11"
+        } else {
+            "8"
+        };
+        structure_sync::compare_deploy_and_verify_same(
+            || db.session(),
+            || dst.session(),
+            db.dialect.clone(),
+            dst.dialect.clone(),
+            db.scope.clone(),
+            dst.scope.clone(),
+            &driver_id,
+            ver,
+            naviduck_model::transfer::StructureCompareOptions::default(),
+        )
+        .await;
     })
     .catch_unwind()
     .await;

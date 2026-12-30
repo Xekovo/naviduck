@@ -8,6 +8,7 @@ mod conn_import;
 mod custom_options;
 mod data_sync;
 mod data_transfer;
+mod ddl_diff_view;
 mod deploy_panel;
 mod dump_sql;
 mod endpoint_picker;
@@ -16,6 +17,7 @@ mod export_wizard;
 mod import_wizard;
 mod run_sql;
 mod script_edit_dialog;
+mod structure_sync;
 mod xfer_window;
 
 pub use conn_export::open_export_connections_dialog;
@@ -27,6 +29,7 @@ pub use export_result::open_export_result_dialog;
 pub use export_wizard::open_export_wizard;
 pub use import_wizard::open_import_wizard;
 pub use run_sql::open_run_sql_dialog;
+pub use structure_sync::open_structure_sync_window;
 pub use xfer_window::register_main_window_forwarder;
 
 use gpui_kit::SharedString;
