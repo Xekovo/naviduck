@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, Relational};
 use naviduck_model::object::{ObjectKind, Scope};
 use naviduck_model::transfer::{
@@ -20,7 +21,6 @@ use naviduck_schema::dictionary::{
     write_html_atomic,
 };
 use naviduck_schema::table_design;
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::definition::{DefinitionKind, routine_definition_kind};
 use naviduck_sql::dialect::Dialect;
 

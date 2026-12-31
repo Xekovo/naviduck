@@ -13,13 +13,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, Relational};
 use naviduck_model::object::Scope;
 use naviduck_model::transfer::{
     DataFormatOptions, FieldMapping, ImportAdvancedOptions, ImportMode, ImportStats, TableMapping,
     TransferError,
 };
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::{Dialect, ImportColumnDef, InsertIgnoreStrategy, UpsertStrategy};
 
 use crate::codec::value_format::parse_import_cell;
@@ -738,12 +738,11 @@ async fn write_table_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::codec::TransferCodec;
     use crate::codec::csv::{CsvFormat, DelimitedStreamExporter};
     use crate::encoding::TextEncoding;
     use crate::pipeline::ExporterOpener;
     use crate::pipeline::export::{ExportWizardConfig, PauseController, run_export_wizard};
-    use crate::registry::StreamExporterBridge;
-    use naviduck_app_state::registry::TransferFormat;
     use naviduck_db::{ConnectParams, connect};
     use naviduck_model::transfer::{
         CsvOptions, ExportObjectKind, ExportSourceObject, FormatOptions,
@@ -1041,14 +1040,12 @@ mod tests {
             let export_dir = dir.join("out");
             let csv_opts = CsvOptions::default();
             let opener: ExporterOpener = Arc::new(move |p: &Path| {
-                Ok(Box::new(StreamExporterBridge {
-                    inner: Box::new(DelimitedStreamExporter::open(
-                        p,
-                        csv_opts.clone(),
-                        TextEncoding::Utf8,
-                        false,
-                    )?),
-                }))
+                Ok(Box::new(DelimitedStreamExporter::open(
+                    p,
+                    csv_opts.clone(),
+                    TextEncoding::Utf8,
+                    false,
+                )?))
             });
             let exp_rep = run_export_wizard(
                 open_session().await,

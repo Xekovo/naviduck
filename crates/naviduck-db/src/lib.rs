@@ -13,6 +13,7 @@ pub mod metadata;
 pub mod outline;
 pub mod params;
 pub mod runtime;
+pub mod session_exec;
 pub mod sql;
 pub mod ssh;
 
@@ -24,6 +25,10 @@ pub use futures::future::BoxFuture;
 pub use driver::*;
 pub use metadata::referenced_values_sql;
 pub use params::{ConnectParams, Secrets};
+pub use session_exec::{
+    SharedSession, prepare_database, run_on, run_on_doc, run_on_kv, session_cancel_handle,
+    with_doc, with_kv, with_rel,
+};
 
 // Named by the `relational_catalog!` expansion, which resolves paths in the expanding crate.
 #[doc(hidden)]

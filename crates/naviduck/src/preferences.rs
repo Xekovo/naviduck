@@ -1,6 +1,7 @@
 //! Preferences window (10-shell.md §10): general, tabs, records, editor, code completion, auto
 //! recovery and advanced pages.
 
+mod env;
 mod query;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -115,6 +116,7 @@ enum Page {
     CodeCompletion,
     AutoRecovery,
     Plugins,
+    Environment,
     Advanced,
 }
 
@@ -128,6 +130,7 @@ impl Page {
             Self::CodeCompletion => "code-completion",
             Self::AutoRecovery => "auto-recovery",
             Self::Plugins => "plugins",
+            Self::Environment => "environment",
             Self::Advanced => "advanced",
         }
     }
@@ -160,6 +163,7 @@ struct Preferences {
     records_per_page: Entity<InputState>,
     grid_font_pt: Entity<InputState>,
     query: query::QueryPrefs,
+    env: env::EnvPrefs,
     plugins: Entity<naviduck_plugin::PluginsPage>,
 }
 
@@ -243,6 +247,7 @@ impl Preferences {
         )
         .detach();
         let query = query::QueryPrefs::new(window, cx);
+        let env = env::EnvPrefs::new(window, cx);
         let plugins = cx.new(naviduck_plugin::PluginsPage::new);
         Self {
             page,
@@ -250,6 +255,7 @@ impl Preferences {
             records_per_page,
             grid_font_pt,
             query,
+            env,
             plugins,
         }
     }
@@ -588,6 +594,7 @@ impl Render for Preferences {
             (Page::CodeCompletion, t!("prefs.code_completion_page")),
             (Page::AutoRecovery, t!("prefs.auto_recovery")),
             (Page::Plugins, t!("prefs.plugins")),
+            (Page::Environment, t!("prefs.environment")),
             (Page::Advanced, t!("prefs.advanced")),
         ];
         let page = self.page;
@@ -599,6 +606,7 @@ impl Render for Preferences {
             Page::CodeCompletion => self.render_completion(cx).into_any_element(),
             Page::AutoRecovery => self.render_recovery(cx).into_any_element(),
             Page::Plugins => self.plugins.clone().into_any_element(),
+            Page::Environment => self.env.render(cx).into_any_element(),
             Page::Advanced => v_flex()
                 .gap(tokens::form::ROW_GAP.rems())
                 .child(self.render_advanced(cx))

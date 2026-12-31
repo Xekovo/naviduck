@@ -4,14 +4,13 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, ExportColumn, ExportDataset, ExportValue, FormatCapabilities, FormatMeta,
     FormatOptions, ImportInspection, ImportSourceInfo, JsonOptions, SqlSyntax, TransferError,
     TransferStats,
 };
-use rust_i18n::t;
 use serde_json::{Map, Value};
 
 use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding, stream_decode_file};
@@ -56,13 +55,9 @@ impl Default for JsonFormat {
     }
 }
 
-impl TransferFormat for JsonFormat {
+impl TransferCodec for JsonFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.json").to_string().into()
     }
 
     fn export_result_set(
@@ -90,7 +85,7 @@ impl TransferFormat for JsonFormat {
         encoding_label: &str,
         _sql_syntax: Option<std::sync::Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::Json(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "JSON codec requires JsonOptions".into(),
@@ -201,7 +196,7 @@ impl JsonStreamExporter {
     }
 }
 
-impl StreamExporter for JsonStreamExporter {
+impl PipelineExporter for JsonStreamExporter {
     fn begin_object(&mut self, _name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(

@@ -980,6 +980,17 @@ mod macos {
         shot_of(&mut cx, prefs, "m7-prefs-autorecovery-light.png");
         cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
         shot_of(&mut cx, prefs, "m7-prefs-autorecovery-dark.png");
+
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("prefs-page-environment", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot_of(&mut cx, prefs, "m9-prefs-environment-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "m9-prefs-environment-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
         cx.update_window(prefs, |_, window, cx| {

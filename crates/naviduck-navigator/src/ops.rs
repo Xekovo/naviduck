@@ -56,9 +56,16 @@ pub(crate) fn bind<E: InteractiveElement>(el: E) -> E {
             }
         })
         .on_action(|_: &DuplicateQuery, window, cx| duplicate_query(window, cx))
-        .on_action(|_: &OpenQueryExternally, _, cx| {
+        .on_action(|_: &OpenQueryExternally, window, cx| {
             for o in selected_queries(cx) {
-                cx.open_with_system(&queries::path(&o.scope, &o.name));
+                let path = queries::path(&o.scope, &o.name);
+                match naviduck_app_state::settings::open_in_external_editor(&path, cx) {
+                    Ok(naviduck_app_state::settings::ExternalLaunch::LaunchedCustom) => {}
+                    Ok(naviduck_app_state::settings::ExternalLaunch::UseSystemDefault) => {
+                        cx.open_with_system(&path);
+                    }
+                    Err(err) => show_error(err, window, cx),
+                }
             }
         })
         .on_action(|_: &RevealQuery, _, cx| {

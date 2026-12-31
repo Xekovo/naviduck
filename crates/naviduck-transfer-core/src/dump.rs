@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, Relational};
 use naviduck_model::object::{ObjectKind, Scope};
 use naviduck_model::transfer::{ExportValue, TransferError};
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 
 use crate::codec::sql::is_plain_sql_number;

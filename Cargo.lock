@@ -6992,6 +6992,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "naviduck-drivers"
+version = "0.0.1"
+dependencies = [
+ "naviduck-dameng",
+ "naviduck-db",
+ "naviduck-model",
+ "naviduck-mongodb",
+ "naviduck-mssql",
+ "naviduck-mysql",
+ "naviduck-oracle",
+ "naviduck-postgres",
+ "naviduck-redis",
+ "naviduck-sqlite",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "naviduck-er"
 version = "0.0.1"
 dependencies = [
@@ -7051,12 +7069,14 @@ version = "0.0.1"
 dependencies = [
  "naviduck-dameng",
  "naviduck-db",
+ "naviduck-drivers",
  "naviduck-model",
  "naviduck-mongodb",
  "naviduck-mssql",
  "naviduck-oracle",
  "naviduck-redis",
  "naviduck-sqlite",
+ "naviduck-transfer-core",
  "serde_json",
  "tempfile",
  "tokio",
@@ -7307,15 +7327,11 @@ dependencies = [
  "futures",
  "gpui-kit",
  "naviduck-app-state",
- "naviduck-dameng",
  "naviduck-db",
+ "naviduck-drivers",
  "naviduck-model",
- "naviduck-mongodb",
- "naviduck-mssql",
  "naviduck-mysql",
- "naviduck-oracle",
  "naviduck-postgres",
- "naviduck-redis",
  "naviduck-sql",
  "naviduck-sqlite",
  "serde",
@@ -7371,13 +7387,9 @@ dependencies = [
 name = "naviduck-transfer"
 version = "0.0.1"
 dependencies = [
- "aes 0.9.3",
  "anyhow",
  "base64 0.22.1",
- "blowfish",
  "calamine",
- "cipher 0.5.2",
- "encoding_rs",
  "futures",
  "gpui-kit",
  "hex",
@@ -7395,14 +7407,45 @@ dependencies = [
  "naviduck-sql",
  "naviduck-sqlite",
  "naviduck-test-support",
+ "naviduck-transfer-core",
  "naviduck-ui",
  "naviduck-util",
- "quick-xml 0.42.0",
  "rust-i18n",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "naviduck-transfer-core"
+version = "0.0.1"
+dependencies = [
+ "aes 0.9.3",
+ "base64 0.22.1",
+ "blowfish",
+ "calamine",
+ "cipher 0.5.2",
+ "encoding_rs",
+ "futures",
+ "hex",
+ "jiff 0.2.46",
+ "naviduck-db",
+ "naviduck-model",
+ "naviduck-mysql",
+ "naviduck-oracle",
+ "naviduck-postgres",
+ "naviduck-schema",
+ "naviduck-sql",
+ "naviduck-sqlite",
+ "naviduck-util",
+ "quick-xml 0.42.0",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha1 0.10.7",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

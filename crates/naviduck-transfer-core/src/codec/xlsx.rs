@@ -6,15 +6,14 @@ use std::io::BufReader;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use calamine::{Data, DataRef, HeaderRow, Reader, ReaderRef as _, Xlsx, open_workbook};
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, ExcelOptions, ExportColumn, ExportDataset, ExportValue,
     FormatCapabilities, FormatMeta, FormatOptions, ImportInspection, ImportSourceInfo, SqlSyntax,
     TransferError, TransferStats,
 };
-use rust_i18n::t;
 use rust_xlsxwriter::{Format, Workbook};
 
 use crate::io::AtomicFileWriter;
@@ -56,13 +55,9 @@ impl Default for XlsxFormat {
     }
 }
 
-impl TransferFormat for XlsxFormat {
+impl TransferCodec for XlsxFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.xlsx").to_string().into()
     }
 
     fn export_result_set(
@@ -89,7 +84,7 @@ impl TransferFormat for XlsxFormat {
         _encoding_label: &str,
         _sql_syntax: Option<std::sync::Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::Excel(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "Excel codec requires ExcelOptions".into(),
@@ -207,7 +202,7 @@ impl XlsxStreamExporter {
     }
 }
 
-impl StreamExporter for XlsxStreamExporter {
+impl PipelineExporter for XlsxStreamExporter {
     fn begin_object(&mut self, name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(

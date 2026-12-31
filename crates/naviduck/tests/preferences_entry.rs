@@ -152,6 +152,36 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
     cx.run_until_parked();
     cx.update(|cx| assert_eq!(Settings::global(cx).model_autosave_secs, Some(15)));
 
+    // Environment page (F-PREF-009): set External Editor path, persist on Enter, and clear it.
+    let editor_bin = home.join("fake-editor");
+    std::fs::write(&editor_bin, "#!/bin/sh\n").unwrap();
+    let editor_str = editor_bin.display().to_string();
+    cx.update_window(prefs, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("prefs-page-environment", cx);
+        window.render_frame(cx);
+        window
+            .within("env-external-editor")
+            .click("input-state", cx);
+        window.input(&editor_str, cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert_eq!(
+            Settings::global(cx).environment.external_editor.as_deref(),
+            Some(editor_str.as_str())
+        );
+    });
+    cx.update_window(prefs, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("env-external-editor-clear", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| assert_eq!(Settings::global(cx).environment.external_editor, None));
+
     cx.update_window(prefs, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();

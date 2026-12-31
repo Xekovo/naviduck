@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, ExportColumn, ExportDataset, ExportValue, FormatCapabilities, FormatMeta,
     FormatOptions, ImportInspection, ImportSourceInfo, SqlSyntax, TransferError, TransferStats,
@@ -15,11 +15,13 @@ use naviduck_model::transfer::{
 };
 use quick_xml::Reader as XmlReader;
 use quick_xml::events::{BytesStart, Event};
-use rust_i18n::t;
 
 use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding, stream_decode_file};
 
 use super::value_format::{ExportWriteDest, format_export_value, open_text_export_sink};
+
+/// Warning marker emitted by [`inspect_xml_file`] when multi-level nested elements are seen.
+pub const XML_NESTED_WARNING_CODE: &str = "xml_nested_warning";
 
 pub struct XmlFormat {
     meta: FormatMeta,
@@ -56,13 +58,9 @@ impl Default for XmlFormat {
     }
 }
 
-impl TransferFormat for XmlFormat {
+impl TransferCodec for XmlFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.xml").to_string().into()
     }
 
     fn export_result_set(
@@ -90,7 +88,7 @@ impl TransferFormat for XmlFormat {
         encoding_label: &str,
         _sql_syntax: Option<std::sync::Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::Xml(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "XML codec requires XmlOptions".into(),
@@ -232,7 +230,7 @@ impl XmlStreamExporter {
     }
 }
 
-impl StreamExporter for XmlStreamExporter {
+impl PipelineExporter for XmlStreamExporter {
     fn begin_object(&mut self, _name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(
@@ -572,7 +570,7 @@ fn inspect_xml_file(
 
     let mut warnings = Vec::new();
     if collector.nested_detected {
-        warnings.push(t!("transfer.wizard.xml_nested_warning").to_string());
+        warnings.push(XML_NESTED_WARNING_CODE.to_string());
     }
 
     let headers = collector.headers;

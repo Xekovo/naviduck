@@ -10,7 +10,7 @@ fail=0
 trees="$(mktemp -d)"
 trap 'rm -rf "$trees"' EXIT
 
-for crate in naviduck-model naviduck-db naviduck-sql naviduck-schema naviduck-util naviduck-sql-log naviduck-headless naviduck-mysql naviduck-postgres naviduck-sqlite naviduck-dameng naviduck-oracle naviduck-mssql naviduck-redis naviduck-mongodb; do
+for crate in naviduck-model naviduck-db naviduck-drivers naviduck-transfer-core naviduck-sql naviduck-schema naviduck-util naviduck-sql-log naviduck-headless naviduck-mysql naviduck-postgres naviduck-sqlite naviduck-dameng naviduck-oracle naviduck-mssql naviduck-redis naviduck-mongodb; do
     # Read the whole tree into a file first: `grep -q` in a pipeline stops reading early, and
     # with `pipefail` a cargo tree killed by SIGPIPE would make the check pass silently.
     if ! cargo tree -p "$crate" -e normal --prefix none >"$trees/$crate"; then
@@ -25,6 +25,8 @@ done
 for manifest in \
     crates/naviduck-model/Cargo.toml \
     crates/naviduck-db/Cargo.toml \
+    crates/naviduck-drivers/Cargo.toml \
+    crates/naviduck-transfer-core/Cargo.toml \
     crates/naviduck-sql/Cargo.toml \
     crates/naviduck-schema/Cargo.toml \
     crates/naviduck-util/Cargo.toml \

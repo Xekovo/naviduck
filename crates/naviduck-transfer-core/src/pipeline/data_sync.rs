@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, ColumnInfo, Relational};
 use naviduck_model::object::Scope;
 use naviduck_model::transfer::{
@@ -18,7 +19,6 @@ use naviduck_model::transfer::{
     TransferError,
 };
 use naviduck_schema::table_design::{self, column_properties};
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 use naviduck_util::sql_type::{TypeKind, type_kind};
 use serde::{Deserialize, Serialize};

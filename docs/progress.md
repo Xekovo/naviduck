@@ -21,7 +21,7 @@
 | M6 导入导出 | 完成 | `m6-specs`、`m6-specs-review`、`m6-batch-a`、`m6-batch-b`、`m6-batch-c`、`m6-live-verification` | [60-import-export](design/60-import-export.md) | 批次 A（[验收记录](pr/acceptance-m6-batch-a.md)）、批次 B（[验收记录](pr/acceptance-m6-batch-b.md)）与批次 C（[验收记录](pr/acceptance-m6-batch-c.md)）代码已全部落地并通过单测、8 格式往返、10 万行 CSV/XLSX 基准、SQLite 实库、headless UI、静态检查及浅深色截图目测；[实库收尾](pr/acceptance-m6-live.md) 补齐 MySQL、MariaDB、PostgreSQL 回归、51 MiB 脚本和依赖审计。`.ncx` 样本与诊断文案限制见第 4 节 |
 | M7 模型和 ER 图 | 完成 | `m7-slice-0-canvas`、`m7-slice-1-workspace-canvas`、`m7-slice-2-reverse-er`、`m7-slice-3-engineering-compare`、`m7-slice-4-export-dict-recovery`、`m7-query-builder`、`m7-query-builder-pr2`、`m7-query-builder-pr3` | [70-models-er](design/70-models-er.md)、[71-query-builder](design/71-query-builder.md) | 全部切片与查询创建工具已完成：切片 0（[验收记录](pr/acceptance-m7-slice-0.md)）、切片 1（`F-MDL-001`–`004`，[验收记录](pr/acceptance-m7-slice-1.md)）、切片 2（`F-MDL-005`、`F-OBJ-003`，[验收记录](pr/acceptance-m7-slice-2.md)）、切片 3（`F-MDL-003`/`004` 转换、`F-MDL-006`–`008`，[验收记录](pr/acceptance-m7-slice-3.md)）、切片 4（`F-MDL-009`/`010`、`F-PREF-008`，[验收记录](pr/acceptance-m7-slice-4.md)）；查询创建工具（`F-QRY-013`）PR1（[PR1 验收](pr/acceptance-m7-query-builder-pr1.md)）已合入 PR #65、PR2（[PR2 验收](pr/acceptance-m7-query-builder-pr2.md)）已合入 PR #66，PR3（[PR3 验收](pr/acceptance-m7-query-builder-pr3.md)）已随 PR #68 合入 `main`（合并提交 `58870c9`），`main` 与 PR 的 CI `Integration`（MySQL/MariaDB/PG `NAVIDUCK_LIVE`）均已通过，`F-QRY-013` 收口为 `完成`（PR 上 3 个 macOS/MSRV 任务是被 main 推送并发取消的 `cancelled`，非测试失败） |
 | M8 数据传输与同步 | 完成 | `m8-specs`、`m8-batch-a-transfer`、`m8-batch-b-data-sync`、`m8-batch-c-structure-sync`、`m8-batch-d-data-dictionary` | [80-data-transfer-sync](design/80-data-transfer-sync.md)、[81-data-dictionary](design/81-data-dictionary.md) | 全部四个代码批次与规格已落地：批次 A（公共底座 + `F-XFER-001` 数据传输，[验收](pr/acceptance-m8-batch-a.md)）、批次 B（`F-XFER-002` 数据同步，[验收](pr/acceptance-m8-batch-b.md)）、批次 C（`F-XFER-003` 结构同步 + `F-XFER-004` 收口，[验收](pr/acceptance-m8-batch-c.md)）、批次 D（`F-TOOL-004` 数据字典 + 渲染引擎下沉 `naviduck-schema`，[验收](pr/acceptance-m8-batch-d.md)）；`F-TOOL-003` 模式分析经核对仅适用于 MongoDB，移至 `M14 后续（MongoDB 专项）`。本机静态检查/全工作区测试/SQLite 实库/基准与浅深色截图均已通过，三库 `NAVIDUCK_LIVE=1` 与依赖审计留待 CI |
-| M9 备份与自动运行 | 进行中 | `m9-specs` | [90-backup-automation](design/90-backup-automation.md)、[91-data-generation](design/91-data-generation.md) | 规格文档已编写（`90-backup-automation.md`、`91-data-generation.md`），待评审并合入规格 PR 后按批次 A → B → C → D 实施 |
+| M9 备份与自动运行 | 进行中 | `m9-specs`、`m9-batch-a-core-env` | [90-backup-automation](design/90-backup-automation.md)、[91-data-generation](design/91-data-generation.md) | 规格文档已本地提交（`m9-specs`）；批次 A（纯核心抽离与环境设置 `F-PREF-009`）已完成并验收，待用户授权推送/开 PR 或继续批次 B → C → D |
 | M10 BI | 未开始 | | | |
 | M11 AI 助手 | 未开始 | | | |
 | M12 同步（替代 Cloud） | 未开始 | | | |
@@ -36,7 +36,7 @@
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
 | 规格与索引文档（`m9-specs`） | 完成 | `90-backup-automation.md`、`91-data-generation.md` 已定稿（核对 `Backup*`、`Restore*`、`Automation*`、`ScheduleSetup*`、`DataGeneration*`、`PreferencesEnvModule` nib 尺寸/最小尺寸与 AX 菜单/工具栏）；同步更新 `00-overview.md`、`02-design-tokens.md`、`CONTEXT.md`、`progress.md`。规格本地提交待用户授权推送与开 PR |
-| 批次 A：纯核心抽离与环境设置（`F-PREF-009`） | 未开始 | 抽离无 GPUI 的 `naviduck-drivers` 与 `naviduck-transfer-core`（零 UI 回归），落地 `Preferences > Environment` 与 `External Editor` 接线 |
+| 批次 A：纯核心抽离与环境设置（`F-PREF-009`） | 完成 | 抽离零 GPUI `naviduck-drivers` 与 `naviduck-transfer-core`（`naviduck-db::session_exec` 共享会话执行器），`naviduck-headless` SQLite 转储往返通过；落地 `Preferences > Environment` 与查询/转储 SQL「使用外部编辑器打开」接线，全部静态检查、全工作区测试与 `m9-prefs-environment-{light,dark}` 截图通过，见[验收记录](pr/acceptance-m9-batch-a.md) |
 | 批次 B：内置备份、还原与提取 SQL（`F-AUTO-001`..`003`、`F-QRY-017`） | 未开始 | `naviduck-automation-core` `.ndbak` v1 归档与 `naviduck-automation` 窗口、`ObjectKind::Backup` 接入导航器/对象栏/`tb-backup` |
 | 批次 C：数据生成（`F-TOOL-006`、`F-DATA-015`） | 未开始 | 42 类列生成器、外键拓扑与采样、三步向导、`Tools > Data Generation…` 与表查看器工具栏入口 |
 | 批次 D：批处理作业、计划与无头 CLI（`F-AUTO-004`、`F-AUTO-005`） | 未开始 | 9 类任务编排、SMTP 通知（`lettre` + `rustls`）、cron/macOS `launchd` 代理、`naviduck --run-job` 无头执行与版本化迁移 |
@@ -454,6 +454,12 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-XFER-004 数据迁移工具 | 完成 | `command_catalog`（157 macOS / 156 非 macOS）、`structure_sync_ui` 七项 Action 构造验证与主/右键菜单接线、[验收记录](pr/acceptance-m8-batch-c.md) | 覆盖全部 7 项迁移工具入口：导入向导、导出向导、转储 SQL 文件、运行 SQL 文件（M6）+ 数据传输、数据同步、结构同步（M8）；Oracle 因 `table_designer=false` 禁用结构同步入口 |
 | F-TOOL-004 数据字典 | 完成 | `naviduck-util::format`（49 项）、`naviduck-schema::dictionary`（53 项）、`naviduck-er`（23 项 + `er_ui`）、`naviduck-transfer`（57 项 + `live` 8 项 + `data_dictionary_ui` + `m8_spike` 200×30 806ms）、`command_catalog`（158 macOS / 157 非 macOS）、`m8-dictionary-*` 与 `m7-dictionary-*` 浅深色截图目测、[验收记录](pr/acceptance-m8-batch-d.md)；三库 `NAVIDUCK_LIVE=1` 已挂入 `tests/live/data_dictionary.rs` 待 CI | 批次 D 交付（`81-data-dictionary.md`）：下沉 `naviduck-schema::dictionary` 共享引擎（M7 `.nmodel` 完全兼容）；五步独立窗口（多连接/库/模式范围、对象勾选与排序、4 套模板预设、5 段布局与纯 GPUI 样张预览、路径/时间戳/覆盖保护与生成日志）；支持实时读取与 `table_designer=false` 列降级回退、Profile v1 `data-dictionary` 及主菜单/命令面板/导航树右键预填入口 |
 | F-TOOL-003 模式分析 | 未开始 | — | 经核对 `schema_analysis.html` 与 nib **仅适用于 MongoDB**（集合/视图样本文档类型与分布分析，`.nsatmongodb`），原误排入 M8，2026-12-24 经用户确认移出至 `M14 后续（MongoDB 专项）`，已同步改 `01-feature-inventory.md` |
+
+### M9 备份与自动运行
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-PREF-009 环境 | 完成 | `naviduck-drivers`/`naviduck-transfer-core`/`naviduck-app-state`/`naviduck-headless` 单测、`preferences_entry` UI 测试、`m9-prefs-environment-{light,dark}.png` 截图、[验收记录](pr/acceptance-m9-batch-a.md) | 抽离零 GPUI 的 `naviduck-drivers` 与 `naviduck-transfer-core` 供 CLI/headless 复用；落地 `Preferences > Environment`（全部路径字段、选择/清除与存在性指示、持久化至 `settings.json`）及 `External Editor` 接入查询（`OpenQueryExternally`）与转储 SQL（`dump-open-external`），无效路径提示错误并安全回退 |
 
 ### M14 Oracle
 
