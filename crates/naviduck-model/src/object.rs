@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::connection::ConnectionId;
 
 /// Object category (a category node under a database or schema in the navigator).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ObjectKind {
     Table,
@@ -29,6 +29,8 @@ pub enum ObjectKind {
     Collation,
     /// A saved query: a `.sql` file in the profile folder, not a server object (30 §7)
     Query,
+    /// A built-in `.ndbak` backup archive stored under `.backups/` in the profile folder (90 §3.1)
+    Backup,
 }
 
 impl ObjectKind {
@@ -53,6 +55,7 @@ impl ObjectKind {
             Self::Operator => "operator",
             Self::Collation => "collation",
             Self::Query => "query",
+            Self::Backup => "backup",
         }
     }
 
@@ -76,6 +79,7 @@ impl ObjectKind {
             "operator" => Self::Operator,
             "collation" => Self::Collation,
             "query" => Self::Query,
+            "backup" => Self::Backup,
             _ => return None,
         })
     }
@@ -127,6 +131,7 @@ mod tests {
             ObjectKind::Index,
             ObjectKind::Sequence,
             ObjectKind::Query,
+            ObjectKind::Backup,
         ] {
             assert_eq!(ObjectKind::from_key(k.key()), Some(k));
         }

@@ -139,7 +139,7 @@ impl DefinitionKind {
             ObjectKind::Collation => Self::Collation,
             ObjectKind::Index => Self::Index,
             ObjectKind::Trigger => Self::Trigger,
-            ObjectKind::Table | ObjectKind::Query => return None,
+            ObjectKind::Table | ObjectKind::Query | ObjectKind::Backup => return None,
         })
     }
 }

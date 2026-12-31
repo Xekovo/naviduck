@@ -25,8 +25,9 @@ mod macos {
     use naviduck::main_window::MainWindow;
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
-        NewConnection, NewConnectionOf, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
-        OpenObject, OpenStructureSync, ReopenConnectionId,
+        NewConnection, NewConnectionOf, OpenBackupWindow, OpenDataDictionary, OpenDataSync,
+        OpenDataTransfer, OpenExtractSqlDialog, OpenObject, OpenRestoreWindow, OpenStructureSync,
+        ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -3399,6 +3400,178 @@ mod macos {
                 cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
                 cx.update_window(dd_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // M9 Batch B: Built-in Backup, Restore, and Extract SQL screenshots
+            let bk_db_path = home.join("m9_backup_shot.db");
+            std::fs::write(&bk_db_path, b"").unwrap();
+            let bk_ndbak = home.join("m9_shot.ndbak");
+            naviduck_db::runtime::runtime().block_on(async {
+                use naviduck_db::Driver as _;
+
+                let drv = Arc::new(naviduck_sqlite::SqliteDriver::default());
+                let session = naviduck_db::session_exec::shared(
+                    naviduck_db::connect(
+                        drv.clone(),
+                        naviduck_db::ConnectParams {
+                            file: Some(bk_db_path.clone()),
+                            database: Some("main".into()),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap(),
+                );
+                naviduck_db::session_exec::run_on(session.clone(), |rel| {
+                    Box::pin(async move {
+                        rel.execute(
+                            "CREATE TABLE accounts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL);
+                             CREATE VIEW v_accounts AS SELECT id, owner FROM accounts;
+                             INSERT INTO accounts VALUES (1, 'Alice'), (2, '王五');",
+                        )
+                        .await?;
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+
+                let dialect = drv.info().dialect.clone().unwrap();
+                let mut bcfg = naviduck_automation_core::backup::BackupConfig::new(
+                    Scope::new("bk-shot", "main", None),
+                    bk_ndbak.clone(),
+                );
+                bcfg.connection_name = "Commerce SQLite".into();
+                bcfg.driver = "sqlite".into();
+                bcfg.comment = "M9 snapshot sample archive".into();
+                naviduck_automation_core::backup::run_backup(
+                    session,
+                    dialect,
+                    bcfg,
+                    Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                    Arc::new(std::sync::Mutex::new(None)),
+                    |_| {},
+                )
+                .await;
+            });
+
+            let mut bk_conn = Connection::new("sqlite");
+            bk_conn.name = "Commerce SQLite".into();
+            bk_conn.general.file = Some(bk_db_path.to_string_lossy().into());
+            let bk_cid = bk_conn.id.clone();
+            cx.update(|cx| {
+                ConnectionStore::global(cx).update(cx, |s, cx| {
+                    s.upsert(bk_conn, &[], cx).unwrap();
+                });
+                Sessions::global(cx).update(cx, |s, cx| {
+                    s.open(bk_cid.clone(), naviduck_db::Secrets::default(), cx);
+                });
+            });
+            wait(&mut cx, |app| {
+                Sessions::global(app).read(app).state(&bk_cid).is_open()
+            });
+
+            // 1. Backup window (General + Advanced light/dark)
+            let prev_bk_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenBackupWindow {
+                    scope: Some(Scope::new(bk_cid.clone(), "main", None)),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_bk_wins.contains(w))
+            });
+            if let Some(bk_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_bk_wins.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, bk_win, "m9-backup-general-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, bk_win, "m9-backup-general-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(bk_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.within("backup-tabs").click(2usize, cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, bk_win, "m9-backup-advanced-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, bk_win, "m9-backup-advanced-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(bk_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // 2. Restore window (Advanced 17-options light/dark)
+            let prev_res_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenRestoreWindow {
+                    scope: Some(Scope::new(bk_cid.clone(), "main", None)),
+                    path: Some(bk_ndbak.clone()),
+                    name: Some("m9_shot".into()),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_res_wins.contains(w))
+            });
+            if let Some(res_win) = cx.update(|cx| {
+                cx.windows()
+                    .into_iter()
+                    .find(|w| !prev_res_wins.contains(w))
+            }) {
+                cx.update_window(res_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.within("restore-tabs").click(2usize, cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, res_win, "m9-restore-advanced-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, res_win, "m9-restore-advanced-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(res_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // 3. Extract SQL dialog (light/dark)
+            let prev_ext_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenExtractSqlDialog {
+                    scope: Some(Scope::new(bk_cid, "main", None)),
+                    path: Some(bk_ndbak),
+                    name: Some("m9_shot".into()),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_ext_wins.contains(w))
+            });
+            if let Some(ext_win) = cx.update(|cx| {
+                cx.windows()
+                    .into_iter()
+                    .find(|w| !prev_ext_wins.contains(w))
+            }) {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, ext_win, "m9-extract-sql-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, ext_win, "m9-extract-sql-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(ext_win, |_, window, _| window.remove_window())
                     .unwrap();
                 cx.run_until_parked();
             }

@@ -4,6 +4,7 @@
 //! driver stack cannot quietly grow a window/GPU dependency (A-02). The shell, the navigator and
 //! every other pane live in crates that depend on `naviduck-app-state` instead.
 
+pub use naviduck_automation_core as automation_core;
 pub use naviduck_dameng as dameng;
 pub use naviduck_db as db;
 pub use naviduck_drivers as drivers;
@@ -153,6 +154,115 @@ mod tests {
 
         if let Some(s) = session.lock().await.take() {
             let _ = s.close().await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn headless_backup_extract_and_restore_round_trip_sqlite() {
+        use std::sync::{Arc, atomic::AtomicBool};
+
+        let dir =
+            std::env::temp_dir().join(format!("naviduck-headless-auto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src_path = dir.join("src.sqlite");
+        let dst_path = dir.join("dst.sqlite");
+        let ndbak_path = dir.join("app.ndbak");
+        let sql_path = dir.join("app.sql");
+
+        let mut c_src = crate::model::connection::Connection::new("sqlite");
+        c_src.general.create_new = true;
+        c_src.general.file = Some(src_path.to_string_lossy().into_owned());
+        let (drv, s_src) = crate::drivers::open_shared_session(&c_src, Default::default(), None)
+            .await
+            .unwrap();
+        let dialect = drv.info().dialect.clone().unwrap();
+        crate::db::run_on(s_src.clone(), |rel| {
+            Box::pin(async move {
+                rel.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
+                    .await?;
+                rel.execute("INSERT INTO notes VALUES (1, 'headless-ndbak')")
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap()
+        .unwrap();
+
+        let mut bcfg = crate::automation_core::backup::BackupConfig::new(
+            crate::model::object::Scope::new(&c_src.id, "main", None),
+            ndbak_path.clone(),
+        );
+        bcfg.driver = "sqlite".into();
+        bcfg.password = Some("pw".into());
+        let brep = crate::automation_core::backup::run_backup(
+            s_src.clone(),
+            dialect.clone(),
+            bcfg,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(None)),
+            |_| {},
+        )
+        .await;
+        assert!(brep.fatal_error.is_none(), "{:?}", brep.fatal_error);
+
+        let erep = crate::automation_core::extract_sql::extract_sql_file(
+            &crate::automation_core::extract_sql::ExtractSqlConfig {
+                archive_path: ndbak_path.clone(),
+                output_path: sql_path.clone(),
+                password: Some("pw".into()),
+                encoding: crate::transfer_core::encoding::TextEncoding::Utf8,
+                selected_objects: None,
+                dialect: Some(dialect.clone()),
+            },
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(erep.objects_extracted, 1);
+        assert!(
+            std::fs::read_to_string(&sql_path)
+                .unwrap()
+                .contains("headless-ndbak")
+        );
+
+        let mut c_dst = crate::model::connection::Connection::new("sqlite");
+        c_dst.general.create_new = true;
+        c_dst.general.file = Some(dst_path.to_string_lossy().into_owned());
+        let (_, s_dst) = crate::drivers::open_shared_session(&c_dst, Default::default(), None)
+            .await
+            .unwrap();
+        let rrep = crate::automation_core::restore::run_restore(
+            s_dst.clone(),
+            dialect,
+            crate::automation_core::restore::RestoreConfig {
+                archive_path: ndbak_path,
+                password: Some("pw".into()),
+                target_scope: crate::model::object::Scope::new(&c_dst.id, "main", None),
+                selected_objects: None,
+                options: Default::default(),
+            },
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(None)),
+            |_| {},
+        )
+        .await;
+        assert!(rrep.fatal_error.is_none(), "{:?}", rrep.fatal_error);
+
+        let sets = crate::db::run_on(s_dst.clone(), |rel| {
+            Box::pin(async move { rel.execute("SELECT body FROM notes WHERE id = 1").await })
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(sets[0].rows[0][0].as_deref(), Some("headless-ndbak"));
+
+        for sess in [s_src, s_dst] {
+            if let Some(s) = sess.lock().await.take() {
+                let _ = s.close().await;
+            }
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

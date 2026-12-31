@@ -453,6 +453,39 @@ impl NavigatorPanel {
                 };
                 refresh(menu)
             }
+            Some(Node::Category(scope, k)) if *k == ObjectKind::Backup => refresh(
+                NativeMenu::new()
+                    .menu(
+                        t!("nav.new_backup").to_string(),
+                        Box::new(OpenBackupWindow {
+                            scope: Some(scope.clone()),
+                        }),
+                    )
+                    .menu(
+                        t!("nav.restore_backup_from").to_string(),
+                        Box::new(OpenRestoreWindow {
+                            scope: Some(scope.clone()),
+                            path: None,
+                            name: None,
+                        }),
+                    )
+                    .menu(
+                        t!("nav.extract_sql_from").to_string(),
+                        Box::new(OpenExtractSqlDialog {
+                            scope: Some(scope.clone()),
+                            path: None,
+                            name: None,
+                        }),
+                    )
+                    .separator()
+                    .menu(t!("nav.refresh").to_string(), Box::new(Refresh))
+                    .separator()
+                    .submenu(
+                        t!("obj.manage_groups").to_string(),
+                        NativeMenu::new()
+                            .menu(t!("obj.new_vgroup").to_string(), Box::new(NewVirtualGroup)),
+                    ),
+            ),
             Some(Node::Category(scope, k)) => {
                 let is_rel = Sessions::global(cx)
                     .read(cx)
@@ -622,10 +655,50 @@ impl NavigatorPanel {
             .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
     }
 
+    /// Context menu of a built-in `.ndbak` backup archive (90 §3.1).
+    fn backup_menu(o: &ObjectRef) -> NativeMenu {
+        let archive_path = naviduck_model::backups::path(&o.scope, &o.name);
+        NativeMenu::new()
+            .menu(
+                t!("nav.restore_backup").to_string(),
+                Box::new(OpenRestoreWindow {
+                    scope: Some(o.scope.clone()),
+                    path: Some(archive_path.clone()),
+                    name: Some(o.name.clone()),
+                }),
+            )
+            .menu(
+                t!("nav.extract_sql").to_string(),
+                Box::new(OpenExtractSqlDialog {
+                    scope: Some(o.scope.clone()),
+                    path: Some(archive_path),
+                    name: Some(o.name.clone()),
+                }),
+            )
+            .menu(
+                t!("nav.new_backup").to_string(),
+                Box::new(OpenBackupWindow {
+                    scope: Some(o.scope.clone()),
+                }),
+            )
+            .separator()
+            .menu(t!("obj.rename").to_string(), Box::new(RenameObject))
+            .menu(
+                t!("obj.delete_kind", kind = kind_label(o.kind)).to_string(),
+                Box::new(DeleteObjects),
+            )
+            .menu(t!("obj.reveal").to_string(), Box::new(RevealBackup))
+            .separator()
+            .menu(t!("obj.copy_name").to_string(), Box::new(CopyObjectNames))
+    }
+
     /// Context menu of an object, shared with the objects tab.
     pub(crate) fn object_menu(o: &ObjectRef, cx: &App) -> NativeMenu {
         if o.kind == ObjectKind::Query {
             return Self::query_menu(o);
+        }
+        if o.kind == ObjectKind::Backup {
+            return Self::backup_menu(o);
         }
         let d = Sessions::global(cx).read(cx).dialect(&o.scope.connection);
         let d = d.as_ref();

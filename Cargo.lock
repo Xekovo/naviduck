@@ -6843,6 +6843,8 @@ dependencies = [
  "libc",
  "mimalloc",
  "naviduck-app-state",
+ "naviduck-automation",
+ "naviduck-automation-core",
  "naviduck-connection",
  "naviduck-db",
  "naviduck-designer",
@@ -6890,6 +6892,62 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "naviduck-automation"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "gpui-kit",
+ "jiff 0.2.46",
+ "naviduck-app-state",
+ "naviduck-automation-core",
+ "naviduck-db",
+ "naviduck-drivers",
+ "naviduck-model",
+ "naviduck-session",
+ "naviduck-sql",
+ "naviduck-sqlite",
+ "naviduck-test-support",
+ "naviduck-transfer-core",
+ "naviduck-ui",
+ "naviduck-util",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "naviduck-automation-core"
+version = "0.0.1"
+dependencies = [
+ "argon2 0.5.3",
+ "base64 0.22.1",
+ "chacha20poly1305 0.10.1",
+ "flate2",
+ "futures",
+ "jiff 0.2.46",
+ "naviduck-db",
+ "naviduck-drivers",
+ "naviduck-model",
+ "naviduck-mysql",
+ "naviduck-postgres",
+ "naviduck-sql",
+ "naviduck-sqlite",
+ "naviduck-transfer-core",
+ "naviduck-util",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -7067,6 +7125,7 @@ dependencies = [
 name = "naviduck-headless"
 version = "0.0.1"
 dependencies = [
+ "naviduck-automation-core",
  "naviduck-dameng",
  "naviduck-db",
  "naviduck-drivers",

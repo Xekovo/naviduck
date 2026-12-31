@@ -12,6 +12,7 @@ naviduck-model = { path = "../naviduck-model" }
 naviduck-db = { path = "../naviduck-db" }
 naviduck-drivers = { path = "../naviduck-drivers" }
 naviduck-transfer-core = { path = "../naviduck-transfer-core" }
+naviduck-automation-core = { path = "../naviduck-automation-core" }
 naviduck-sqlite = { path = "../naviduck-sqlite" }
 naviduck-dameng = { path = "../naviduck-dameng" }
 naviduck-oracle = { path = "../naviduck-oracle" }

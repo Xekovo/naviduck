@@ -11,11 +11,12 @@ use crate::actions::{
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
-    OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard,
-    OpenModelList, OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile,
-    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary, OpenDataSync,
+    OpenDataTransfer, OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenExtractSqlDialog,
+    OpenHistoryLog, OpenImportWizard, OpenModelList, OpenRestoreWindow, OpenStructureSync,
+    OpenTool, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase,
+    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
+    ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -173,6 +174,12 @@ fn commands() -> Vec<Spec> {
             "menu.open_external_query",
             || Box::new(OpenExternalQuery),
         ),
+        Spec::new("file.new_backup", G::File, "menu.new_backup", || {
+            Box::new(OpenBackupWindow::default())
+        })
+        .icon("icons/database-backup.svg")
+        .target(Target::Workspace)
+        .keywords(&["backup", "ndbak", "snapshot"]),
         Spec::new(
             "file.new_model_workspace",
             G::File,
@@ -734,6 +741,19 @@ fn commands() -> Vec<Spec> {
         )
         .target(Target::Workspace)
         .keywords(&["dump", "sql", "backup", "export", "migrate"]),
+        Spec::new(
+            "tools.restore_backup",
+            G::Tools,
+            "menu.restore_backup",
+            || Box::new(OpenRestoreWindow::default()),
+        )
+        .target(Target::Workspace)
+        .keywords(&["restore", "backup", "ndbak"]),
+        Spec::new("tools.extract_sql", G::Tools, "menu.extract_sql", || {
+            Box::new(OpenExtractSqlDialog::default())
+        })
+        .target(Target::Workspace)
+        .keywords(&["extract", "sql", "backup", "ndbak"]),
         Spec::new("tools.console", G::Tools, "menu.console", || {
             Box::new(OpenConsole)
         })

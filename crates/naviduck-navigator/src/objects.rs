@@ -17,8 +17,9 @@ use gpui_kit::{
     Styled as _, Subscription, UniformListScrollHandle, WeakEntity, Window, div, img, uniform_list,
 };
 use naviduck_app_state::actions::{
-    DeleteObjects, DesignTable, EmptyTables, NewQuery, NewTable, OpenCollection, OpenConnection,
-    OpenDefinition, OpenExportWizard, OpenImportWizard, OpenObject, RunQuery, TruncateTables,
+    DeleteObjects, DesignTable, EmptyTables, NewQuery, NewTable, OpenBackupWindow, OpenCollection,
+    OpenConnection, OpenDefinition, OpenExportWizard, OpenExtractSqlDialog, OpenImportWizard,
+    OpenObject, OpenRestoreWindow, RunQuery, TruncateTables,
 };
 use naviduck_app_state::settings::Settings;
 use naviduck_app_state::store::ConnectionStore;
@@ -611,11 +612,13 @@ impl ObjectsPanel {
         let kind = listed.map(|(_, k)| *k);
         let is_table = kind == Some(ObjectKind::Table);
         let is_query = kind == Some(ObjectKind::Query);
+        let is_backup = kind == Some(ObjectKind::Backup);
         let designable = is_query
             || kind
                 .zip(dialect.as_ref())
                 .is_some_and(|(k, d)| d.designs_object(k));
         let droppable = is_query
+            || is_backup
             || kind
                 .zip(dialect.clone())
                 .is_some_and(|(k, d)| d.drop_keyword(k).is_some());
@@ -641,6 +644,17 @@ impl ObjectsPanel {
                             // "Open Query" opens and runs it (30 §7)
                             if object.kind == ObjectKind::Query {
                                 window.dispatch_action(Box::new(RunQuery { object }), cx);
+                            } else if object.kind == ObjectKind::Backup {
+                                let path =
+                                    naviduck_model::backups::path(&object.scope, &object.name);
+                                window.dispatch_action(
+                                    Box::new(OpenRestoreWindow {
+                                        scope: Some(object.scope),
+                                        path: Some(path),
+                                        name: Some(object.name),
+                                    }),
+                                    cx,
+                                );
                             } else {
                                 window.dispatch_action(Box::new(OpenObject { object }), cx);
                             }
@@ -669,13 +683,14 @@ impl ObjectsPanel {
                 button("obj-new", "plus", t!("obj.new").to_string())
                     .disabled(
                         listed.is_none()
-                            || !designable
-                            || !(is_query
-                                || is_table
-                                || kind.is_some_and(|k| {
-                                    naviduck_sql::definition::DefinitionKind::from_object(k)
-                                        .is_some()
-                                })),
+                            || (!is_backup
+                                && (!designable
+                                    || !(is_query
+                                        || is_table
+                                        || kind.is_some_and(|k| {
+                                            naviduck_sql::definition::DefinitionKind::from_object(k)
+                                                .is_some()
+                                        })))),
                     )
                     .on_click({
                         let listed = listed.cloned();
@@ -684,6 +699,13 @@ impl ObjectsPanel {
                                 window.dispatch_action(Box::new(NewTable), cx);
                             } else if is_query {
                                 window.dispatch_action(Box::new(NewQuery), cx);
+                            } else if is_backup {
+                                window.dispatch_action(
+                                    Box::new(OpenBackupWindow {
+                                        scope: listed.as_ref().map(|(s, _)| s.clone()),
+                                    }),
+                                    cx,
+                                );
                             } else if let Some((scope, kind)) = listed.clone() {
                                 window.dispatch_action(
                                     Box::new(OpenDefinition {
@@ -697,6 +719,32 @@ impl ObjectsPanel {
                         }
                     }),
             )
+            .when(is_backup, |bar| {
+                let listed_scope = listed.map(|(s, _)| s.clone());
+                let sel_backup = selected.clone();
+                bar.child(
+                    button(
+                        "obj-extract-sql",
+                        "file-output",
+                        t!("obj.extract_sql").to_string(),
+                    )
+                    .on_click(move |_, window, cx| {
+                        let (scope, path, name) = if let Some(b) = sel_backup.as_ref() {
+                            (
+                                Some(b.scope.clone()),
+                                Some(naviduck_model::backups::path(&b.scope, &b.name)),
+                                Some(b.name.clone()),
+                            )
+                        } else {
+                            (listed_scope.clone(), None, None)
+                        };
+                        window.dispatch_action(
+                            Box::new(OpenExtractSqlDialog { scope, path, name }),
+                            cx,
+                        );
+                    }),
+                )
+            })
             .child(
                 button("obj-delete", "trash", t!("obj.delete").to_string())
                     .disabled(selected.is_none() || !droppable)

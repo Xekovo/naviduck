@@ -67,6 +67,22 @@ impl Render for PoppedOut {
                     naviduck_transfer::open_structure_sync_window(a.clone(), cx);
                 },
             )
+            .on_action(|a: &naviduck_app_state::actions::OpenBackupWindow, _, cx| {
+                cx.stop_propagation();
+                naviduck_automation::open_backup_window(a.clone(), cx);
+            })
+            .on_action(
+                |a: &naviduck_app_state::actions::OpenRestoreWindow, _, cx| {
+                    cx.stop_propagation();
+                    naviduck_automation::open_restore_window(a.clone(), cx);
+                },
+            )
+            .on_action(
+                |a: &naviduck_app_state::actions::OpenExtractSqlDialog, _, cx| {
+                    cx.stop_propagation();
+                    naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
+                },
+            )
             .when(!presentation, |root| {
                 root.child(
                     TitleBar::new().child(div().flex_1().flex().justify_center().children(title)),

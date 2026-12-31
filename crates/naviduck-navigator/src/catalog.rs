@@ -233,10 +233,19 @@ impl Catalog {
             Requirement::Objects { scope, kind } => {
                 let key = ObjectsKey { scope, kind };
                 let id = LoadId::Objects(key.clone());
-                // Saved queries are files in the profile folder: listed here, never by the driver
+                // Saved queries and backups are files in the profile folder: listed here, never by the driver
                 if kind == ObjectKind::Query {
                     if force || !self.objects.contains(&key) {
                         let list = query_infos(&key.scope);
+                        self.objects.insert(key, Load::Ready(list));
+                        self.bump();
+                        cx.notify();
+                    }
+                    return;
+                }
+                if kind == ObjectKind::Backup {
+                    if force || !self.objects.contains(&key) {
+                        let list = backup_infos(&key.scope);
                         self.objects.insert(key, Load::Ready(list));
                         self.bump();
                         cx.notify();
@@ -551,7 +560,10 @@ impl Catalog {
         let objects: Vec<(Scope, ObjectKind)> = self
             .objects
             .keys()
-            .filter(|key| key.scope.connection == conn && key.kind != ObjectKind::Query)
+            .filter(|key| {
+                key.scope.connection == conn
+                    && !matches!(key.kind, ObjectKind::Query | ObjectKind::Backup)
+            })
             .map(|key| (key.scope.clone(), key.kind))
             .collect();
         let ddl: Vec<ObjectRef> = self
@@ -649,6 +661,44 @@ fn query_infos(scope: &Scope) -> Vec<ObjectInfo> {
         .collect()
 }
 
+/// Built-in `.ndbak` backups of a scope as object rows (90 §3.1).
+fn backup_infos(scope: &Scope) -> Vec<ObjectInfo> {
+    naviduck_model::backups::list(scope)
+        .into_iter()
+        .map(|b| {
+            let mut properties = Vec::new();
+            if let Some(t) = b.modified.and_then(|t| jiff::Timestamp::try_from(t).ok()) {
+                let t = t.to_zoned(jiff::tz::TimeZone::system());
+                properties.push((
+                    "modified".into(),
+                    format!(
+                        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                        t.year(),
+                        t.month(),
+                        t.day(),
+                        t.hour(),
+                        t.minute(),
+                        t.second()
+                    ),
+                ));
+            }
+            properties.push(("data_length".into(), b.size.to_string()));
+            if let Some(drv) = b.driver {
+                properties.push(("database_type".into(), drv));
+            }
+            if let Some(c) = b.comment.as_deref() {
+                properties.push(("comment".into(), c.to_string()));
+            }
+            ObjectInfo {
+                name: b.name,
+                kind: ObjectKind::Backup,
+                comment: b.comment,
+                properties,
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn init(cx: &mut App) {
     let catalog = cx.new(|cx: &mut Context<Catalog>| {
         cx.subscribe(
@@ -671,6 +721,24 @@ pub(crate) fn init(cx: &mut App) {
                             Requirement::Objects {
                                 scope,
                                 kind: ObjectKind::Query,
+                            },
+                            true,
+                            cx,
+                        );
+                    }
+                }
+                WorkspaceEvent::BackupsChanged => {
+                    let scopes: Vec<Scope> = this
+                        .objects
+                        .keys()
+                        .filter(|key| key.kind == ObjectKind::Backup)
+                        .map(|key| key.scope.clone())
+                        .collect();
+                    for scope in scopes {
+                        this.require_with(
+                            Requirement::Objects {
+                                scope,
+                                kind: ObjectKind::Backup,
                             },
                             true,
                             cx,
@@ -1056,5 +1124,67 @@ mod tests {
                 other => panic!("query category was not ready: {other:?}"),
             });
         assert_eq!(names, vec!["actor".to_string()]);
+    }
+
+    #[gpui_kit::test]
+    fn a_saved_backup_is_listed_under_backups_with_header_metadata(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        let _home = crate::test_env::lock();
+        let dir = std::env::temp_dir().join(format!("naviduck-backup-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // SAFETY: `lock` is held until this test returns.
+        unsafe { std::env::set_var("NAVIDUCK_HOME", &dir) };
+        let scope = Scope::new("c1", "main", None);
+        let path = naviduck_model::backups::path(&scope, "20261231000000");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let hdr = naviduck_model::backups::NdbakHeader {
+            version: 1,
+            backup_id: "b1".into(),
+            connection_id: "c1".into(),
+            connection_name: "local".into(),
+            driver: "sqlite".into(),
+            database: "main".into(),
+            schema: None,
+            server_version: "3.45".into(),
+            started_at: "2026-12-31T00:00:00Z".into(),
+            finished_at: "2026-12-31T00:00:01Z".into(),
+            comment: "nightly".into(),
+            compression: naviduck_model::backups::NdbakCompression::Gzip,
+            encrypted: naviduck_model::backups::NdbakEncryptedField::None,
+            stats: naviduck_model::backups::NdbakStats::default(),
+        };
+        let hdr_json = serde_json::to_vec(&hdr).unwrap();
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(naviduck_model::backups::NDBAK_MAGIC);
+        bytes.extend_from_slice(&(hdr_json.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(&hdr_json);
+        std::fs::write(&path, &bytes).unwrap();
+
+        let catalog = cx.new(|_| Catalog::default());
+        catalog.update(cx, |cat, cx| {
+            cat.require_with(
+                Requirement::Objects {
+                    scope: scope.clone(),
+                    kind: ObjectKind::Backup,
+                },
+                true,
+                cx,
+            );
+        });
+        let infos = catalog.read_with(cx, |cat, _| match cat.objects(&scope, ObjectKind::Backup) {
+            Some(Load::Ready(list)) => list.clone(),
+            other => panic!("backup category was not ready: {other:?}"),
+        });
+        assert_eq!(infos.len(), 1);
+        assert_eq!(infos[0].name, "20261231000000");
+        assert_eq!(infos[0].comment.as_deref(), Some("nightly"));
+        assert!(
+            infos[0]
+                .properties
+                .iter()
+                .any(|(k, v)| k == "database_type" && v == "sqlite")
+        );
     }
 }

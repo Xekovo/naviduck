@@ -231,6 +231,25 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
         },
         cx,
     );
+    naviduck_automation::init(cx);
+    naviduck_automation::register_main_window_forwarder(
+        |action, cx| {
+            let target = cx
+                .try_global::<ForegroundMain>()
+                .map(|m| m.window)
+                .filter(|h| cx.windows().contains(h))
+                .or_else(|| front_window(cx));
+            let Some(window) = target else {
+                return;
+            };
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    window.dispatch_action(action, cx);
+                });
+            });
+        },
+        cx,
+    );
     naviduck_er::init(cx);
     #[cfg(target_os = "macos")]
     naviduck_er::actions::register_diagram_print_hook(
@@ -556,6 +575,20 @@ pub fn register_app_actions(cx: &mut App) {
         cx.stop_propagation();
         naviduck_transfer::open_structure_sync_window(a.clone(), cx);
     });
+    cx.on_action(|a: &naviduck_app_state::actions::OpenBackupWindow, cx| {
+        cx.stop_propagation();
+        naviduck_automation::open_backup_window(a.clone(), cx);
+    });
+    cx.on_action(|a: &naviduck_app_state::actions::OpenRestoreWindow, cx| {
+        cx.stop_propagation();
+        naviduck_automation::open_restore_window(a.clone(), cx);
+    });
+    cx.on_action(
+        |a: &naviduck_app_state::actions::OpenExtractSqlDialog, cx| {
+            cx.stop_propagation();
+            naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
+        },
+    );
 }
 
 /// Dock icon for `cargo run`. A bundled `.app` gets `naviduck.icns` from
