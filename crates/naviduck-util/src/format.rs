@@ -45,9 +45,53 @@ pub fn pretty_json(text: &str) -> Option<String> {
     serde_json::to_string_pretty(&value).ok()
 }
 
+/// Builds a RFC 8089 `file://` URL from a filesystem path, percent-encoding spaces, `#`, `%`,
+/// `?`, and non-ASCII UTF-8 bytes while preserving `/` separators.
+pub fn file_url_from_path(path: &std::path::Path) -> String {
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
+    let raw = abs.to_string_lossy();
+    let normalized = if cfg!(windows) {
+        let s = raw.replace('\\', "/");
+        if s.starts_with('/') {
+            s
+        } else {
+            format!("/{s}")
+        }
+    } else if raw.starts_with('/') {
+        raw.into_owned()
+    } else {
+        format!("/{raw}")
+    };
+
+    let mut out = String::with_capacity("file://".len() + normalized.len() * 2);
+    out.push_str("file://");
+    for (idx, byte) in normalized.bytes().enumerate() {
+        let keep_colon = cfg!(windows) && idx == 2 && byte == b':';
+        let is_unreserved = byte.is_ascii_alphanumeric()
+            || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/')
+            || keep_colon;
+        if is_unreserved {
+            out.push(byte as char);
+        } else {
+            const HEX: &[u8; 16] = b"0123456789ABCDEF";
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0F) as usize] as char);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn hex_round_trips_and_rejects_bad_bytes() {
@@ -75,5 +119,11 @@ mod tests {
             Some("{\n  \"a\": 1\n}")
         );
         assert!(pretty_json("not json").is_none());
+    }
+
+    #[test]
+    fn file_url_percent_encodes_spaces_hash_percent_and_cjk() {
+        let url = file_url_from_path(Path::new("/tmp/a b/中文#1%.html"));
+        assert_eq!(url, "file:///tmp/a%20b/%E4%B8%AD%E6%96%87%231%25.html");
     }
 }

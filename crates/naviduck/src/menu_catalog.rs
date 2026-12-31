@@ -11,11 +11,11 @@ use crate::actions::{
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenDataSync, OpenDataTransfer, OpenExportWizard,
-    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenModelList,
-    OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
-    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
+    OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard,
+    OpenModelList, OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile,
+    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -702,6 +702,15 @@ fn commands() -> Vec<Spec> {
         .shortcut("shift-cmd-t")
         .target(Target::Workspace)
         .keywords(&["transfer", "data", "migrate", "copy"]),
+        Spec::new(
+            "tools.data_dictionary",
+            G::Tools,
+            "menu.data_dictionary",
+            || Box::new(OpenDataDictionary::default()),
+        )
+        .icon("icons/book-open.svg")
+        .target(Target::Workspace)
+        .keywords(&["dictionary", "documentation", "html", "schema", "report"]),
         Spec::new("tools.data_sync", G::Tools, "menu.data_sync", || {
             Box::new(OpenDataSync::default())
         })

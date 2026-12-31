@@ -4,6 +4,7 @@
 //! dialect-specific SQL. `naviduck-db` keeps only the driver traits, dialects, metadata and SQL
 //! scanning.
 
+pub mod dictionary;
 pub mod object_design;
 pub mod schema_diff;
 pub mod table_design;

@@ -332,6 +332,13 @@ impl NavigatorPanel {
                     dialect.is_some(),
                 )
                 .menu_with_disabled(
+                    t!("nav.data_dictionary").to_string(),
+                    dialect.is_none(),
+                    Box::new(OpenDataDictionary {
+                        scope: Some(scope.clone()),
+                    }),
+                )
+                .menu_with_disabled(
                     t!("nav.data_sync").to_string(),
                     dialect.is_none(),
                     Box::new(OpenDataSync {
@@ -408,6 +415,13 @@ impl NavigatorPanel {
                     dialect.is_some(),
                     dialect.is_some(),
                     dialect.is_some(),
+                )
+                .menu_with_disabled(
+                    t!("nav.data_dictionary").to_string(),
+                    dialect.is_none(),
+                    Box::new(OpenDataDictionary {
+                        scope: Some(scope.clone()),
+                    }),
                 )
                 .menu_with_disabled(
                     t!("nav.data_sync").to_string(),

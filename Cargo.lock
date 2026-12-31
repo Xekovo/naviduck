@@ -7283,6 +7283,7 @@ dependencies = [
 name = "naviduck-schema"
 version = "0.0.1"
 dependencies = [
+ "base64 0.22.1",
  "jiff 0.2.46",
  "naviduck-dameng",
  "naviduck-db",
@@ -7292,9 +7293,11 @@ dependencies = [
  "naviduck-postgres",
  "naviduck-sql",
  "naviduck-sqlite",
+ "naviduck-util",
  "serde",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -1359,6 +1359,12 @@ impl Render for MainWindow {
                     naviduck_transfer::open_data_transfer_window(a.clone(), cx);
                 },
             ))
+            .on_action(cx.listener(
+                |_, a: &naviduck_app_state::actions::OpenDataDictionary, _, cx| {
+                    cx.stop_propagation();
+                    naviduck_transfer::open_data_dictionary_window(a.clone(), cx);
+                },
+            ))
             .on_action(
                 cx.listener(|_, a: &naviduck_app_state::actions::OpenDataSync, _, cx| {
                     cx.stop_propagation();
