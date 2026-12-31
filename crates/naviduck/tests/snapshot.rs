@@ -26,7 +26,7 @@ mod macos {
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
         NewConnection, NewConnectionOf, OpenDataSync, OpenDataTransfer, OpenObject,
-        ReopenConnectionId,
+        OpenStructureSync, ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -2976,6 +2976,143 @@ mod macos {
                 shot_of(&mut cx, ds_win, "m8-data-sync-step4-light.png");
 
                 cx.update_window(ds_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // M8 Structure Synchronization screenshots (Step 1 light/dark, Options light, Step 2 light/dark, Step 3 light)
+            let ss_src_db = home.join("ss_src.db");
+            let ss_dst_db = home.join("ss_dst.db");
+            std::fs::write(&ss_src_db, b"").unwrap();
+            std::fs::write(&ss_dst_db, b"").unwrap();
+            naviduck_db::runtime::runtime().block_on(async {
+                let drv = Arc::new(naviduck_sqlite::SqliteDriver::default());
+                for (path, sql) in [
+                    (
+                        &ss_src_db,
+                        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, bio TEXT);\n\
+                         CREATE TABLE books (id INTEGER PRIMARY KEY, author_id INTEGER REFERENCES authors(id), title TEXT NOT NULL);\n\
+                         CREATE VIEW v_books AS SELECT id, title FROM books;",
+                    ),
+                    (
+                        &ss_dst_db,
+                        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT);\n\
+                         CREATE TABLE legacy_table (id INTEGER PRIMARY KEY);",
+                    ),
+                ] {
+                    let mut s = naviduck_db::connect(
+                        drv.clone(),
+                        naviduck_db::ConnectParams {
+                            file: Some(path.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    s.relational().unwrap().execute(sql).await.unwrap();
+                    s.close().await.unwrap();
+                }
+            });
+            let mut ss_c1 = naviduck_model::connection::Connection::new("sqlite");
+            ss_c1.name = "SS Source".into();
+            ss_c1.general.file = Some(ss_src_db.to_string_lossy().into());
+            let mut ss_c2 = naviduck_model::connection::Connection::new("sqlite");
+            ss_c2.name = "SS Target".into();
+            ss_c2.general.file = Some(ss_dst_db.to_string_lossy().into());
+            let ss_c1_id = ss_c1.id.clone();
+            let ss_c2_id = ss_c2.id.clone();
+            cx.update(|cx| {
+                ConnectionStore::global(cx).update(cx, |s, cx| {
+                    s.upsert(ss_c1, &[], cx).unwrap();
+                    s.upsert(ss_c2, &[], cx).unwrap();
+                });
+                Sessions::global(cx).update(cx, |s, cx| {
+                    s.open(ss_c1_id.clone(), naviduck_db::Secrets::default(), cx);
+                    s.open(ss_c2_id.clone(), naviduck_db::Secrets::default(), cx);
+                });
+            });
+            wait(&mut cx, |app| {
+                Sessions::global(app).read(app).state(&ss_c1_id).is_open()
+                    && Sessions::global(app).read(app).state(&ss_c2_id).is_open()
+            });
+
+            let prev_ss_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenStructureSync {
+                    source: Some(Scope::new(ss_c1_id, "main", None)),
+                    target: Some(Scope::new(ss_c2_id, "main", None)),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_ss_wins.contains(w))
+            });
+            if let Some(ss_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_ss_wins.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, ss_win, "m8-structure-sync-step1-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, ss_win, "m8-structure-sync-step1-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Options dialog
+                cx.update_window(ss_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ss-options", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, ss_win, "m8-structure-sync-options-light.png");
+                cx.update_window(ss_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ss-opt-ok", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+
+                // Step 2: Compare Results + DDL Comparison
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(ss_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            if window.try_find("ss-step2-reorder").is_none()
+                                && !window.has_active_dialog(cx)
+                            {
+                                window.click("ss-compare", cx);
+                            }
+                            window.try_find("ss-step2-reorder").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                cx.update_window(ss_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ss-exp-schema_diff:table:authors", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, ss_win, "m8-structure-sync-step2-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, ss_win, "m8-structure-sync-step2-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 3: Deployment Script
+                cx.update_window(ss_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("ss-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, ss_win, "m8-structure-sync-step3-light.png");
+
+                cx.update_window(ss_win, |_, window, _| window.remove_window())
                     .unwrap();
                 cx.run_until_parked();
             }

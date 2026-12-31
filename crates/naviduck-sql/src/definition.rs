@@ -1145,6 +1145,96 @@ pub fn routine_definition_kind(ddl: &str, lex: Lex) -> DefinitionKind {
     DefinitionKind::Function
 }
 
+/// Replaces the object name in a `CREATE ... <OBJECT_KEYWORD> [IF NOT EXISTS] [schema.]name`
+/// statement (`VIEW`, `MATERIALIZED VIEW`, `FUNCTION`, `PROCEDURE`, `SEQUENCE`, `EVENT`,
+/// `TRIGGER`, `TYPE`, `DOMAIN`) with `new_qualified` using the shared SQL lexer.
+pub fn rename_created_object_name(
+    ddl: &str,
+    kind: DefinitionKind,
+    new_qualified: &str,
+    lex: Lex,
+) -> Option<String> {
+    let target_kw: &[&str] = match kind {
+        DefinitionKind::View => &["VIEW"],
+        DefinitionKind::MaterializedView => &["MATERIALIZED", "VIEW"],
+        DefinitionKind::Function => &["FUNCTION"],
+        DefinitionKind::Procedure => &["PROCEDURE"],
+        DefinitionKind::Sequence => &["SEQUENCE"],
+        DefinitionKind::Event => &["EVENT"],
+        DefinitionKind::Trigger => &["TRIGGER"],
+        DefinitionKind::Type => &["TYPE"],
+        DefinitionKind::Domain => &["DOMAIN"],
+        _ => return None,
+    };
+
+    let spans = span::spans(ddl, lex);
+    let code: Vec<_> = spans
+        .iter()
+        .filter(|s| s.kind.is_code() && s.kind != span::SpanKind::StatementEnd)
+        .collect();
+
+    if !code.first().is_some_and(|s| {
+        s.kind == span::SpanKind::Word && s.text(ddl).eq_ignore_ascii_case("CREATE")
+    }) {
+        return None;
+    }
+
+    let mut i = 1usize;
+    let mut matched = false;
+    while i + target_kw.len() <= code.len() {
+        if code[i].kind == span::SpanKind::OpenParen {
+            break;
+        }
+        let matches_kw = target_kw.iter().enumerate().all(|(offset, kw)| {
+            let sp = code[i + offset];
+            sp.kind == span::SpanKind::Word && sp.text(ddl).eq_ignore_ascii_case(kw)
+        });
+        if matches_kw {
+            i += target_kw.len();
+            matched = true;
+            break;
+        }
+        i += 1;
+    }
+    if !matched {
+        return None;
+    }
+
+    // Optional `IF NOT EXISTS`
+    if code
+        .get(i)
+        .is_some_and(|s| s.kind == span::SpanKind::Word && s.text(ddl).eq_ignore_ascii_case("IF"))
+        && code.get(i + 1).is_some_and(|s| {
+            s.kind == span::SpanKind::Word && s.text(ddl).eq_ignore_ascii_case("NOT")
+        })
+        && code.get(i + 2).is_some_and(|s| {
+            s.kind == span::SpanKind::Word && s.text(ddl).eq_ignore_ascii_case("EXISTS")
+        })
+    {
+        i += 3;
+    }
+
+    let first = *code.get(i)?;
+    if !matches!(
+        first.kind,
+        span::SpanKind::Word | span::SpanKind::QuotedIdent
+    ) {
+        return None;
+    }
+    let start = first.range.start;
+    let mut end = first.range.end;
+    if code.get(i + 1).is_some_and(|s| s.text(ddl) == ".")
+        && let Some(second) = code.get(i + 2)
+        && matches!(
+            second.kind,
+            span::SpanKind::Word | span::SpanKind::QuotedIdent
+        )
+    {
+        end = second.range.end;
+    }
+    Some(format!("{}{new_qualified}{}", &ddl[..start], &ddl[end..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1168,6 +1258,50 @@ mod tests {
                 Lex::POSTGRES
             ),
             DefinitionKind::Procedure
+        );
+    }
+
+    #[test]
+    fn rename_created_object_name_handles_modifiers_quotes_and_if_not_exists() {
+        assert_eq!(
+            rename_created_object_name(
+                "CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `src`.`v1` AS SELECT 1",
+                DefinitionKind::View,
+                "`dst`.`v1`",
+                Lex::MYSQL
+            )
+            .unwrap(),
+            "CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `dst`.`v1` AS SELECT 1"
+        );
+        assert_eq!(
+            rename_created_object_name(
+                "CREATE OR REPLACE VIEW IF NOT EXISTS \"public\".\"my_view\" AS SELECT 'VIEW old'",
+                DefinitionKind::View,
+                "\"target\".\"my_view\"",
+                Lex::POSTGRES
+            )
+            .unwrap(),
+            "CREATE OR REPLACE VIEW IF NOT EXISTS \"target\".\"my_view\" AS SELECT 'VIEW old'"
+        );
+        assert_eq!(
+            rename_created_object_name(
+                "CREATE FUNCTION \"s\".\"fn\"(a integer) RETURNS integer AS $$ SELECT a; $$ LANGUAGE SQL",
+                DefinitionKind::Function,
+                "\"t\".\"fn\"",
+                Lex::POSTGRES
+            )
+            .unwrap(),
+            "CREATE FUNCTION \"t\".\"fn\"(a integer) RETURNS integer AS $$ SELECT a; $$ LANGUAGE SQL"
+        );
+        assert_eq!(
+            rename_created_object_name(
+                "CREATE MATERIALIZED VIEW mv AS SELECT 1",
+                DefinitionKind::MaterializedView,
+                "\"s\".\"mv\"",
+                Lex::POSTGRES
+            )
+            .unwrap(),
+            "CREATE MATERIALIZED VIEW \"s\".\"mv\" AS SELECT 1"
         );
     }
 }

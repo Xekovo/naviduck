@@ -86,6 +86,18 @@ impl Dialect for SqliteDialect {
     fn structure_sync_key(&self) -> Option<&'static str> {
         Some("sqlite")
     }
+    fn structure_rebuild_prologue_sql(&self) -> Vec<&'static str> {
+        vec![
+            "PRAGMA foreign_keys = OFF",
+            "PRAGMA legacy_alter_table = ON",
+        ]
+    }
+    fn structure_rebuild_epilogue_sql(&self) -> Vec<&'static str> {
+        vec![
+            "PRAGMA legacy_alter_table = OFF",
+            "PRAGMA foreign_keys = ON",
+        ]
+    }
     fn is_system_database(&self, _: &str) -> bool {
         false
     }

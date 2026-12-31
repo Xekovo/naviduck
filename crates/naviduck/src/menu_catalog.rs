@@ -10,11 +10,12 @@ use crate::actions::{
 };
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
-    CompareModelWorkspaces, ConvertModel, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenDataSync, OpenDataTransfer, OpenExternalModel,
-    OpenExternalQuery, OpenHistoryLog, OpenModelList, OpenTool, ReverseDatabaseToModel,
-    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections, NewGroup,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenDataSync, OpenDataTransfer, OpenExportWizard,
+    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenModelList,
+    OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
+    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -300,6 +301,21 @@ fn commands() -> Vec<Spec> {
             Box::new(OpenUri)
         })
         .shortcut("cmd-u"),
+        Spec::new("file.run_sql_file", G::File, "menu.run_sql_file", || {
+            Box::new(RunSqlFile::default())
+        })
+        .target(Target::Workspace)
+        .keywords(&["sql", "run", "execute", "script", "migrate"]),
+        Spec::new("file.import_wizard", G::File, "menu.import_wizard", || {
+            Box::new(OpenImportWizard::default())
+        })
+        .target(Target::Workspace)
+        .keywords(&["import", "csv", "xlsx", "json", "migrate"]),
+        Spec::new("file.export_wizard", G::File, "menu.export_wizard", || {
+            Box::new(OpenExportWizard::default())
+        })
+        .target(Target::Workspace)
+        .keywords(&["export", "csv", "xlsx", "json", "migrate"]),
         Spec::new(
             "file.manage_connections",
             G::File,
@@ -692,6 +708,23 @@ fn commands() -> Vec<Spec> {
         .icon("icons/arrow-left-right.svg")
         .target(Target::Workspace)
         .keywords(&["sync", "synchronize", "data", "compare"]),
+        Spec::new(
+            "tools.structure_sync",
+            G::Tools,
+            "menu.structure_sync",
+            || Box::new(OpenStructureSync::default()),
+        )
+        .icon("icons/arrow-left-right.svg")
+        .target(Target::Workspace)
+        .keywords(&["structure", "schema", "sync", "ddl", "compare", "migrate"]),
+        Spec::new(
+            "tools.dump_sql_file",
+            G::Tools,
+            "menu.dump_sql_file",
+            || Box::new(DumpSqlFile::default()),
+        )
+        .target(Target::Workspace)
+        .keywords(&["dump", "sql", "backup", "export", "migrate"]),
         Spec::new("tools.console", G::Tools, "menu.console", || {
             Box::new(OpenConsole)
         })

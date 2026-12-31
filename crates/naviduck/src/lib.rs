@@ -548,6 +548,10 @@ pub fn register_app_actions(cx: &mut App) {
         cx.stop_propagation();
         naviduck_transfer::open_data_sync_window(a.clone(), cx);
     });
+    cx.on_action(|a: &naviduck_app_state::actions::OpenStructureSync, cx| {
+        cx.stop_propagation();
+        naviduck_transfer::open_structure_sync_window(a.clone(), cx);
+    });
 }
 
 /// Dock icon for `cargo run`. A bundled `.app` gets `naviduck.icns` from

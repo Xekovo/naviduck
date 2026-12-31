@@ -2416,3 +2416,308 @@ transfer.xfer.ds.compare_cancelled_toast:
 transfer.xfer.ds.select_table_hint:
   en: "Select a table above to inspect row differences."
   zh-CN: "请在上方选择一张表以查看记录差异。"
+
+
+transfer.xfer.ss.title:
+  en: "Structure Synchronization"
+  zh-CN: "结构同步"
+
+transfer.xfer.ss.step1_short:
+  en: "Connection & Options"
+  zh-CN: "选择连接"
+
+transfer.xfer.ss.step2_short:
+  en: "Compare Results"
+  zh-CN: "比较结果"
+
+transfer.xfer.ss.step3_short:
+  en: "Deployment"
+  zh-CN: "编辑和运行脚本"
+
+transfer.xfer.ss.header_step1:
+  en: "Step 1 of 3: Select connections and comparison options"
+  zh-CN: "第 1 步（共 3 步）：选择连接和比较选项"
+
+transfer.xfer.ss.header_step2:
+  en: "Step 2 of 3: Review structure comparison results"
+  zh-CN: "第 2 步（共 3 步）：查看结构比较结果"
+
+transfer.xfer.ss.header_step3:
+  en: "Step 3 of 3: Edit and run deployment script"
+  zh-CN: "第 3 步（共 3 步）：编辑和运行脚本"
+
+transfer.xfer.ss.compare:
+  en: "Compare"
+  zh-CN: "比较"
+
+transfer.xfer.ss.manage_connections:
+  en: "Manage Connections"
+  zh-CN: "管理连接"
+
+transfer.xfer.ss.err_table_designer_disabled:
+  en: "Structure synchronization is unavailable because this database does not support table design migration yet."
+  zh-CN: "当前数据库不支持表结构设计迁移（Oracle 设计器待后续开放）"
+
+transfer.xfer.ss.err_cross_family:
+  en: "Structure synchronization requires source and target to share the same database family; use Data Transfer for cross-database migration."
+  zh-CN: "结构同步要求源和目标属于同一数据库类型族；跨类型迁移请使用数据传输"
+
+transfer.xfer.ss.err_same_scope:
+  en: "Source and target database/schema are identical; nothing to synchronize."
+  zh-CN: "源和目标相同，无需同步"
+
+transfer.xfer.ss.compare_opt_title:
+  en: "Compare Options"
+  zh-CN: "比较选项"
+
+transfer.xfer.ss.opt_tables:
+  en: "Compare tables"
+  zh-CN: "比较表"
+
+transfer.xfer.ss.opt_pk:
+  en: "Compare primary keys"
+  zh-CN: "比较主键"
+
+transfer.xfer.ss.opt_fk:
+  en: "Compare foreign keys"
+  zh-CN: "比较外键"
+
+transfer.xfer.ss.opt_indexes:
+  en: "Compare indexes"
+  zh-CN: "比较索引"
+
+transfer.xfer.ss.opt_excludes:
+  en: "Compare excludes"
+  zh-CN: "比较排除"
+
+transfer.xfer.ss.opt_uniques:
+  en: "Compare uniques"
+  zh-CN: "比较唯一键"
+
+transfer.xfer.ss.opt_checks:
+  en: "Compare checks"
+  zh-CN: "比较检查"
+
+transfer.xfer.ss.opt_charset:
+  en: "Compare character set"
+  zh-CN: "比较字符集"
+
+transfer.xfer.ss.opt_auto_increment:
+  en: "Compare auto increment value"
+  zh-CN: "比较自动递增值"
+
+transfer.xfer.ss.opt_partitions:
+  en: "Compare partitions"
+  zh-CN: "比较分区"
+
+transfer.xfer.ss.opt_table_options:
+  en: "Compare table options"
+  zh-CN: "比较表选项"
+
+transfer.xfer.ss.opt_views:
+  en: "Compare views"
+  zh-CN: "比较视图"
+
+transfer.xfer.ss.opt_functions:
+  en: "Compare functions"
+  zh-CN: "比较函数"
+
+transfer.xfer.ss.opt_sequences:
+  en: "Compare sequences"
+  zh-CN: "比较序列"
+
+transfer.xfer.ss.opt_triggers:
+  en: "Compare triggers"
+  zh-CN: "比较触发器"
+
+transfer.xfer.ss.opt_events:
+  en: "Compare events"
+  zh-CN: "比较事件"
+
+transfer.xfer.ss.opt_storage:
+  en: "Compare tablespace and physical attributes"
+  zh-CN: "比较表空间和实体属性"
+
+transfer.xfer.ss.opt_rules:
+  en: "Compare rules"
+  zh-CN: "比较规则"
+
+transfer.xfer.ss.opt_rules_unsupported:
+  en: "Current databases do not expose rule catalog metadata"
+  zh-CN: "当前数据库不支持规则比较"
+
+transfer.xfer.ss.opt_definer:
+  en: "Compare definers"
+  zh-CN: "比较定义者"
+
+transfer.xfer.ss.opt_cascade:
+  en: "Drop with CASCADE"
+  zh-CN: "用级联删除"
+
+transfer.xfer.ss.opt_seq_last_value:
+  en: "Compare sequence last values"
+  zh-CN: "比较序列最后值"
+
+transfer.xfer.ss.identifier_case:
+  en: "Identifier Case Sensitivity:"
+  zh-CN: "标识符大小写相关:"
+
+transfer.xfer.ss.case_default:
+  en: "Default"
+  zh-CN: "默认"
+
+transfer.xfer.ss.case_sensitive:
+  en: "Case Sensitive"
+  zh-CN: "大小写相关"
+
+transfer.xfer.ss.case_insensitive:
+  en: "Case Insensitive"
+  zh-CN: "不区分大小写"
+
+transfer.xfer.ss.group_by_operation:
+  en: "Group by Operation"
+  zh-CN: "按操作分组"
+
+transfer.xfer.ss.group_by_type:
+  en: "Group by Object Type"
+  zh-CN: "按对象类型分组"
+
+transfer.xfer.ss.col_source_object:
+  en: "Source Object"
+  zh-CN: "源对象"
+
+transfer.xfer.ss.col_operation:
+  en: "Operation"
+  zh-CN: "操作"
+
+transfer.xfer.ss.col_target_object:
+  en: "Target Object"
+  zh-CN: "目标对象"
+
+transfer.xfer.ss.op_create:
+  en: "Create"
+  zh-CN: "创建"
+
+transfer.xfer.ss.op_modify:
+  en: "Modify"
+  zh-CN: "修改"
+
+transfer.xfer.ss.op_delete:
+  en: "Delete"
+  zh-CN: "删除"
+
+transfer.xfer.ss.op_same:
+  en: "Same"
+  zh-CN: "相同"
+
+transfer.xfer.ss.kind_table:
+  en: "Tables"
+  zh-CN: "表"
+
+transfer.xfer.ss.kind_view:
+  en: "Views"
+  zh-CN: "视图"
+
+transfer.xfer.ss.kind_function:
+  en: "Functions"
+  zh-CN: "函数"
+
+transfer.xfer.ss.kind_procedure:
+  en: "Procedures"
+  zh-CN: "过程"
+
+transfer.xfer.ss.kind_sequence:
+  en: "Sequences"
+  zh-CN: "序列"
+
+transfer.xfer.ss.kind_event:
+  en: "Events"
+  zh-CN: "事件"
+
+transfer.xfer.ss.kind_trigger:
+  en: "Triggers"
+  zh-CN: "触发器"
+
+transfer.xfer.ss.kind_index:
+  en: "Indexes"
+  zh-CN: "索引"
+
+transfer.xfer.ss.sub_added:
+  en: "Added"
+  zh-CN: "新增"
+
+transfer.xfer.ss.sub_removed:
+  en: "Removed"
+  zh-CN: "移除"
+
+transfer.xfer.ss.sub_changed:
+  en: "Changed"
+  zh-CN: "更改"
+
+transfer.xfer.ss.sub_unit_tip:
+  en: "Deployment operates at object granularity"
+  zh-CN: "部署以对象为最小单位"
+
+transfer.xfer.ss.menu_select_changes:
+  en: "Select Modified & New"
+  zh-CN: "仅选修改与新建"
+
+transfer.xfer.ss.tab_ddl_comparison:
+  en: "DDL Comparison"
+  zh-CN: "DDL 比较"
+
+transfer.xfer.ss.ddl_source_header:
+  en: "Source"
+  zh-CN: "源"
+
+transfer.xfer.ss.ddl_target_header:
+  en: "Target"
+  zh-CN: "目标"
+
+transfer.xfer.ss.ddl_empty:
+  en: "Select an object above to compare its DDL."
+  zh-CN: "请在上方选择一个对象以查看 DDL 对比。"
+
+transfer.xfer.ss.legend_add:
+  en: "Will be added on target"
+  zh-CN: "将在目标新增"
+
+transfer.xfer.ss.legend_remove:
+  en: "Will be removed from target"
+  zh-CN: "将在目标删除"
+
+transfer.xfer.ss.legend_change:
+  en: "Modified"
+  zh-CN: "修改内容"
+
+transfer.xfer.ss.selected_count:
+  en: "%{count} object(s) checked"
+  zh-CN: "已勾选 %{count} 个对象"
+
+transfer.xfer.ss.empty_deploy_selection:
+  en: "No objects selected for deployment"
+  zh-CN: "未选择要部署的对象"
+
+transfer.xfer.ss.script_reset_on_selection:
+  en: "Object selection changed; deployment script order has been regenerated."
+  zh-CN: "选择已更改，已重新生成默认脚本顺序（原手动排序已重置）。"
+
+transfer.xfer.ss.non_transactional_warning:
+  en: "Target database DDL is not transactional; partially executed statements cannot be rolled back automatically."
+  zh-CN: "当前数据库的 DDL 不可回滚，部分执行无法自动恢复。"
+
+transfer.xfer.ss.baseline_changed_title:
+  en: "Target Structure Changed"
+  zh-CN: "目标结构已发生外部变更"
+
+transfer.xfer.ss.baseline_changed_body:
+  en: "The following target objects changed since comparison:\n%{objects}\n\nCancel and recompare to avoid overwriting external changes, or continue anyway."
+  zh-CN: "以下目标对象在比较后被外部修改或创建/删除：\n%{objects}\n\n建议取消并重新比较，避免覆盖外部变更。"
+
+transfer.xfer.ss.baseline_continue_btn:
+  en: "Continue Anyway"
+  zh-CN: "仍要继续执行"
+
+transfer.xfer.ss.baseline_recompare_btn:
+  en: "Cancel & Recompare"
+  zh-CN: "取消并重新比较"

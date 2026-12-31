@@ -6,9 +6,10 @@ use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
     ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
     NewModelWorkspace, NewQuery, OpenConsole, OpenDataSync, OpenDataTransfer, OpenExportWizard,
-    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenTool, Refresh,
-    ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode,
-    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenStructureSync,
+    OpenTool, Refresh, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
+    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -720,6 +721,10 @@ pub fn set_menus(cx: &mut App) {
                     OpenDataTransfer::default(),
                 ),
                 MenuItem::action(t!("menu.data_sync").to_string(), OpenDataSync::default()),
+                MenuItem::action(
+                    t!("menu.structure_sync").to_string(),
+                    OpenStructureSync::default(),
+                ),
                 MenuItem::separator(),
                 MenuItem::action(t!("menu.console").to_string(), OpenConsole),
                 MenuItem::action(t!("menu.history_log").to_string(), OpenHistoryLog),

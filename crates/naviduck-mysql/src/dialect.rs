@@ -214,6 +214,18 @@ impl Dialect for MysqlDialect {
     fn structure_sync_key(&self) -> Option<&'static str> {
         Some("mysql")
     }
+    fn sequence_last_value_sql(&self, scope: &Scope, name: &str) -> Option<String> {
+        Some(format!(
+            "SELECT next_not_cached_value FROM {}",
+            self.qualified(scope, name)
+        ))
+    }
+    fn sequence_restart_sql(&self, scope: &Scope, name: &str, value: i64) -> Option<String> {
+        Some(format!(
+            "ALTER SEQUENCE {} RESTART WITH {value}",
+            self.qualified(scope, name)
+        ))
+    }
     fn table_option_style(&self) -> TableOptionStyle {
         TableOptionStyle::Clauses
     }

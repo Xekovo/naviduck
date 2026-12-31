@@ -32,7 +32,7 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     });
 
     let commands = read_commands(cx);
-    let expected = if cfg!(target_os = "macos") { 152 } else { 151 };
+    let expected = if cfg!(target_os = "macos") { 157 } else { 156 };
     assert_eq!(
         commands.len(),
         expected,
@@ -86,6 +86,11 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         "view.navigation_pane",
         "tools.data_transfer",
         "tools.data_sync",
+        "tools.structure_sync",
+        "tools.dump_sql_file",
+        "file.run_sql_file",
+        "file.import_wizard",
+        "file.export_wizard",
         "tools.console",
         "file.close_tab",
         "connection.new",
