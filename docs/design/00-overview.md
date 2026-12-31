@@ -30,6 +30,8 @@ naviduck 用 [gpui-kit](https://gpui-kit.com/zh-CN/docs/) 全家桶（GPUI、`gp
 | [71-query-builder.md](71-query-builder.md) | M7：查询创建工具（可视化构建 SELECT） |
 | [80-data-transfer-sync.md](80-data-transfer-sync.md) | M8：公共同步/部署底座、数据传输、数据同步、结构同步与迁移工具集收口 |
 | [81-data-dictionary.md](81-data-dictionary.md) | M8：五步数据字典向导与共享字典模板/HTML 渲染引擎（`naviduck-schema`） |
+| [90-backup-automation.md](90-backup-automation.md) | M9：非 GPUI 核心抽离、内置备份（`.ndbak`）、还原、提取 SQL、批处理作业、计划（`launchd`）与环境设置 |
+| [91-data-generation.md](91-data-generation.md) | M9：三步数据生成向导（42 类生成器、外键拓扑序与表查看器入口） |
 | [140-dameng.md](140-dameng.md) | M14 达梦 DM8 接入：驱动、方言、目录与首版边界 |
 | [143-mssql.md](143-mssql.md) | M14 Microsoft SQL Server 接入：tiberius 驱动、方言、目录与首版边界 |
 | [150-macos-distribution.md](150-macos-distribution.md) | M15 macOS 免费临时签名、打包与安装边界 |
@@ -154,15 +156,18 @@ flowchart TD
 | `naviduck-grid` | 结果网格、表查看器 | M2 |
 | `naviduck-query` | 查询编辑器、结果、执行计划、命令列界面、历史日志查看器；查询创建工具在 M7 加入 | M3 |
 | `naviduck-designer` | 表、视图、函数等对象设计器 | M4 |
-| `naviduck-transfer` | 导入导出、数据传输、数据同步、结构同步、五步数据字典向导（模型比较与字典渲染纯核心在 `naviduck-schema`，feature 之间不互相依赖） | M6、M8 |
+| `naviduck-transfer` | 导入导出、数据传输、数据同步、结构同步、五步数据字典向导（模型比较与字典渲染纯核心在 `naviduck-schema`，纯执行引擎在 `naviduck-transfer-core`，feature 之间不互相依赖） | M6、M8 |
+| `naviduck-transfer-core` | 无 GPUI 导入导出、SQL 转储/运行、传输/数据同步/结构同步/数据字典纯流水线，供 `naviduck-transfer` 与 `naviduck-automation-core` 复用 | M9 |
+| `naviduck-drivers` | 无 GPUI 内置驱动注册表与 `SharedSession` 会话工厂，供 `naviduck-session` 与无头运行模式复用 | M9 |
+| `naviduck-automation-core` | 无 GPUI 备份/还原/提取 SQL（`.ndbak`）、数据生成、批处理作业执行器、SMTP 通知与 macOS `launchd` 后端 | M9 |
 | `naviduck-er` | 模型工作区、模型与图表编辑器、工程向导、图表导出和数据字典（通用画布基元在 `naviduck-ui::diagram` 与 `naviduck-util::diagram`） | M7 |
-| `naviduck-automation` | 备份还原、自动运行 | M9 |
+| `naviduck-automation` | 备份还原、提取 SQL、批处理作业设计器、计划设置与三步数据生成向导 | M9 |
 | `naviduck-bi` | BI 数据源、图表、仪表板 | M10 |
 | `naviduck-ai` | AI 助手 | M11 |
 
 规则：
 - 依赖只能向下：feature crate 可以依赖 `naviduck-ui`、`naviduck-app-state`、`naviduck-model`、`naviduck-db`、`naviduck-sql`、`naviduck-schema`、`naviduck-session`、`naviduck-util`，**不能依赖其他 feature crate，也不能依赖 `naviduck-mysql`、`naviduck-postgres`、`naviduck-sqlite`**（测试可以用 dev-dependency）。这三个 crate 只由 `naviduck-session` 和 `naviduck-headless` 组合。feature 之间通过 `naviduck-app-state::actions` 中的命令、事件和领域 ID 协作。`naviduck-util` 只依赖 `naviduck-sql`。唯一的例外是 `naviduck-query` 依赖 `naviduck-grid`，复用结果网格和提交流程；`naviduck-grid` 不能反过来依赖它。
-- GPUI 只出现在 `naviduck-app-state`、`naviduck-session`、`naviduck-ui` 和 feature crate 里。`naviduck-model`、`naviduck-db`、`naviduck-sql`、`naviduck-schema`、`naviduck-util`、`naviduck-sql-log`、`naviduck-mysql`、`naviduck-postgres`、`naviduck-sqlite` 的 normal 依赖不允许出现 `gpui-kit`，由 `scripts/check-deps.sh` 检查；`naviduck-headless` 用 model、db 和 sqlite 驱动做编译/运行回归。
+- GPUI 只出现在 `naviduck-app-state`、`naviduck-session`、`naviduck-ui` 和 feature crate 里。`naviduck-model`、`naviduck-db`、`naviduck-sql`、`naviduck-schema`、`naviduck-util`、`naviduck-sql-log`、`naviduck-drivers`、`naviduck-transfer-core`、`naviduck-automation-core`、`naviduck-mysql`、`naviduck-postgres`、`naviduck-sqlite` 的 normal 依赖不允许出现 `gpui-kit`，由 `scripts/check-deps.sh` 检查；`naviduck-headless` 用 model、db 和 sqlite 驱动做编译/运行回归。
 - 每个 feature crate 把自己的 model、service、view、command、dialog 放在一起，禁止建立全局的 `models/`、`views/`、`commands/` 目录。
 - 小能力先作为 module 留在最接近的 crate 里，等边界有实际收益再拆成 crate。不依赖界面、也不需要驱动的纯函数例外，直接放 `naviduck-util`。
 - feature crate 对外只暴露 `init(cx)`、需要被外壳放进 Dock 的 Panel 类型，以及少量公开的 Entity 或命令。
@@ -216,7 +221,7 @@ gpui-kit 的[编码指南](https://gpui-kit.com/zh-CN/docs/coding-guides)和[设
 | M6 | 导入导出向导、导入 `.ncx` 连接 | `naviduck-transfer` |
 | M7 | 模型和 ER 图；查询创建工具（与 ER 图共用画布，画布基元在 `naviduck-ui::diagram` 与 `naviduck-util::diagram`，见 [70-models-er.md](70-models-er.md) 第 2 节）。ER 图 crate 暂记作 `naviduck-er`：`naviduck-model` 已是纯数据模型 | `naviduck-er`、`naviduck-query`、`naviduck-navigator`（ER 图表视图） |
 | M8 | 数据传输、数据同步、结构同步、数据字典与迁移工具集收口（`F-TOOL-003` 模式分析为 MongoDB 专属，移至 `M14 后续（MongoDB 专项）`；见 [80](80-data-transfer-sync.md)、[81](81-data-dictionary.md)） | `naviduck-transfer`、`naviduck-schema`（共享纯引擎） |
-| M9 | 备份还原、自动运行 | `naviduck-automation` |
+| M9 | 备份还原、提取 SQL、数据生成、自动运行与环境设置（见 [90](90-backup-automation.md)、[91](91-data-generation.md)） | `naviduck-automation`、`naviduck-automation-core`、`naviduck-transfer-core`、`naviduck-drivers` |
 | M10 | BI | `naviduck-bi` |
 | M11 | AI 助手 | `naviduck-ai` |
 | M12 | 同步（本地目录或 Git），替代 Navicat Cloud | `naviduck-app-state` |

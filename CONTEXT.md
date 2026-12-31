@@ -60,6 +60,16 @@ naviduck 是用 gpui-kit 复刻 Navicat Premium 17（macOS）的数据库管理�
 | 部署脚本 | deployment script | 数据同步或结构同步根据当前勾选的差异生成的、将在目标连接按顺序执行的 SQL 语句列表。 |
 | 传输配置文件 | transfer profile | 保存某项传输/同步/字典设置与版本号的 JSON 文件（不含密码），可在窗口内加载复用，后续也可供 M9 批处理使用。 |
 
+## 备份、数据生成与自动运行
+
+| 术语 | 英文 / 代码名 | 含义 |
+| --- | --- | --- |
+| 内置备份 | built-in backup（`F-AUTO-001`） | naviduck 将关系型数据库/模式的结构与数据流式写入 `.ndbak` v1 自包含归档文件（支持 gzip 压缩、Argon2id+XChaCha20-Poly1305 可选加密与分段清单），列入对象分类 `Backup`。 |
+| 提取 SQL | extract SQL（`F-QRY-017`） | 无需连接数据库服务器，直接从 `.ndbak` 备份文件离线提取完整或选定对象子集的 `.sql` 脚本。 |
+| 数据生成 | data generation（`F-TOOL-006`） | 三步向导，基于约 40 类列生成器与外键拓扑序向目标表批量填充测试数据。 |
+| 批处理作业 | batch job（`F-AUTO-004`） | 把查询、备份、导入/导出、数据传输/同步、结构同步、数据字典与数据生成等任务编排为顺序执行的工作流，支持 SMTP 通知邮件与附件。 |
+| 计划 | schedule（`F-AUTO-005`） | 用 5 字段时间表达式定义批处理作业的自动运行周期，macOS 上生成并注册 `launchd` 用户代理调用 `naviduck --run-job` 在后台无界面执行。 |
+
 ## 工程
 
 | 术语 | 含义 |

@@ -354,3 +354,25 @@ SQL 编辑器（DDL 页、DDL 选项卡，以及 M3 的查询编辑器）的底�
 - `dictionary::RESULT_STATUS_CARD_WIDTH`（`280`）：暂定（生成中状态卡片宽度基准，nib 卡片宽 `240`，为容纳时间文本暂定 `280`）。
 
 M8 复用既有 token（不重复登记）：`transfer::LOG_VIEW_HEIGHT`（`240`）、`transfer::PREVIEW_HEIGHT`（`150`）、`transfer::IMPORT_CONFLICT_WIDTH`（`480`）、`list::ROW_HEIGHT`、`model::COMPARE_ROW_HEIGHT`（`32`）、`font::SIZE_SMALL`、`dictionary::TEMPLATE_CARD_WIDTH`（`165`）/`TEMPLATE_CARD_HEIGHT`（`210`）/`PREVIEW_HEIGHT`（`128`）。M8 差异高亮与状态色不新增颜色 token，统一取 `palette(cx)`（`grid_inserted`、`grid_deleted`、`grid_edited`、`danger`、`success`、`accent`、`separator`、`label` 等）。
+
+### M9 备份、自动运行与数据生成（规格预登记，代码批次写入）
+
+以下 token 按 [90-backup-automation.md](90-backup-automation.md) §7.1 与 [91-data-generation.md](91-data-generation.md) §4 在代码实施批次写入 `tokens.rs`；标注「暂定」的待对应批次并排目测 / AX 实测后校准。`Pt(n).rems()` 基准 13：
+
+- `automation::BACKUP_WIDTH` / `automation::BACKUP_HEIGHT`（`754` / `561`）：`nib:BackupWindowController/NSWindowRect` 与 `RestoreWindowController/NSWindowRect`（备份窗口与还原窗口共用）。
+- `automation::BACKUP_MIN_WIDTH` / `automation::BACKUP_MIN_HEIGHT`（`600` / `460`）：暂定（备份与还原窗口最小尺寸，防窄窗截断底部按钮栏）。
+- `automation::BACKUP_FOOTER_HEIGHT`（`64`）：`nib:BackupWindowController` 底部操作栏高度（内容区自 `y=64` 起）。
+- `automation::PARAM_WIDTH` / `automation::PARAM_HEIGHT`（`662` / `455`）：`nib:AutomationParamWindowController/NSWindowRect`（批处理参数与邮件通知弹窗）。
+- `automation::PARAM_FOOTER_HEIGHT`（`56`）：`nib:AutomationParamWindowController` 底部栏高度 `{662, 56}`。
+- `automation::SCHEDULE_WIDTH` / `automation::SCHEDULE_HEIGHT`（`297` / `244`）：`nib:ScheduleSetupWindowController/NSWindowRect`。
+- `automation::SCHEDULE_MIN_WIDTH` / `automation::SCHEDULE_MIN_HEIGHT`（`213` / `139`）：`nib:ScheduleSetupWindowController/NSMinSize`。
+- `automation::DESIGN_TOP_HEIGHT`（`224`）：`nib:AutomationDesignGeneralModule` 顶部已选任务表高度 `{826, 224}`。
+- `automation::DESIGN_CAT_WIDTH`（`175`）：`nib:AutomationDesignGeneralModule` 下方左栏分类树宽度 `175`。
+- `automation::DESIGN_DETAIL_WIDTH`（`264`）：`nib:AutomationDesignGeneralModule` 下方中栏摘要宽度 `264`。
+- `automation::EXTRACT_WIDTH` / `automation::EXTRACT_HEIGHT`（`560` / `440`）：暂定（提取 SQL 离线对话框尺寸，待并排目测）。
+- `automation::DATAGEN_MIN_WIDTH` / `automation::DATAGEN_MIN_HEIGHT`（`655` / `532`）：`nib:DataGenerationWindowController/NSMinSize`。
+- `automation::DATAGEN_OPTION_WIDTH` / `automation::DATAGEN_OPTION_HEIGHT`（`590` / `600`）：`nib:DataGenerationOptionModule/NSWindowRect`。
+- `automation::DATAGEN_ORDER_WIDTH` / `automation::DATAGEN_ORDER_HEIGHT`（`480` / `270`）：`nib:DataGenerationTableGenerateOrderModule/NSWindowRect`。
+- `automation::DATAGEN_OBJECT_TREE_WIDTH`（`320`）：暂定（数据生成步骤 2 左侧对象树分栏宽度，待并排目测）。
+
+M9 复用既有 token（不重复登记）：`transfer::SYNC_WINDOW_WIDTH/HEIGHT`（`816×690`，数据生成主窗口）、`transfer::WINDOW_HEADER_HEIGHT`（`72`）、`transfer::WINDOW_FOOTER_HEIGHT`（`64`）、`transfer::NAV_BUTTON_WIDTH/HEIGHT`（`90×32`）、`transfer::SQL_PREVIEW_DIALOG_WIDTH/HEIGHT`（`600×400`）、`transfer::LOG_VIEW_HEIGHT`（`240`）、`form::*`、`list::ROW_HEIGHT`、`palette(cx)` 语义色。
