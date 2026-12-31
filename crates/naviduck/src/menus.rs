@@ -5,9 +5,9 @@ use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType
 use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
     ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenDataSync, OpenDataTransfer, OpenExportWizard,
-    OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard, OpenStructureSync,
-    OpenTool, Refresh, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
+    NewModelWorkspace, NewQuery, OpenConsole, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
+    OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard,
+    OpenStructureSync, OpenTool, Refresh, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
     SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
     ToggleShowHidden, ToggleShowTableProfile,
 };
@@ -719,6 +719,10 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::action(
                     t!("menu.data_transfer").to_string(),
                     OpenDataTransfer::default(),
+                ),
+                MenuItem::action(
+                    t!("menu.data_dictionary").to_string(),
+                    OpenDataDictionary::default(),
                 ),
                 MenuItem::action(t!("menu.data_sync").to_string(), OpenDataSync::default()),
                 MenuItem::action(

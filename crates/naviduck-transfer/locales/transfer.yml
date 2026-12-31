@@ -2721,3 +2721,760 @@ transfer.xfer.ss.baseline_continue_btn:
 transfer.xfer.ss.baseline_recompare_btn:
   en: "Cancel & Recompare"
   zh-CN: "取消并重新比较"
+
+
+transfer.dd.title:
+  en: "Data Dictionary"
+  zh-CN: "数据字典"
+
+transfer.dd.step1_short:
+  en: "Databases"
+  zh-CN: "选择数据库"
+
+transfer.dd.step2_short:
+  en: "Objects & Order"
+  zh-CN: "选择对象"
+
+transfer.dd.step3_short:
+  en: "Template"
+  zh-CN: "选择模板"
+
+transfer.dd.step4_short:
+  en: "Layout Settings"
+  zh-CN: "布局设置"
+
+transfer.dd.step5_short:
+  en: "File & Generate"
+  zh-CN: "文件与生成"
+
+transfer.dd.step_progress:
+  en: "Step %{step} of 5"
+  zh-CN: "步骤 %{step} / 5"
+
+transfer.dd.banner_step1:
+  en: "Choose databases/schemas you want to generate data dictionary"
+  zh-CN: "选择你希望用于生成数据字典的数据库或模式"
+
+transfer.dd.banner_step2:
+  en: "Choose objects and reorder the servers/databases/schemas for your data dictionary"
+  zh-CN: "选择对象，更改数据字典中服务器、数据库或模式的顺序"
+
+transfer.dd.banner_step3:
+  en: "Choose a template"
+  zh-CN: "选择一个模板"
+
+transfer.dd.banner_step4:
+  en: "Layout Settings"
+  zh-CN: "布局设置"
+
+transfer.dd.banner_step5:
+  en: "Export to File:"
+  zh-CN: "导出到文件:"
+
+transfer.dd.banner_running:
+  en: "Generating"
+  zh-CN: "正在生成"
+
+transfer.dd.banner_success:
+  en: "Your data dictionary is generated successfully"
+  zh-CN: "已成功生成数据字典"
+
+transfer.dd.banner_error:
+  en: "Error generating data dictionary"
+  zh-CN: "生成数据字典报错"
+
+transfer.dd.banner_unable:
+  en: "Unable to generate data dictionary"
+  zh-CN: "无法生成数据字典"
+
+transfer.dd.start:
+  en: "Start"
+  zh-CN: "开始"
+
+transfer.dd.s1_left_title:
+  en: "Select the servers for which you want to generate documentation in this data dictionary"
+  zh-CN: "在此数据字典中，选择以下服务器进行文档记录"
+
+transfer.dd.s1_right_title:
+  en: "Selected"
+  zh-CN: "已选择"
+
+transfer.dd.s1_add:
+  en: "Add →"
+  zh-CN: "添加 →"
+
+transfer.dd.s1_select_all_dbs:
+  en: "Select All Databases"
+  zh-CN: "选择所有数据库"
+
+transfer.dd.s1_remove:
+  en: "Remove"
+  zh-CN: "移除"
+
+transfer.dd.s1_remove_all:
+  en: "Remove All"
+  zh-CN: "移除全部"
+
+transfer.dd.s1_col_server:
+  en: "Server"
+  zh-CN: "服务器"
+
+transfer.dd.s1_col_db:
+  en: "Database"
+  zh-CN: "数据库"
+
+transfer.dd.s1_col_schema:
+  en: "Schema"
+  zh-CN: "模式"
+
+transfer.dd.s1_all_dbs:
+  en: "(All Databases)"
+  zh-CN: "（全部数据库）"
+
+transfer.dd.s1_empty_hint:
+  en: "Select a server, database, or schema on the left and click “Add →”."
+  zh-CN: "请从左侧选择数据库或模式并点击“添加”"
+
+transfer.dd.s1_closed_badge:
+  en: "Closed"
+  zh-CN: "未打开"
+
+transfer.dd.s1_toast_dup:
+  en: "This scope is already in the selected list."
+  zh-CN: "该范围已在已选列表中。"
+
+transfer.dd.s1_toast_covered:
+  en: "This scope is already covered by a selected parent scope."
+  zh-CN: "该范围已包含在已选父级中。"
+
+transfer.dd.s1_toast_merged:
+  en: "Merged %{count} child scope(s) into the parent scope."
+  zh-CN: "已将 %{count} 个子范围合并至当前父范围。"
+
+transfer.dd.s1_no_relational:
+  en: "No relational connections available."
+  zh-CN: "没有可用的关系型连接。"
+
+transfer.dd.s2_candidates_title:
+  en: "Available Objects"
+  zh-CN: "可选对象"
+
+transfer.dd.s2_selected_title:
+  en: "Selected Objects (Document Order)"
+  zh-CN: "已选对象（生成顺序）"
+
+transfer.dd.s2_select_all:
+  en: "Select All"
+  zh-CN: "全选"
+
+transfer.dd.s2_deselect_all:
+  en: "Deselect All"
+  zh-CN: "取消全选"
+
+transfer.dd.s2_search_placeholder:
+  en: "Search"
+  zh-CN: "搜索"
+
+transfer.dd.s2_add_selected:
+  en: "Add Selected →"
+  zh-CN: "添加所选 →"
+
+transfer.dd.s2_count:
+  en: "%{count} object(s)"
+  zh-CN: "共 %{count} 个对象"
+
+transfer.dd.s2_col_order:
+  en: "#"
+  zh-CN: "序号"
+
+transfer.dd.s2_col_name:
+  en: "Object Name"
+  zh-CN: "对象名称"
+
+transfer.dd.s2_col_type:
+  en: "Type"
+  zh-CN: "类型"
+
+transfer.dd.s2_col_scope:
+  en: "Database / Schema"
+  zh-CN: "数据库/模式"
+
+transfer.dd.s2_move_up:
+  en: "Move Up"
+  zh-CN: "上移"
+
+transfer.dd.s2_move_down:
+  en: "Move Down"
+  zh-CN: "下移"
+
+transfer.dd.s2_move_top:
+  en: "Move to Top"
+  zh-CN: "置顶"
+
+transfer.dd.s2_move_bottom:
+  en: "Move to Bottom"
+  zh-CN: "置底"
+
+transfer.dd.s2_clear:
+  en: "Clear"
+  zh-CN: "清空"
+
+transfer.dd.s2_remove_invalid:
+  en: "Remove Invalid"
+  zh-CN: "移除失效对象"
+
+transfer.dd.s2_missing_tag:
+  en: "(Missing)"
+  zh-CN: "（不存在）"
+
+transfer.dd.s2_conn_missing_tag:
+  en: "(Connection Deleted)"
+  zh-CN: "（连接已删除）"
+
+transfer.dd.s2_need_one:
+  en: "Please keep at least one valid object to continue."
+  zh-CN: "请至少添加一个有效对象"
+
+transfer.dd.s2_scope_updated:
+  en: "Object list updated for the modified database/schema selection."
+  zh-CN: "已按新的数据库/模式范围更新对象列表"
+
+transfer.dd.s2_loading:
+  en: "Loading objects…"
+  zh-CN: "正在加载对象…"
+
+transfer.dd.s2_refresh:
+  en: "Refresh"
+  zh-CN: "刷新"
+
+transfer.dd.kind_table:
+  en: "Table"
+  zh-CN: "表"
+
+transfer.dd.kind_view:
+  en: "View"
+  zh-CN: "视图"
+
+transfer.dd.kind_mview:
+  en: "Materialized View"
+  zh-CN: "物化视图"
+
+transfer.dd.kind_function:
+  en: "Function"
+  zh-CN: "函数"
+
+transfer.dd.kind_procedure:
+  en: "Procedure"
+  zh-CN: "存储过程"
+
+transfer.dd.tpl_standard:
+  en: "Standard"
+  zh-CN: "标准"
+
+transfer.dd.tpl_standard_desc:
+  en: "Clean header bar with balanced typography"
+  zh-CN: "清晰的页眉栏与均衡排版"
+
+transfer.dd.tpl_simple:
+  en: "Simple"
+  zh-CN: "简洁"
+
+transfer.dd.tpl_simple_desc:
+  en: "Compact black-and-white tables for quick reading"
+  zh-CN: "紧凑黑白表格，便于快速查阅"
+
+transfer.dd.tpl_modern:
+  en: "Modern"
+  zh-CN: "现代"
+
+transfer.dd.tpl_modern_desc:
+  en: "Accent sidebar banner and card-style headings"
+  zh-CN: "强调色侧栏横幅与卡片式标题"
+
+transfer.dd.tpl_detailed:
+  en: "Detailed"
+  zh-CN: "详细"
+
+transfer.dd.tpl_detailed_desc:
+  en: "Full section metadata with rich hierarchy"
+  zh-CN: "完整节元数据与清晰层级结构"
+
+transfer.dd.tpl_applied_toast:
+  en: "Template preset applied. You can fine-tune options in Layout Settings."
+  zh-CN: "已应用模板预设，可在“布局设置”中继续调整"
+
+transfer.dd.tab_cover:
+  en: "Cover"
+  zh-CN: "封面"
+
+transfer.dd.tab_toc:
+  en: "Table of Contents"
+  zh-CN: "目录"
+
+transfer.dd.tab_header_footer:
+  en: "Header/Footer"
+  zh-CN: "页眉或页脚"
+
+transfer.dd.tab_body:
+  en: "Main Content"
+  zh-CN: "正文"
+
+transfer.dd.tab_paper:
+  en: "Paper"
+  zh-CN: "纸张"
+
+transfer.dd.preview_heading:
+  en: "Preview"
+  zh-CN: "预览"
+
+transfer.dd.preview_auto:
+  en: "Follow Active Tab"
+  zh-CN: "自动跟随分段"
+
+transfer.dd.zoom_in:
+  en: "Zoom In"
+  zh-CN: "放大"
+
+transfer.dd.zoom_out:
+  en: "Zoom Out"
+  zh-CN: "缩小"
+
+transfer.dd.include_cover:
+  en: "Include cover"
+  zh-CN: "包含封面"
+
+transfer.dd.header_logo:
+  en: "Header logo"
+  zh-CN: "页眉标志"
+
+transfer.dd.cover_header:
+  en: "Header"
+  zh-CN: "页眉"
+
+transfer.dd.cover_title:
+  en: "Title"
+  zh-CN: "标题"
+
+transfer.dd.cover_subtitle:
+  en: "Subtitle"
+  zh-CN: "副标题"
+
+transfer.dd.cover_notes:
+  en: "Notes"
+  zh-CN: "备注"
+
+transfer.dd.background_image:
+  en: "Background image"
+  zh-CN: "背景图片"
+
+transfer.dd.cover_footer:
+  en: "Footer"
+  zh-CN: "页脚"
+
+transfer.dd.choose_image:
+  en: "Choose Image…"
+  zh-CN: "选择图片…"
+
+transfer.dd.clear:
+  en: "Clear"
+  zh-CN: "清除"
+
+transfer.dd.image_attached:
+  en: "Image attached"
+  zh-CN: "已附加图片"
+
+transfer.dd.bg_default:
+  en: "Default"
+  zh-CN: "默认"
+
+transfer.dd.bg_custom:
+  en: "Custom"
+  zh-CN: "自定义"
+
+transfer.dd.bg_none:
+  en: "None"
+  zh-CN: "无"
+
+transfer.dd.custom_bg_missing_hint:
+  en: "Select an image or Default background will be used."
+  zh-CN: "未选择图片时将回退使用默认背景。"
+
+transfer.dd.image_too_large:
+  en: "Image exceeds 10 MiB limit."
+  zh-CN: "图片大小超过 10 MiB 限制。"
+
+transfer.dd.image_invalid:
+  en: "Only PNG or JPEG images are supported."
+  zh-CN: "仅支持 PNG 或 JPEG 格式图片。"
+
+transfer.dd.cover_disabled_preview:
+  en: "Cover page is disabled."
+  zh-CN: "当前未包含封面"
+
+transfer.dd.default_cover_header:
+  en: "Data Dictionary"
+  zh-CN: "数据字典"
+
+transfer.dd.default_cover_subtitle:
+  en: "Database Documentation"
+  zh-CN: "数据库文档"
+
+transfer.dd.default_left_footer:
+  en: "Generated by Naviduck"
+  zh-CN: "Generated by Naviduck"
+
+transfer.dd.include_toc:
+  en: "Include table of contents"
+  zh-CN: "包含目录"
+
+transfer.dd.toc_hint:
+  en: "Generates a clickable outline in the exact order of objects selected in Step 2."
+  zh-CN: "按第 2 步所选对象顺序生成可点击跳转目录。"
+
+transfer.dd.toc_disabled_preview:
+  en: "Table of contents is disabled."
+  zh-CN: "当前未包含目录"
+
+transfer.dd.include_breadcrumb:
+  en: "Include breadcrumb heading"
+  zh-CN: "包含面包屑标题"
+
+transfer.dd.title_font:
+  en: "Title font"
+  zh-CN: "标题字体"
+
+transfer.dd.subtitle_font:
+  en: "Subtitle font"
+  zh-CN: "副标题字体"
+
+transfer.dd.include_left_footer:
+  en: "Include left footer"
+  zh-CN: "包含左侧页脚"
+
+transfer.dd.left_footer_text:
+  en: "Left footer text"
+  zh-CN: "左侧页脚文本"
+
+transfer.dd.include_page_num:
+  en: "Include page number in right footer"
+  zh-CN: "在右侧页脚中包含页码"
+
+transfer.dd.footer_font:
+  en: "Footer font"
+  zh-CN: "页脚字体"
+
+transfer.dd.font_family:
+  en: "Font"
+  zh-CN: "字体"
+
+transfer.dd.font_sans:
+  en: "Sans-serif"
+  zh-CN: "无衬线"
+
+transfer.dd.font_serif:
+  en: "Serif"
+  zh-CN: "衬线"
+
+transfer.dd.font_mono:
+  en: "Monospace"
+  zh-CN: "等宽"
+
+transfer.dd.font_bold:
+  en: "Bold"
+  zh-CN: "粗体"
+
+transfer.dd.font_italic:
+  en: "Italic"
+  zh-CN: "斜体"
+
+transfer.dd.font_hex_invalid:
+  en: "Enter #RRGGBB hex color"
+  zh-CN: "请输入 #RRGGBB 颜色值"
+
+transfer.dd.include_intro:
+  en: "Include introduction"
+  zh-CN: "包含引言"
+
+transfer.dd.intro_label:
+  en: "Introduction"
+  zh-CN: "引言"
+
+transfer.dd.intro_placeholder:
+  en: "For each server, the definitions of tables, views and functions are listed in order."
+  zh-CN: "对于每个服务器，都会按顺序列出表、视图和函数的定义。"
+
+transfer.dd.content_sections:
+  en: "Content sections"
+  zh-CN: "包含内容区块"
+
+transfer.dd.sec_db_schema:
+  en: "Show database and schema"
+  zh-CN: "显示数据库与模式"
+
+transfer.dd.sec_comments:
+  en: "Show table comments"
+  zh-CN: "显示表注释"
+
+transfer.dd.sec_columns:
+  en: "Show fields"
+  zh-CN: "显示字段"
+
+transfer.dd.sec_indexes:
+  en: "Show indexes"
+  zh-CN: "显示索引"
+
+transfer.dd.sec_fks:
+  en: "Show foreign keys"
+  zh-CN: "显示外键"
+
+transfer.dd.sec_checks:
+  en: "Show checks"
+  zh-CN: "显示检查"
+
+transfer.dd.sec_views:
+  en: "Show views"
+  zh-CN: "显示视图"
+
+transfer.dd.sec_routines:
+  en: "Show functions and procedures"
+  zh-CN: "显示函数与过程"
+
+transfer.dd.heading_font:
+  en: "Heading font"
+  zh-CN: "标题字体"
+
+transfer.dd.body_font:
+  en: "Body font"
+  zh-CN: "正文字体"
+
+transfer.dd.paper_size:
+  en: "Paper size"
+  zh-CN: "纸张"
+
+transfer.dd.paper_a4:
+  en: "A4"
+  zh-CN: "A4"
+
+transfer.dd.paper_a3:
+  en: "A3"
+  zh-CN: "A3"
+
+transfer.dd.paper_a5:
+  en: "A5"
+  zh-CN: "A5"
+
+transfer.dd.paper_letter:
+  en: "Letter"
+  zh-CN: "信纸"
+
+transfer.dd.paper_custom:
+  en: "Custom"
+  zh-CN: "自定义"
+
+transfer.dd.custom_size_pt:
+  en: "Custom size (pt)"
+  zh-CN: "自定义尺寸 (pt)"
+
+transfer.dd.orientation:
+  en: "Orientation"
+  zh-CN: "方向"
+
+transfer.dd.portrait:
+  en: "Portrait"
+  zh-CN: "纵向"
+
+transfer.dd.landscape:
+  en: "Landscape"
+  zh-CN: "横向"
+
+transfer.dd.margins_cm:
+  en: "Margins (CM)"
+  zh-CN: "边距（CM）"
+
+transfer.dd.margin_top:
+  en: "Top"
+  zh-CN: "上"
+
+transfer.dd.margin_bottom:
+  en: "Bottom"
+  zh-CN: "下"
+
+transfer.dd.margin_left:
+  en: "Left"
+  zh-CN: "左"
+
+transfer.dd.margin_right:
+  en: "Right"
+  zh-CN: "右"
+
+transfer.dd.export_to_file:
+  en: "Export to File"
+  zh-CN: "导出到文件"
+
+transfer.dd.browse:
+  en: "Browse…"
+  zh-CN: "浏览…"
+
+transfer.dd.append_timestamp:
+  en: "Append timestamp to file name"
+  zh-CN: "将时间戳追加到文件名称"
+
+transfer.dd.timestamp_preview:
+  en: "Example: %{name}"
+  zh-CN: "示例：%{name}"
+
+transfer.dd.overwrite_existing:
+  en: "Overwrite existing file"
+  zh-CN: "覆盖现有文件"
+
+transfer.dd.continue_on_error:
+  en: "Continue on error"
+  zh-CN: "遇到错误时继续"
+
+transfer.dd.err_file_exists_inline:
+  en: "Target file already exists. Check “Overwrite existing file” or choose another path."
+  zh-CN: "目标文件已存在。请勾选“覆盖现有文件”或更改文件路径。"
+
+transfer.dd.err_all_filtered:
+  en: "All selected objects are excluded by Main Content switches. Return to adjust them."
+  zh-CN: "正文内容区块开关排除了所有已选对象，请返回调整"
+
+transfer.dd.summary_line:
+  en: "Scopes: %{scopes} · Valid objects: %{objects}"
+  zh-CN: "已选范围：%{scopes} · 有效对象：%{objects}"
+
+transfer.dd.stage_fetch:
+  en: "Fetching table metadata"
+  zh-CN: "正在获取表的信息"
+
+transfer.dd.stage_render:
+  en: "Generating document"
+  zh-CN: "正在生成文档"
+
+transfer.dd.stage_write:
+  en: "Writing output file"
+  zh-CN: "正在写入文件"
+
+transfer.dd.progress_objects:
+  en: "Processed %{done} / %{total} objects"
+  zh-CN: "已完成 %{done} / %{total} 个对象"
+
+transfer.dd.cancelling:
+  en: "Cancelling..."
+  zh-CN: "正在取消..."
+
+transfer.dd.cancelled_notice:
+  en: "Generation cancelled; no target file was written."
+  zh-CN: "已取消生成，未写入目标文件"
+
+transfer.dd.file_path_label:
+  en: "File Path:"
+  zh-CN: "文件路径:"
+
+transfer.dd.open_btn:
+  en: "Open"
+  zh-CN: "打开"
+
+transfer.dd.open_folder_btn:
+  en: "Open Containing Folder..."
+  zh-CN: "打开所在的文件夹..."
+
+transfer.dd.partial_warning:
+  en: "Document generated with %{count} warning(s); see log below."
+  zh-CN: "文档已生成，但有 %{count} 条警告（部分对象被跳过或降级），详情见下方日志"
+
+transfer.dd.err_no_path:
+  en: "Enter an output HTML file path."
+  zh-CN: "请输入输出 HTML 文件路径。"
+
+transfer.dd.err_no_objects:
+  en: "No valid objects to document."
+  zh-CN: "没有可生成文档的有效对象。"
+
+transfer.dd.err_dir_missing:
+  en: "Output directory does not exist."
+  zh-CN: "输出目录不存在。"
+
+transfer.dd.warn_missing_conn:
+  en: "Connection deleted; skipped."
+  zh-CN: "连接已删除，已跳过。"
+
+transfer.dd.warn_missing_obj:
+  en: "Object no longer exists in source database; skipped."
+  zh-CN: "对象在源库中已不存在，已跳过。"
+
+transfer.dd.warn_hidden_views:
+  en: "Views excluded by Main Content toggle"
+  zh-CN: "受正文开关控制已隐藏视图对象"
+
+transfer.dd.warn_hidden_routines:
+  en: "Routines excluded by Main Content toggle"
+  zh-CN: "受正文开关控制已隐藏例程对象"
+
+transfer.dd.warn_table_fallback:
+  en: "Table designer metadata unavailable; fell back to column list"
+  zh-CN: "表设计器元数据不可用，已降级使用字段列表"
+
+transfer.dd.profile_invalid_objs:
+  en: "Profile references deleted connection(s) or missing object(s)."
+  zh-CN: "配置引用了已删除连接或不存在的对象。"
+
+transfer.dd.profile_cfg_fallback:
+  en: "Profile layout configuration was malformed; restored defaults."
+  zh-CN: "配置文件的布局设置格式异常，已回退默认布局。"
+
+transfer.dd.log_summary:
+  en: "Output: %{path}\nSections: %{sections}\nSize: %{bytes} bytes\nElapsed: %{ms} ms"
+  zh-CN: "输出文件：%{path}\n章节数：%{sections}\n大小：%{bytes} 字节\n耗时：%{ms} ms"
+
+transfer.dd.wrong_kind:
+  en: "Selected profile does not belong to Data Dictionary."
+  zh-CN: "所选配置文件不属于数据字典。"
+
+transfer.dd.need_source:
+  en: "Select at least one database or schema before saving a profile."
+  zh-CN: "保存配置文件前请至少选择一个数据库或模式。"
+
+transfer.dd.lbl_fields:
+  en: "Fields"
+  zh-CN: "字段"
+
+transfer.dd.lbl_col_name:
+  en: "Name"
+  zh-CN: "名称"
+
+transfer.dd.lbl_col_type:
+  en: "Type"
+  zh-CN: "类型"
+
+transfer.dd.lbl_col_not_null:
+  en: "Not Null"
+  zh-CN: "不是 Null"
+
+transfer.dd.lbl_col_default:
+  en: "Default"
+  zh-CN: "默认值"
+
+transfer.dd.lbl_col_comment:
+  en: "Comment"
+  zh-CN: "注释"
+
+transfer.dd.lbl_indexes:
+  en: "Indexes"
+  zh-CN: "索引"
+
+transfer.dd.lbl_foreign_keys:
+  en: "Foreign Keys"
+  zh-CN: "外键"
+
+transfer.dd.lbl_checks:
+  en: "Checks"
+  zh-CN: "检查"
+
+transfer.dd.lbl_col_references:
+  en: "References"
+  zh-CN: "引用"
+
+transfer.dd.lbl_col_definition:
+  en: "Definition"
+  zh-CN: "定义"

@@ -12,6 +12,7 @@ use naviduck_model::transfer::{
 
 pub mod data_sync;
 pub mod deploy;
+pub mod dictionary;
 pub mod export;
 pub mod import;
 pub mod mapping;

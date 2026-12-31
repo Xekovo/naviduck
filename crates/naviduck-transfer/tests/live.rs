@@ -1,6 +1,8 @@
 //! M6 integration tests. Only use the local docker-compose servers, never a saved connection.
 //! NAVIDUCK_LIVE=1 cargo test -p naviduck-transfer --test live --locked
 
+#[path = "live/data_dictionary.rs"]
+mod data_dictionary;
 #[path = "live/data_sync.rs"]
 mod data_sync;
 #[path = "live/data_transfer.rs"]
@@ -157,6 +159,7 @@ async fn suite(db: &Database) {
     transfer_round_trip(db).await;
     data_sync_round_trip(db).await;
     structure_sync_round_trip(db).await;
+    data_dictionary::data_dictionary_round_trip(db).await;
     lost_connection(db).await;
 }
 

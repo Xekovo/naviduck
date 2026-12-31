@@ -1,11 +1,31 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
+use base64::Engine as _;
 use gpui_kit::assets::{Assets, icon_assets};
-use gpui_kit::{AssetSource, ImageSource, Resource, Result, SharedString};
+use gpui_kit::{AssetSource, Image, ImageFormat, ImageSource, Resource, Result, SharedString};
 
 pub const PLUGIN_ASSET_PREFIX: &str = "plugin-asset://";
+
+/// Decodes a base64-encoded raster image (`image/png`, `image/jpeg`, `image/bmp`, `image/svg+xml`)
+/// into a GPUI [`Image`] for preview rendering.
+pub fn decode_base64_image(mime: &str, data_base64: &str) -> Option<Arc<Image>> {
+    let fmt = match mime.trim().to_ascii_lowercase().as_str() {
+        "image/png" => ImageFormat::Png,
+        "image/jpeg" | "image/jpg" => ImageFormat::Jpeg,
+        "image/bmp" => ImageFormat::Bmp,
+        "image/svg+xml" => ImageFormat::Svg,
+        _ => return None,
+    };
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64.trim())
+        .ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    Some(Arc::new(Image::from_bytes(fmt, bytes)))
+}
 
 /// Wraps a `NaviduckAssets` path or `plugin-asset://` key so GPUI loads it via
 /// `AssetSource::load` instead of treating custom schemes as network URIs.
@@ -86,7 +106,7 @@ icon_assets!(pub ExtraIcons, [
     Group, Ungroup, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
     AlignStartVertical, AlignCenterVertical, AlignEndVertical, FilePlus, BringToFront,
     SendToBack, GitBranch, Sparkles, SquareDashed, Box, Boxes, TextAlignStart, TextAlignCenter, TextAlignEnd,
-    Network, ArrowLeftRight, Printer, ExternalLink, BookOpen, FileImage,
+    Network, ArrowLeftRight, Printer, ExternalLink, BookOpen, FileImage, SquareCheck,
 ]);
 
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).

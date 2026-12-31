@@ -38,7 +38,7 @@ use crate::workspace_store::{WorkspaceStore, WorkspaceStoreEvent};
 
 use super::config::{
     CoverBackgroundMode, DataDictionaryConfig, DictFontStyle, DictionaryTemplate,
-    EmbeddedImageConfig,
+    EmbeddedImageConfig, config_from_doc, write_config_to_doc,
 };
 use super::render::{
     DictionaryGenerateOptions, DictionaryGenerateResult, default_dictionary_filename,
@@ -126,7 +126,7 @@ impl DictionaryEditorView {
         let doc = store.read(cx).doc.clone();
         let cfg = doc
             .dictionary(dictionary_id)
-            .map(DataDictionaryConfig::from_doc)
+            .map(config_from_doc)
             .unwrap_or_default();
 
         let model_ids: Vec<Uuid> = doc.models.iter().map(|m| m.id).collect();
@@ -437,7 +437,7 @@ impl DictionaryEditorView {
             .read(cx)
             .doc
             .dictionary(self.dictionary_id)
-            .map(DataDictionaryConfig::from_doc)
+            .map(config_from_doc)
             .unwrap_or_default()
     }
 
@@ -453,10 +453,10 @@ impl DictionaryEditorView {
                 let Some(dict) = doc.dictionaries.iter_mut().find(|d| d.id == dict_id) else {
                     return false;
                 };
-                let mut cfg = DataDictionaryConfig::from_doc(dict);
+                let mut cfg = config_from_doc(dict);
                 let changed = f.take().is_some_and(|op| op(&mut cfg));
                 if changed {
-                    cfg.write_to_doc(dict);
+                    write_config_to_doc(&cfg, dict);
                 }
                 changed
             });
@@ -473,7 +473,7 @@ impl DictionaryEditorView {
         self.model_ids = doc.models.iter().map(|m| m.id).collect();
         let cfg = doc
             .dictionary(self.dictionary_id)
-            .map(DataDictionaryConfig::from_doc)
+            .map(config_from_doc)
             .unwrap_or_default();
         let sel_idx = cfg
             .model_id
@@ -1699,7 +1699,7 @@ impl GenerateDictionaryDialog {
             cx.notify();
             return;
         };
-        let cfg = DataDictionaryConfig::from_doc(&dict);
+        let cfg = config_from_doc(&dict);
         let dialect = cfg
             .model_id
             .and_then(|id| workspace.model(id))
@@ -1902,7 +1902,9 @@ impl Render for GenerateDictionaryDialog {
                                     .icon(lucide("external-link"))
                                     .label(t!("er.dictionary.open_file").to_string())
                                     .on_click(move |_, _, cx| {
-                                        cx.open_url(&format!("file://{}", open_path.display()));
+                                        cx.open_url(&naviduck_util::format::file_url_from_path(
+                                            &open_path,
+                                        ));
                                     }),
                             )
                             .child(

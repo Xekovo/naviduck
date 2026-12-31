@@ -25,8 +25,8 @@ mod macos {
     use naviduck::main_window::MainWindow;
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
-        NewConnection, NewConnectionOf, OpenDataSync, OpenDataTransfer, OpenObject,
-        OpenStructureSync, ReopenConnectionId,
+        NewConnection, NewConnectionOf, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
+        OpenObject, OpenStructureSync, ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -3113,6 +3113,281 @@ mod macos {
                 shot_of(&mut cx, ss_win, "m8-structure-sync-step3-light.png");
 
                 cx.update_window(ss_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // M8 Data Dictionary 5-step wizard screenshots
+            let dd_db_path = home.join("dd_shot.db");
+            std::fs::write(&dd_db_path, b"").unwrap();
+            naviduck_db::runtime::runtime().block_on(async {
+                let drv = Arc::new(naviduck_sqlite::SqliteDriver::default());
+                let mut s = naviduck_db::connect(
+                    drv,
+                    naviduck_db::ConnectParams {
+                        file: Some(dd_db_path.clone()),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+                s.relational()
+                    .unwrap()
+                    .execute(
+                        "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT);
+                         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), amount NUMERIC(10,2));
+                         CREATE VIEW v_recent_orders AS SELECT id, amount FROM orders;",
+                    )
+                    .await
+                    .unwrap();
+                s.close().await.unwrap();
+            });
+            let mut dd_c = naviduck_model::connection::Connection::new("sqlite");
+            dd_c.name = "Commerce SQLite".into();
+            dd_c.general.file = Some(dd_db_path.to_string_lossy().into());
+            let dd_cid = dd_c.id.clone();
+            cx.update(|cx| {
+                ConnectionStore::global(cx).update(cx, |s, cx| {
+                    s.upsert(dd_c, &[], cx).unwrap();
+                });
+                Sessions::global(cx).update(cx, |s, cx| {
+                    s.open(dd_cid.clone(), naviduck_db::Secrets::default(), cx);
+                });
+            });
+            wait(&mut cx, |app| {
+                Sessions::global(app).read(app).state(&dd_cid).is_open()
+            });
+
+            let prev_dd_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenDataDictionary {
+                    scope: Some(Scope::new(dd_cid.clone(), "main", None)),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_dd_wins.contains(w))
+            });
+            if let Some(dd_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_dd_wins.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step1-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step1-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 2: Objects & Order
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-next", cx);
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(dd_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find(("dd-s2-cand", 0usize)).is_some()
+                                && window.try_find(("dd-s2-sel", 0usize)).is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dd_win, "m8-dictionary-step2-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step2-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 3: Templates
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-next", cx);
+                    window.render_frame(cx);
+                    window.click("dd-tpl-modern", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dd_win, "m8-dictionary-step3-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step3-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 4: Layout Settings (Cover light, Main Content dark, Paper light)
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dd_win, "m8-dictionary-step4-cover-light.png");
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.within("dd-s4-tabs").click(3usize, cx);
+                })
+                .unwrap();
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step4-body-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.within("dd-s4-tabs").click(4usize, cx);
+                })
+                .unwrap();
+                shot_of(&mut cx, dd_win, "m8-dictionary-step4-paper-light.png");
+
+                // Step 5: File Config + Generate Result
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-next", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-config-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-config-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Trigger generation via profile load to a controlled path in `home`
+                let shot_out_dir = home.join("dd_shot_out");
+                std::fs::create_dir_all(&shot_out_dir).unwrap();
+                let shot_out = shot_out_dir.join("DataDictionary.html");
+                let shot_prof = naviduck_model::transfer::DataDictionaryWizardProfileData {
+                    scopes: vec![naviduck_model::transfer::DictionaryScopeSelection {
+                        connection_id: dd_cid.clone(),
+                        database: "main".into(),
+                        schema: None,
+                    }],
+                    objects: vec![
+                        naviduck_model::transfer::DictionaryObjectSelection {
+                            connection_id: dd_cid.clone(),
+                            database: "main".into(),
+                            schema: None,
+                            kind: "table".into(),
+                            name: "customers".into(),
+                        },
+                        naviduck_model::transfer::DictionaryObjectSelection {
+                            connection_id: dd_cid.clone(),
+                            database: "main".into(),
+                            schema: None,
+                            kind: "table".into(),
+                            name: "orders".into(),
+                        },
+                    ],
+                    config: serde_json::json!({ "template": "modern" }),
+                    output_path: shot_out.to_string_lossy().into_owned(),
+                    append_timestamp: false,
+                    overwrite_existing: true,
+                    continue_on_error: true,
+                };
+                naviduck_transfer::profile::save_data_dictionary_profile(
+                    &dd_cid,
+                    "shot_prof",
+                    shot_prof,
+                )
+                .unwrap();
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("xfer-load-profile", cx);
+                    window.render_frame(cx);
+                    window.click(("xfer-load-prof-item", 0usize), cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-start", cx);
+                })
+                .unwrap();
+                let deadline_gen = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline_gen {
+                    cx.run_until_parked();
+                    let done = cx
+                        .update_window(dd_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("dd-s5-open-file").is_some()
+                        })
+                        .unwrap_or(false);
+                    if done {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-result-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-result-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Error Result page via unwritable parent path
+                let shot_err_out = dd_db_path.join("nested.html");
+                let shot_err_prof = naviduck_model::transfer::DataDictionaryWizardProfileData {
+                    scopes: vec![naviduck_model::transfer::DictionaryScopeSelection {
+                        connection_id: dd_cid.clone(),
+                        database: "main".into(),
+                        schema: None,
+                    }],
+                    objects: vec![naviduck_model::transfer::DictionaryObjectSelection {
+                        connection_id: dd_cid.clone(),
+                        database: "main".into(),
+                        schema: None,
+                        kind: "table".into(),
+                        name: "customers".into(),
+                    }],
+                    config: serde_json::json!({ "template": "modern" }),
+                    output_path: shot_err_out.to_string_lossy().into_owned(),
+                    append_timestamp: false,
+                    overwrite_existing: true,
+                    continue_on_error: true,
+                };
+                naviduck_transfer::profile::save_data_dictionary_profile(
+                    &dd_cid,
+                    "z_shot_err_prof",
+                    shot_err_prof,
+                )
+                .unwrap();
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-back", cx);
+                    window.render_frame(cx);
+                    window.click("xfer-load-profile", cx);
+                    window.render_frame(cx);
+                    window.click(("xfer-load-prof-item", 1usize), cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                cx.update_window(dd_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dd-start", cx);
+                })
+                .unwrap();
+                let deadline_err = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while std::time::Instant::now() < deadline_err {
+                    cx.run_until_parked();
+                    let err_done = cx
+                        .update_window(dd_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("dd-start").is_none()
+                                && window.try_find("dd-s5-cancel").is_none()
+                                && window.try_find("dd-s5-open-file").is_none()
+                                && window.try_find("dd-back").is_some()
+                        })
+                        .unwrap_or(false);
+                    if err_done {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-error-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dd_win, "m8-dictionary-step5-error-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(dd_win, |_, window, _| window.remove_window())
                     .unwrap();
                 cx.run_until_parked();
             }

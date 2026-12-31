@@ -23,8 +23,8 @@ use naviduck_er::diagram_editor::actions::{
 use naviduck_er::diagram_editor::export::{DiagramExportFormat, run_export_to_path};
 use naviduck_er::diagram_editor::palette::SelectTableRoleTool;
 use naviduck_er::dictionary::{
-    DataDictionaryConfig, DictionaryGenerateOptions, DictionaryTemplate,
-    default_dictionary_filename, generate_dictionary_file,
+    DataDictionaryConfig, DictionaryGenerateOptions, DictionaryTemplate, config_from_doc,
+    default_dictionary_filename, generate_dictionary_file, write_config_to_doc,
 };
 use naviduck_er::document::diagram::{DiagramDoc, DiagramItemDoc, DiagramLayerDoc};
 use naviduck_er::document::model::{
@@ -2074,7 +2074,7 @@ fn slice4_data_dictionary_six_tabs_persistence_and_generation(cx: &mut TestAppCo
         model_id: Some(model_id),
         ..Default::default()
     };
-    cfg.write_to_doc(&mut dict);
+    write_config_to_doc(&cfg, &mut dict);
     let dict_id = dict.id;
     ws.dictionaries.push(dict);
 
@@ -2099,8 +2099,7 @@ fn slice4_data_dictionary_six_tabs_persistence_and_generation(cx: &mut TestAppCo
         window.click("er-dict-tpl-modern", cx);
         window.render_frame(cx);
         assert_eq!(
-            DataDictionaryConfig::from_doc(store.read(cx).doc.dictionary(dict_id).unwrap())
-                .template,
+            config_from_doc(store.read(cx).doc.dictionary(dict_id).unwrap()).template,
             DictionaryTemplate::Modern
         );
 
@@ -2115,7 +2114,7 @@ fn slice4_data_dictionary_six_tabs_persistence_and_generation(cx: &mut TestAppCo
         window.click("er-dict-cover-include", cx);
         window.render_frame(cx);
         assert!(
-            !DataDictionaryConfig::from_doc(store.read(cx).doc.dictionary(dict_id).unwrap())
+            !config_from_doc(store.read(cx).doc.dictionary(dict_id).unwrap())
                 .cover
                 .include_cover,
             "toggling cover checkbox must update workspace config"
@@ -2140,7 +2139,7 @@ fn slice4_data_dictionary_six_tabs_persistence_and_generation(cx: &mut TestAppCo
     cx.run_until_parked();
 
     let reloaded = load_workspace(&ws_path).unwrap();
-    let reloaded_cfg = DataDictionaryConfig::from_doc(reloaded.dictionary(dict_id).unwrap());
+    let reloaded_cfg = config_from_doc(reloaded.dictionary(dict_id).unwrap());
     assert_eq!(reloaded_cfg.template, DictionaryTemplate::Modern);
 
     // Generate HTML output & verify timestamp default + overwrite guard

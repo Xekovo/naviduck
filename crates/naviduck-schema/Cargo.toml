@@ -11,9 +11,12 @@ description = "Lossless table drafts, definition parsing and guarded schema chan
 naviduck-db = { path = "../naviduck-db" }
 naviduck-model.workspace = true
 naviduck-sql = { path = "../naviduck-sql" }
+naviduck-util.workspace = true
+base64 = "0.22"
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
