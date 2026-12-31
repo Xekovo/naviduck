@@ -9,10 +9,12 @@ use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, InteractiveElement, Window};
 use naviduck_app_state::actions::{
     DeleteObjects, DuplicateQuery, DuplicateTable, EmptyTables, OpenQueryExternally, QueryRenamed,
-    RefreshMaterializedView, ReopenConnectionId, RevealQuery, RunMaintenance, TruncateTables,
+    RefreshMaterializedView, ReopenConnectionId, RevealBackup, RevealQuery, RunMaintenance,
+    TruncateTables,
 };
 use naviduck_app_state::workspace::{Selection, Workspace};
 use naviduck_db::DbError;
+use naviduck_model::backups;
 use naviduck_model::object::{ObjectKind, ObjectRef};
 use naviduck_model::queries;
 use naviduck_session::sessions::{Sessions, prepare_database};
@@ -73,6 +75,11 @@ pub(crate) fn bind<E: InteractiveElement>(el: E) -> E {
                 cx.reveal_path(&queries::path(&o.scope, &o.name));
             }
         })
+        .on_action(|_: &RevealBackup, _, cx| {
+            if let Some(o) = selected_backups(cx).first() {
+                cx.reveal_path(&backups::path(&o.scope, &o.name));
+            }
+        })
 }
 
 fn selected_queries(cx: &App) -> Vec<ObjectRef> {
@@ -82,8 +89,15 @@ fn selected_queries(cx: &App) -> Vec<ObjectRef> {
         .collect()
 }
 
-/// Deleting saved queries deletes their files, after confirming.
-fn delete_queries(list: Vec<ObjectRef>, window: &mut Window, cx: &mut App) {
+fn selected_backups(cx: &App) -> Vec<ObjectRef> {
+    selected_objects(cx)
+        .into_iter()
+        .filter(|o| o.kind == ObjectKind::Backup)
+        .collect()
+}
+
+/// Deleting saved files (queries or backups) deletes their disk files after confirming.
+fn delete_local_files(list: Vec<ObjectRef>, backups: bool, window: &mut Window, cx: &mut App) {
     let message = match list.as_slice() {
         [] => return,
         [o] => t!("obj.confirm_drop", kind = kind_label(o.kind), name = o.name),
@@ -99,15 +113,42 @@ fn delete_queries(list: Vec<ObjectRef>, window: &mut Window, cx: &mut App) {
             .ok_text(t!("obj.ok").to_string())
             .cancel_text(t!("obj.cancel").to_string())
             .on_ok(move |_, window, cx| {
-                let failed = list
-                    .iter()
-                    .find_map(|o| queries::delete(&o.scope, &o.name).err());
-                Workspace::global(cx).update(cx, |w, cx| w.queries_changed(cx));
+                let failed = list.iter().find_map(|o| {
+                    if backups {
+                        backups::delete(&o.scope, &o.name).err()
+                    } else {
+                        queries::delete(&o.scope, &o.name).err()
+                    }
+                });
+                Workspace::global(cx).update(cx, |w, cx| {
+                    if backups {
+                        w.backups_changed(cx);
+                    } else {
+                        w.queries_changed(cx);
+                    }
+                });
                 if let Some(e) = failed {
                     show_error(e.to_string(), window, cx);
                 }
                 true
             })
+    });
+}
+
+/// Renames a built-in `.ndbak` backup archive.
+pub(crate) fn rename_backup(o: ObjectRef, name: String, window: &mut Window, cx: &mut App) {
+    if !backups::name_ok(&o.scope, &name, Some(&o.name)) {
+        show_error(t!("obj.backup_name_invalid").to_string(), window, cx);
+        return;
+    }
+    if let Err(e) = backups::rename(&o.scope, &o.name, &name) {
+        show_error(e.to_string(), window, cx);
+        return;
+    }
+    let to = ObjectRef { name, ..o };
+    Workspace::global(cx).update(cx, |w, cx| {
+        w.backups_changed(cx);
+        w.select(Selection::Object(to), cx);
     });
 }
 
@@ -146,11 +187,17 @@ fn duplicate_query(window: &mut Window, cx: &mut App) {
 }
 
 fn delete(window: &mut Window, cx: &mut App) {
-    let (files, objects): (Vec<ObjectRef>, Vec<ObjectRef>) = selected_objects(cx)
+    let (query_files, rest): (Vec<ObjectRef>, Vec<ObjectRef>) = selected_objects(cx)
         .into_iter()
         .partition(|o| o.kind == ObjectKind::Query);
-    if !files.is_empty() {
-        delete_queries(files, window, cx);
+    if !query_files.is_empty() {
+        delete_local_files(query_files, false, window, cx);
+        return;
+    }
+    let (backup_files, objects): (Vec<ObjectRef>, Vec<ObjectRef>) =
+        rest.into_iter().partition(|o| o.kind == ObjectKind::Backup);
+    if !backup_files.is_empty() {
+        delete_local_files(backup_files, true, window, cx);
         return;
     }
     let stmts: Vec<(ObjectRef, String)> = objects

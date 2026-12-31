@@ -507,13 +507,17 @@ impl InfoPanel {
                 ]
             }
             Selection::Connection(c) => conn_fields(c),
-            Selection::Object(o) if o.kind == ObjectKind::Query => {
-                let path = naviduck_model::queries::path(&o.scope, &o.name);
+            Selection::Object(o) if matches!(o.kind, ObjectKind::Query | ObjectKind::Backup) => {
+                let path = if o.kind == ObjectKind::Query {
+                    naviduck_model::queries::path(&o.scope, &o.name)
+                } else {
+                    naviduck_model::backups::path(&o.scope, &o.name)
+                };
                 let mut f = vec![
                     (t!("info.object").to_string(), o.name.clone().into()),
                     (
                         t!("info.type").to_string(),
-                        t!("kind.query").to_string().into(),
+                        t!(format!("kind.{}", o.kind.key())).to_string().into(),
                     ),
                     (
                         t!("info.location").to_string(),
@@ -728,14 +732,16 @@ impl Render for InfoPanel {
         let p = palette(cx);
         let has_object = selected_object(cx).is_some();
         let is_query_object = selected_object(cx).is_some_and(|o| o.kind == ObjectKind::Query);
+        let is_local_file_object = selected_object(cx)
+            .is_some_and(|o| matches!(o.kind, ObjectKind::Query | ObjectKind::Backup));
         let in_query = Workspace::global(cx).read(cx).query_context().is_some();
         let page_ok = match self.page {
             Page::General => true,
-            Page::Ddl => has_object && !is_query_object,
+            Page::Ddl => has_object && !is_local_file_object,
             Page::Fields => has_object,
             Page::Preview => is_query_object,
             Page::Snippets | Page::Identifiers => in_query,
-            Page::Used => has_object && !is_query_object,
+            Page::Used => has_object && !is_local_file_object,
             // Users and roles are not navigator objects yet (43 §4).
             Page::Members => false,
         };

@@ -68,6 +68,8 @@ pub enum WorkspaceEvent {
     SelectionChanged,
     /// Saved query files were written, renamed or deleted; lists of them reload
     QueriesChanged,
+    /// Built-in `.ndbak` backup files were created, renamed or deleted; backup lists reload
+    BackupsChanged,
     /// User SQL finished on this connection; cached data and metadata may have changed.
     DatabaseChanged(ConnectionId),
 }
@@ -140,6 +142,10 @@ impl Workspace {
 
     pub fn queries_changed(&mut self, cx: &mut Context<Self>) {
         cx.emit(WorkspaceEvent::QueriesChanged);
+    }
+
+    pub fn backups_changed(&mut self, cx: &mut Context<Self>) {
+        cx.emit(WorkspaceEvent::BackupsChanged);
     }
 
     /// Invalidates consumers of a completed SQL run without changing the current selection.

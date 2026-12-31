@@ -88,9 +88,9 @@ fn category_scope(cx: &App) -> Option<naviduck_model::object::Scope> {
 }
 
 /// A category button is enabled when there is a scope and its dialect supports the category.
-/// Saved queries exist in every scope.
+/// Saved queries and built-in backups exist in every relational scope.
 fn category_enabled(cx: &App, kind: ObjectKind) -> bool {
-    if kind == ObjectKind::Query {
+    if matches!(kind, ObjectKind::Query | ObjectKind::Backup) {
         return category_scope(cx).is_some();
     }
     let Some(scope) = category_scope(cx) else {
@@ -121,7 +121,7 @@ fn register_commands(cx: &mut App) {
         fn() -> Box<dyn Action>,
         fn(&App) -> bool,
     );
-    let commands: [Entry; 5] = [
+    let commands: [Entry; 6] = [
         (
             "objects.tables",
             "kind.table",
@@ -165,6 +165,17 @@ fn register_commands(cx: &mut App) {
                 })
             },
             |cx| category_enabled(cx, ObjectKind::Query),
+        ),
+        (
+            "objects.backups",
+            "kind.backup",
+            "icons/database-backup.svg",
+            || {
+                Box::new(ShowCategory {
+                    kind: "backup".into(),
+                })
+            },
+            |cx| category_enabled(cx, ObjectKind::Backup),
         ),
         (
             "objects.users",

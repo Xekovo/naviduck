@@ -276,7 +276,7 @@ where
 
 /// Formats the table target name used in `INSERT INTO` statements so dumps from one database
 /// can replay cleanly into a different target database.
-fn dump_table_target(scope: &Scope, table: &str, dialect: &dyn Dialect) -> String {
+pub fn dump_table_target(scope: &Scope, table: &str, dialect: &dyn Dialect) -> String {
     if dialect.features().has_schemas {
         dialect.qualified(scope, table)
     } else {
@@ -303,6 +303,7 @@ fn is_handled_dump_kind(kind: ObjectKind) -> bool {
             | ObjectKind::Function
             | ObjectKind::Event
             | ObjectKind::Query
+            | ObjectKind::Backup
     )
 }
 
@@ -919,25 +920,31 @@ async fn dump_single_ddl(
     Ok(Some(deferred))
 }
 
+/// Streams batched `INSERT INTO` SQL statements for `table` via `on_statement`.
+/// Returns the number of rows emitted.
 #[allow(clippy::too_many_arguments)]
-async fn dump_table_data(
+pub async fn generate_table_inserts<F>(
     rel: &mut dyn Relational,
     dialect: &dyn Dialect,
     scope: &Scope,
     table: &str,
-    config: &DumpSqlConfig,
+    batch_rows: u64,
+    extended_insert: bool,
+    max_insert_bytes: usize,
+    override_identity: bool,
     cancel: &AtomicBool,
-    enc: &mut DumpSink<'_>,
-    report: &mut DumpSqlReport,
-    on_event: &mut (dyn FnMut(DumpSqlEvent) + Send),
-) -> Result<(), TransferError> {
+    mut on_statement: F,
+) -> Result<u64, TransferError>
+where
+    F: FnMut(String) -> Result<(), TransferError> + Send,
+{
     let columns = rel.table_columns(scope, table).await.map_err(|err| {
         TransferError::Io(std::io::Error::other(format!(
             "failed to read columns for table {table}: {err}"
         )))
     })?;
     if columns.is_empty() {
-        return Ok(());
+        return Ok(0);
     }
 
     let pk_order: String = columns
@@ -961,13 +968,20 @@ async fn dump_table_data(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    let use_extended = config.extended_insert && dialect.features().supports_extended_insert;
-    let max_stmt_bytes = config.max_insert_bytes.max(1024);
-    let page_limit = config.batch_rows.max(1);
+    let override_clause = if override_identity {
+        dialect
+            .identity_values_override_sql()
+            .map(|s| format!(" {s}"))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let use_extended = extended_insert && dialect.features().supports_extended_insert;
+    let max_stmt_bytes = max_insert_bytes.max(1024);
+    let page_limit = batch_rows.max(1);
 
     let mut offset = 0u64;
     let mut table_rows = 0u64;
-    let mut tx_started = false;
     let mut stmt_buf = String::with_capacity(4096);
     let mut rows_in_stmt = 0usize;
 
@@ -985,15 +999,6 @@ async fn dump_table_data(
             break;
         }
         let fetched = rows.len() as u64;
-
-        if !tx_started {
-            enc.write_str(&format!("-- Data for table: {table}\n"))?;
-            if config.wrap_table_tx {
-                enc.write_str(dialect.begin_transaction())?;
-                enc.write_str(";\n")?;
-                tx_started = true;
-            }
-        }
 
         for row in rows {
             check_cancel(cancel)?;
@@ -1013,25 +1018,27 @@ async fn dump_table_data(
             } else {
                 ""
             };
+            let ov = if prefix_cols.is_empty() {
+                ""
+            } else {
+                override_clause.as_str()
+            };
 
             if !use_extended {
-                enc.write_str("INSERT INTO ")?;
-                enc.write_str(&target)?;
-                enc.write_str(prefix_cols)?;
-                enc.write_str(" VALUES ")?;
-                enc.write_str(&tuple)?;
-                enc.write_str(";\n")?;
+                on_statement(format!(
+                    "INSERT INTO {target}{prefix_cols}{ov} VALUES {tuple};"
+                ))?;
             } else {
                 if rows_in_stmt > 0 && stmt_buf.len() + tuple.len() + 6 > max_stmt_bytes {
-                    stmt_buf.push_str(";\n");
-                    enc.write_str(&stmt_buf)?;
-                    stmt_buf.clear();
+                    stmt_buf.push(';');
+                    on_statement(std::mem::take(&mut stmt_buf))?;
                     rows_in_stmt = 0;
                 }
                 if rows_in_stmt == 0 {
                     stmt_buf.push_str("INSERT INTO ");
                     stmt_buf.push_str(&target);
                     stmt_buf.push_str(prefix_cols);
+                    stmt_buf.push_str(ov);
                     stmt_buf.push_str(" VALUES ");
                 } else {
                     stmt_buf.push_str(",\n  ");
@@ -1041,7 +1048,6 @@ async fn dump_table_data(
             }
 
             table_rows += 1;
-            report.rows_written += 1;
         }
 
         if fetched < page_limit {
@@ -1051,9 +1057,52 @@ async fn dump_table_data(
     }
 
     if rows_in_stmt > 0 {
-        stmt_buf.push_str(";\n");
-        enc.write_str(&stmt_buf)?;
+        stmt_buf.push(';');
+        on_statement(stmt_buf)?;
     }
+
+    Ok(table_rows)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn dump_table_data(
+    rel: &mut dyn Relational,
+    dialect: &dyn Dialect,
+    scope: &Scope,
+    table: &str,
+    config: &DumpSqlConfig,
+    cancel: &AtomicBool,
+    enc: &mut DumpSink<'_>,
+    report: &mut DumpSqlReport,
+    on_event: &mut (dyn FnMut(DumpSqlEvent) + Send),
+) -> Result<(), TransferError> {
+    let mut tx_started = false;
+    let table_rows = generate_table_inserts(
+        rel,
+        dialect,
+        scope,
+        table,
+        config.batch_rows,
+        config.extended_insert,
+        config.max_insert_bytes,
+        false,
+        cancel,
+        |stmt| {
+            if !tx_started {
+                enc.write_str(&format!("-- Data for table: {table}\n"))?;
+                if config.wrap_table_tx {
+                    enc.write_str(dialect.begin_transaction())?;
+                    enc.write_str(";\n")?;
+                    tx_started = true;
+                }
+            }
+            enc.write_str(&stmt)?;
+            enc.write_str("\n")
+        },
+    )
+    .await?;
+
+    report.rows_written += table_rows;
 
     if tx_started {
         enc.write_str("COMMIT;\n\n")?;

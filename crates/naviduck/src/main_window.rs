@@ -18,11 +18,12 @@ use gpui_kit::{
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, DesignField, DesignTable, DumpSqlFile, ExportConnections,
     ExportModelSql, ExportResultSet, ImportConnections, InsertText, NewQuery, NewQueryText,
-    NewTable, OpenConnection, OpenConsole, OpenDefinition, OpenExportWizard, OpenExternalQuery,
-    OpenExternalQueryPath, OpenHistoryLog, OpenImportWizard, OpenKey, OpenObject, OpenQueryDraft,
-    OpenTool, ReverseDatabaseToModel, RunQuery, RunSqlFile, SyncDatabaseToModel,
-    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    NewTable, OpenBackupWindow, OpenConnection, OpenConsole, OpenDefinition, OpenExportWizard,
+    OpenExternalQuery, OpenExternalQueryPath, OpenExtractSqlDialog, OpenHistoryLog,
+    OpenImportWizard, OpenKey, OpenObject, OpenQueryDraft, OpenRestoreWindow, OpenTool,
+    ReverseDatabaseToModel, RunQuery, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase,
+    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
+    ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -689,6 +690,18 @@ impl MainWindow {
 
     /// Opens an object in the object pane, switching to its tab (or its own window) if it is already open.
     fn open_object(&mut self, object: &ObjectRef, window: &mut Window, cx: &mut Context<Self>) {
+        if object.kind == ObjectKind::Backup {
+            let path = naviduck_model::backups::path(&object.scope, &object.name);
+            window.dispatch_action(
+                Box::new(OpenRestoreWindow {
+                    scope: Some(object.scope.clone()),
+                    path: Some(path),
+                    name: Some(object.name.clone()),
+                }),
+                cx,
+            );
+            return;
+        }
         self.open_editor(object, false, window, cx);
     }
 
@@ -1377,6 +1390,18 @@ impl Render for MainWindow {
                     naviduck_transfer::open_structure_sync_window(a.clone(), cx);
                 },
             ))
+            .on_action(cx.listener(|_, a: &OpenBackupWindow, _, cx| {
+                cx.stop_propagation();
+                naviduck_automation::open_backup_window(a.clone(), cx);
+            }))
+            .on_action(cx.listener(|_, a: &OpenRestoreWindow, _, cx| {
+                cx.stop_propagation();
+                naviduck_automation::open_restore_window(a.clone(), cx);
+            }))
+            .on_action(cx.listener(|_, a: &OpenExtractSqlDialog, _, cx| {
+                cx.stop_propagation();
+                naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
+            }))
             .on_action(cx.listener(|_, _: &ExportConnections, window, cx| {
                 naviduck_transfer::open_export_connections_dialog(window, cx);
             }))

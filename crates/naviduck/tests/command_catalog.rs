@@ -32,7 +32,7 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     });
 
     let commands = read_commands(cx);
-    let expected = if cfg!(target_os = "macos") { 158 } else { 157 };
+    let expected = if cfg!(target_os = "macos") { 162 } else { 161 };
     assert_eq!(
         commands.len(),
         expected,
@@ -89,6 +89,9 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         "tools.data_sync",
         "tools.structure_sync",
         "tools.dump_sql_file",
+        "tools.restore_backup",
+        "tools.extract_sql",
+        "file.new_backup",
         "file.run_sql_file",
         "file.import_wizard",
         "file.export_wizard",
@@ -97,6 +100,7 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         "connection.new",
         "connection.close",
         "objects.tables",
+        "objects.backups",
         "objects.users",
     ] {
         assert!(ids.contains(id), "missing command {id}");
