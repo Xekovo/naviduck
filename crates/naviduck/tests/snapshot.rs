@@ -25,9 +25,9 @@ mod macos {
     use naviduck::main_window::MainWindow;
     use naviduck::state::AppState;
     use naviduck_app_state::actions::{
-        NewConnection, NewConnectionOf, OpenBackupWindow, OpenDataDictionary, OpenDataSync,
-        OpenDataTransfer, OpenExtractSqlDialog, OpenObject, OpenRestoreWindow, OpenStructureSync,
-        ReopenConnectionId,
+        NewConnection, NewConnectionOf, OpenBackupWindow, OpenDataDictionary, OpenDataGeneration,
+        OpenDataSync, OpenDataTransfer, OpenExtractSqlDialog, OpenObject, OpenRestoreWindow,
+        OpenStructureSync, ReopenConnectionId,
     };
     use naviduck_app_state::settings::Settings;
     use naviduck_app_state::store::ConnectionStore;
@@ -3551,7 +3551,7 @@ mod macos {
             dispatch(
                 &mut cx,
                 Box::new(OpenExtractSqlDialog {
-                    scope: Some(Scope::new(bk_cid, "main", None)),
+                    scope: Some(Scope::new(bk_cid.clone(), "main", None)),
                     path: Some(bk_ndbak),
                     name: Some("m9_shot".into()),
                 }),
@@ -3572,6 +3572,153 @@ mod macos {
                 cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
                 cx.update_window(ext_win, |_, window, _| window.remove_window())
+                    .unwrap();
+                cx.run_until_parked();
+            }
+
+            // 4. Data Generation 3-step wizard + Options + Order + SQL Preview (light/dark)
+            let prev_dg_wins: Vec<_> = cx.update(|cx| cx.windows());
+            dispatch(
+                &mut cx,
+                Box::new(OpenDataGeneration {
+                    scope: Some(Scope::new(bk_cid, "main", None)),
+                    tables: Vec::new(),
+                }),
+            );
+            cx.run_until_parked();
+            wait(&mut cx, |app| {
+                app.windows().iter().any(|w| !prev_dg_wins.contains(w))
+            });
+            if let Some(dg_win) =
+                cx.update(|cx| cx.windows().into_iter().find(|w| !prev_dg_wins.contains(w)))
+            {
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-step1-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-step1-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Step 1 -> Step 2
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-next-btn", cx);
+                })
+                .unwrap();
+                wait(&mut cx, |app| {
+                    app.windows().into_iter().find(|w| *w == dg_win).is_some()
+                });
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(dg_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("dg-sql-preview").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dg_win, "m9-datagen-step2-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-step2-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                // Options dialog
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-options-btn", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dg_win, "m9-datagen-options-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-options-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-opt-ok", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+
+                // Table Generation Order dialog
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-order-btn", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+                shot_of(&mut cx, dg_win, "m9-datagen-order-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-order-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-order-ok", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+
+                // SQL Preview dialog
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-sql-preview", cx);
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(dg_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("dg-preview-copy").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dg_win, "m9-datagen-sql-preview-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-sql-preview-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-preview-ok", cx);
+                })
+                .unwrap();
+                cx.run_until_parked();
+
+                // Step 2 -> Step 3
+                cx.update_window(dg_win, |_, window, cx| {
+                    window.render_frame(cx);
+                    window.click("dg-next-btn", cx);
+                })
+                .unwrap();
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                while std::time::Instant::now() < deadline {
+                    cx.run_until_parked();
+                    let ready = cx
+                        .update_window(dg_win, |_, window, cx| {
+                            window.render_frame(cx);
+                            window.try_find("dg-regenerate-btn").is_some()
+                        })
+                        .unwrap_or(false);
+                    if ready {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                shot_of(&mut cx, dg_win, "m9-datagen-step3-light.png");
+                cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+                shot_of(&mut cx, dg_win, "m9-datagen-step3-dark.png");
+                cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+                cx.update_window(dg_win, |_, window, _| window.remove_window())
                     .unwrap();
                 cx.run_until_parked();
             }

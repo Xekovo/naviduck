@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Context, ElementId, Entity, IntoElement, ParentElement as _,
-    Render, Styled as _, TestAppContext, Window, WindowBounds, WindowOptions, div, size,
+    AnyWindowHandle, AppContext as _, Context, ElementId, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, Window, WindowBounds,
+    WindowOptions, div, size,
 };
 use naviduck_app_state::settings::Settings;
 use naviduck_app_state::store::ConnectionStore;
@@ -39,6 +40,7 @@ impl Render for Host {
 }
 
 fn open_viewer(cx: &mut TestAppContext, object: ObjectRef) -> AnyWindowHandle {
+    // raw-px: test window size
     // raw-px: test window size
     let test_size = size(gpui_kit::px(900.), gpui_kit::px(500.));
     let options = WindowOptions {
@@ -204,4 +206,151 @@ fn paging_commits_first_and_auto_transaction_still_loads(cx: &mut TestAppContext
         has_rows(cx, second)
     });
     let _ = std::fs::remove_dir_all(&home);
+}
+
+#[gpui_kit::test]
+fn generate_data_toolbar_button_is_enabled_for_table_and_disabled_for_view(
+    cx: &mut TestAppContext,
+) {
+    let home = std::env::temp_dir().join(format!("naviduck-viewer-dg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let file = home.join("viewer_dg.db");
+    sql(
+        &file,
+        "CREATE TABLE items(id INTEGER PRIMARY KEY, title TEXT);
+         CREATE VIEW v_items AS SELECT id, title FROM items;
+         INSERT INTO items VALUES (1, 'one');",
+    );
+    // SAFETY: test-isolated directory.
+    unsafe { std::env::set_var("NAVIDUCK_HOME", &home) };
+
+    let id = cx.update(|cx| {
+        gpui_kit::init(cx);
+        naviduck_app_state::init(cx);
+        naviduck_ui::theme::init(cx);
+        naviduck_session::init(cx);
+        naviduck_grid::init(cx);
+        ConnectionStore::global(cx).update(cx, |s, cx| {
+            s.set_key(Key::random());
+            let mut c = Connection::new("sqlite");
+            c.name = "viewer_dg".into();
+            c.general.file = Some(file.to_string_lossy().into_owned());
+            let id = c.id.clone();
+            s.upsert(c, &[], cx).unwrap();
+            id
+        })
+    });
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        Sessions::global(cx).update(cx, |s, cx| s.open(id.clone(), Secrets::default(), cx))
+    });
+    wait(cx, "the connection to open", |cx| {
+        cx.update(|cx| Sessions::global(cx).read(cx).state(&id).is_open())
+    });
+
+    let dispatched = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let dispatched_c = dispatched.clone();
+
+    let table_obj = ObjectRef {
+        scope: Scope {
+            connection: id.clone(),
+            database: "main".into(),
+            schema: None,
+        },
+        kind: ObjectKind::Table,
+        name: "items".into(),
+    };
+    // raw-px: test window size
+    let test_size = size(gpui_kit::px(900.), gpui_kit::px(500.));
+    let make_options = || WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(gpui_kit::Bounds {
+            origin: Default::default(),
+            size: test_size,
+        })),
+        ..Default::default()
+    };
+    let table_win = naviduck_test_support::open_window(cx, make_options(), move |window, cx| {
+        let viewer = TableViewer::new(table_obj, window, cx);
+        let fh = cx.focus_handle();
+        window.focus(&fh, cx);
+        let slot = dispatched_c.clone();
+        cx.new(|_| ActionHost { viewer, fh, slot })
+    })
+    .0;
+
+    wait(cx, "table rows load", |cx| has_rows(cx, table_win));
+    wait(cx, "generate-data becomes enabled and dispatches", |cx| {
+        cx.update_window(table_win, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("generate-data", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        dispatched.lock().unwrap().is_some()
+    });
+
+    let got = dispatched.lock().unwrap().take();
+    assert_eq!(
+        got,
+        Some(naviduck_app_state::actions::OpenDataGeneration {
+            scope: Some(Scope::new(id.clone(), "main", None)),
+            tables: vec!["items".to_string()],
+        })
+    );
+
+    // View viewer: button must stay disabled and not dispatch
+    let view_obj = ObjectRef {
+        scope: Scope {
+            connection: id,
+            database: "main".into(),
+            schema: None,
+        },
+        kind: ObjectKind::View,
+        name: "v_items".into(),
+    };
+    let dispatched_v = dispatched.clone();
+    let view_win = naviduck_test_support::open_window(cx, make_options(), move |window, cx| {
+        let viewer = TableViewer::new(view_obj, window, cx);
+        let fh = cx.focus_handle();
+        window.focus(&fh, cx);
+        let slot = dispatched_v.clone();
+        cx.new(|_| ActionHost { viewer, fh, slot })
+    })
+    .0;
+    wait(cx, "view rows load", |cx| has_rows(cx, view_win));
+    for _ in 0..10 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cx.update_window(view_win, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("generate-data", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(*dispatched.lock().unwrap(), None);
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+struct ActionHost {
+    viewer: Entity<TableViewer>,
+    fh: gpui_kit::FocusHandle,
+    slot: std::sync::Arc<std::sync::Mutex<Option<naviduck_app_state::actions::OpenDataGeneration>>>,
+}
+
+impl Render for ActionHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let slot = self.slot.clone();
+        div()
+            .size_full()
+            .track_focus(&self.fh)
+            .on_action(
+                move |a: &naviduck_app_state::actions::OpenDataGeneration, _, _| {
+                    *slot.lock().unwrap() = Some(a.clone());
+                },
+            )
+            .child(self.viewer.clone())
+    }
 }

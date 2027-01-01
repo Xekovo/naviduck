@@ -257,6 +257,23 @@ impl TableViewer {
                         this.export_menu(cx).show(event.position(), window, cx);
                     })),
             )
+            .child(
+                button(
+                    "generate-data",
+                    "wand-sparkles",
+                    t!("viewer.generate_data").to_string(),
+                )
+                .disabled(!ready || self.object.kind != ObjectKind::Table)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    window.dispatch_action(
+                        Box::new(naviduck_app_state::actions::OpenDataGeneration {
+                            scope: Some(this.object.scope.clone()),
+                            tables: vec![this.object.name.clone()],
+                        }),
+                        cx,
+                    );
+                })),
+            )
             .child(div().flex_1())
             .child(
                 Button::new("viewer-columns")

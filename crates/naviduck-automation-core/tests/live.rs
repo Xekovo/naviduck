@@ -11,14 +11,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::FutureExt as _;
 use naviduck_automation_core::backup::{BackupConfig, run_backup};
+use naviduck_automation_core::datagen::{
+    DataGenerationConfig, TableGenerationSpec, compute_generation_order, load_table_columns_meta,
+    run_data_generation,
+};
 use naviduck_automation_core::extract_sql::{ExtractSqlConfig, extract_sql_file};
 use naviduck_automation_core::restore::{RestoreConfig, RestoreOptions, run_restore};
 use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{ConnectParams, Driver, connect, runtime};
+use naviduck_model::datagen::{DataGenerationOptions, GeneratorKind, GeneratorLocale};
 use naviduck_model::object::{ObjectKind, Scope};
 use naviduck_mysql::MySqlDriver;
 use naviduck_postgres::PostgresDriver;
 use naviduck_sql::Dialect;
+use naviduck_sqlite::SqliteDriver;
 use naviduck_transfer_core::encoding::TextEncoding;
 
 fn temp_dir(label: &str) -> PathBuf {
@@ -413,6 +419,286 @@ fn live_tridb_backup_restore_and_extract_sql_round_trip() {
 
             dst.database_op("DROP").await;
             src.database_op("DROP").await;
+            if let Err(err) = result {
+                std::panic::resume_unwind(err);
+            }
+        }
+    });
+}
+
+#[test]
+fn sqlite_data_generation_round_trip_fk_autoincrement_generated_and_empty_tables() {
+    let dir = temp_dir("dg-sqlite");
+    let db_path = dir.join("datagen.db");
+    std::fs::File::create(&db_path).unwrap();
+
+    runtime::runtime().block_on(async {
+        let drv: Arc<dyn Driver> = Arc::new(SqliteDriver::default());
+        let dialect = drv.info().dialect.clone().unwrap();
+        let params = ConnectParams {
+            file: Some(db_path.clone()),
+            ..Default::default()
+        };
+        let scope = Scope::new("sqlite-dg", "main", None);
+
+        {
+            let mut s = connect(drv.clone(), params.clone()).await.unwrap();
+            let rel = s.relational().unwrap();
+            rel.execute("PRAGMA foreign_keys = ON").await.unwrap();
+            rel.execute(
+                "CREATE TABLE customers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    avatar BLOB,
+                    tag TEXT GENERATED ALWAYS AS (upper(full_name)) STORED
+                );
+                CREATE TABLE orders (
+                    order_id INTEGER PRIMARY KEY,
+                    customer_id INTEGER NOT NULL REFERENCES customers(id),
+                    amount NUMERIC(10, 2) NOT NULL,
+                    created_date TEXT NOT NULL
+                );",
+            )
+            .await
+            .unwrap();
+            s.close().await.unwrap();
+        }
+
+        // Load metadata via shared session
+        let (cust_cols, order_cols) = {
+            let mut s = connect(drv.clone(), params.clone()).await.unwrap();
+            let rel = s.relational().unwrap();
+            let c = load_table_columns_meta(rel, dialect.as_ref(), &scope, "customers")
+                .await
+                .unwrap();
+            let o = load_table_columns_meta(rel, dialect.as_ref(), &scope, "orders")
+                .await
+                .unwrap();
+            s.close().await.unwrap();
+            (c, o)
+        };
+
+        // AUTOINCREMENT and GENERATED ALWAYS default to excluded
+        assert!(
+            !cust_cols
+                .iter()
+                .find(|c| c.name == "id")
+                .unwrap()
+                .default_included()
+        );
+        assert!(
+            !cust_cols
+                .iter()
+                .find(|c| c.name == "tag")
+                .unwrap()
+                .default_included()
+        );
+        assert!(
+            cust_cols
+                .iter()
+                .find(|c| c.name == "email")
+                .unwrap()
+                .default_included()
+        );
+
+        let mut cust_spec = TableGenerationSpec::from_metadata("customers".into(), cust_cols);
+        cust_spec.number_of_rows = 15;
+        cust_spec.seed = Some(101);
+        for col in &mut cust_spec.columns {
+            if col.meta.name == "full_name" {
+                col.config.locale = GeneratorLocale::ZhCn;
+            }
+        }
+
+        let mut order_spec = TableGenerationSpec::from_metadata("orders".into(), order_cols);
+        order_spec.number_of_rows = 40;
+        order_spec.seed = Some(202);
+        assert_eq!(
+            order_spec
+                .columns
+                .iter()
+                .find(|c| c.meta.name == "customer_id")
+                .unwrap()
+                .config
+                .kind,
+            GeneratorKind::ForeignKeyLookup
+        );
+
+        // Input order intentionally child-first; compute_generation_order puts customers first.
+        let specs = vec![order_spec.clone(), cust_spec.clone()];
+        let (order, cyclic) = compute_generation_order(&specs);
+        assert!(cyclic.is_empty());
+        assert_eq!(order, vec!["customers".to_string(), "orders".to_string()]);
+
+        let s1: SharedSession = Arc::new(tokio::sync::Mutex::new(Some(
+            connect(drv.clone(), params.clone()).await.unwrap(),
+        )));
+        let report1 = run_data_generation(
+            s1,
+            dialect.clone(),
+            DataGenerationConfig {
+                scope: scope.clone(),
+                tables: specs.clone(),
+                table_order: order.clone(),
+                options: DataGenerationOptions::default(),
+                fallback_seed: 1,
+            },
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(None)),
+            |_| {},
+        )
+        .await;
+        assert_eq!(report1.fatal_error, None);
+        assert_eq!(report1.objects_done, 2);
+        assert_eq!(report1.transferred_rows, 55);
+
+        // Second run with empty_tables = true must clear child before parent and repopulate cleanly
+        let s2: SharedSession = Arc::new(tokio::sync::Mutex::new(Some(
+            connect(drv.clone(), params.clone()).await.unwrap(),
+        )));
+        let report2 = run_data_generation(
+            s2,
+            dialect.clone(),
+            DataGenerationConfig {
+                scope: scope.clone(),
+                tables: specs,
+                table_order: order,
+                options: DataGenerationOptions {
+                    empty_tables: true,
+                    ..Default::default()
+                },
+                fallback_seed: 2,
+            },
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(None)),
+            |_| {},
+        )
+        .await;
+        assert_eq!(report2.fatal_error, None);
+        assert_eq!(report2.transferred_rows, 55);
+
+        let mut verify = connect(drv, params).await.unwrap();
+        let rel = verify.relational().unwrap();
+        let c_cnt = rel.execute("SELECT COUNT(*) FROM customers").await.unwrap();
+        assert_eq!(c_cnt[0].rows[0][0].as_deref(), Some("15"));
+        let o_cnt = rel.execute("SELECT COUNT(*) FROM orders").await.unwrap();
+        assert_eq!(o_cnt[0].rows[0][0].as_deref(), Some("40"));
+        let fk_chk = rel.execute("PRAGMA foreign_key_check").await.unwrap();
+        assert!(fk_chk.is_empty() || fk_chk[0].rows.is_empty());
+        verify.close().await.unwrap();
+    });
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn live_tridb_data_generation_round_trip() {
+    if std::env::var("NAVIDUCK_LIVE").as_deref() != Ok("1") {
+        return;
+    }
+
+    runtime::runtime().block_on(async {
+        for (name, db, _) in open_live_databases().await {
+            db.database_op("CREATE").await;
+            let result = std::panic::AssertUnwindSafe(async {
+                let ddl = if name == "postgres" {
+                    "CREATE TABLE public.dg_users (
+                        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        email VARCHAR(120) NOT NULL,
+                        name VARCHAR(80) NOT NULL,
+                        raw_blob BYTEA,
+                        joined DATE NOT NULL
+                    );
+                    CREATE TABLE public.dg_orders (
+                        id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        user_id INTEGER NOT NULL REFERENCES public.dg_users(id),
+                        amount NUMERIC(10, 2) NOT NULL,
+                        created_at TIMESTAMP NOT NULL
+                    );"
+                } else {
+                    "CREATE TABLE dg_users (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        email VARCHAR(120) NOT NULL,
+                        name VARCHAR(80) NOT NULL,
+                        status ENUM('active', 'pending') NOT NULL,
+                        raw_blob BLOB,
+                        joined DATE NOT NULL
+                    );
+                    CREATE TABLE dg_orders (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        user_id INT NOT NULL,
+                        amount DECIMAL(10, 2) NOT NULL,
+                        created_at DATETIME NOT NULL,
+                        CONSTRAINT fk_dg_orders_user FOREIGN KEY (user_id) REFERENCES dg_users(id)
+                    );"
+                };
+                db.exec(ddl).await;
+
+                let (u_cols, o_cols) = {
+                    let s = db.session().await;
+                    let scope = db.scope.clone();
+                    let d = db.dialect.clone();
+                    sessions::run_on(s.clone(), move |rel| {
+                        async move {
+                            let uc = load_table_columns_meta(rel, d.as_ref(), &scope, "dg_users")
+                                .await
+                                .map_err(naviduck_db::DbError::msg)?;
+                            let oc = load_table_columns_meta(rel, d.as_ref(), &scope, "dg_orders")
+                                .await
+                                .map_err(naviduck_db::DbError::msg)?;
+                            Ok((uc, oc))
+                        }
+                        .boxed()
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap()
+                };
+
+                let mut u_spec = TableGenerationSpec::from_metadata("dg_users".into(), u_cols);
+                u_spec.number_of_rows = 12;
+                let mut o_spec = TableGenerationSpec::from_metadata("dg_orders".into(), o_cols);
+                o_spec.number_of_rows = 24;
+
+                let specs = vec![o_spec, u_spec];
+                let (order, _) = compute_generation_order(&specs);
+                assert_eq!(order, vec!["dg_users".to_string(), "dg_orders".to_string()]);
+
+                let rep = run_data_generation(
+                    db.session().await,
+                    db.dialect.clone(),
+                    DataGenerationConfig {
+                        scope: db.scope.clone(),
+                        tables: specs,
+                        table_order: order,
+                        options: DataGenerationOptions {
+                            empty_tables: true,
+                            use_transaction: true,
+                            continue_on_error: true,
+                            ..Default::default()
+                        },
+                        fallback_seed: 99,
+                    },
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(std::sync::Mutex::new(None)),
+                    |_| {},
+                )
+                .await;
+                assert_eq!(rep.fatal_error, None, "{name} datagen error");
+                assert_eq!(rep.transferred_rows, 36, "{name} row count");
+
+                let rows = if name == "postgres" {
+                    db.query("SELECT COUNT(*) FROM public.dg_orders").await
+                } else {
+                    db.query("SELECT COUNT(*) FROM dg_orders").await
+                };
+                assert_eq!(rows[0][0].as_deref(), Some("24"));
+            })
+            .catch_unwind()
+            .await;
+
+            db.database_op("DROP").await;
             if let Err(err) = result {
                 std::panic::resume_unwind(err);
             }

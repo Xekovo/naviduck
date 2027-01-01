@@ -589,6 +589,10 @@ pub fn register_app_actions(cx: &mut App) {
             naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
         },
     );
+    cx.on_action(|a: &naviduck_app_state::actions::OpenDataGeneration, cx| {
+        cx.stop_propagation();
+        naviduck_automation::open_data_generation_window(a.clone(), cx);
+    });
 }
 
 /// Dock icon for `cargo run`. A bundled `.app` gets `naviduck.icns` from

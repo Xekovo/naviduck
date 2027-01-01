@@ -3,8 +3,10 @@
 //! - Built-in database backup (`F-AUTO-001`)
 //! - Database restore (`F-AUTO-002`)
 //! - Offline SQL extraction (`F-QRY-017`)
+//! - Data Generation (`F-TOOL-006`)
 
 pub mod backup;
+pub mod datagen;
 pub mod error;
 pub mod extract_sql;
 pub mod ndbak;

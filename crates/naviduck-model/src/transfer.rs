@@ -1197,6 +1197,10 @@ pub enum TransferProfile {
         version: u32,
         data: BackupProfileData,
     },
+    DataGeneration {
+        version: u32,
+        data: crate::datagen::DataGenerationProfileData,
+    },
 }
 
 impl TransferProfile {
@@ -1210,7 +1214,8 @@ impl TransferProfile {
             | Self::DataSync { version, .. }
             | Self::StructureSync { version, .. }
             | Self::DataDictionary { version, .. }
-            | Self::Backup { version, .. } => *version,
+            | Self::Backup { version, .. }
+            | Self::DataGeneration { version, .. } => *version,
         }
     }
 }

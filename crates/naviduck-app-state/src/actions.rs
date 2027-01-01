@@ -491,3 +491,11 @@ pub struct OpenExtractSqlDialog {
 }
 
 gpui_kit::actions!(automation, [RevealBackup]);
+
+/// Opens the 3-step Data Generation wizard (`F-TOOL-006`, `F-DATA-015`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = automation, no_json)]
+pub struct OpenDataGeneration {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub tables: Vec<String>,
+}

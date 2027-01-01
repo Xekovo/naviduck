@@ -387,8 +387,8 @@ GPUI 应用状态与界面层：
 - [x] 提取 SQL（`F-QRY-017`）：完全离线提取完整或选定对象 SQL，原子写入并支持打开查询编辑器/外部编辑器/Finder。
 - [x] 入口：`tb-backup` 工具栏按钮、「文件 > 新建 > 备份…」、导航树/对象选项卡「备份」右键与双击；headless UI + 浅深色截图通过。
 
-**批次 C：数据生成（`F-TOOL-006`、`F-DATA-015`，详见 `91-data-generation.md` §7）**
-- [ ] 见 [91-data-generation.md](91-data-generation.md) §7 验收清单全部通过。
+**批次 C：数据生成（`F-TOOL-006`、`F-DATA-015`，详见 `91-data-generation.md` §5.2）**（[验收记录](../pr/acceptance-m9-batch-c.md)）
+- [x] 见 [91-data-generation.md](91-data-generation.md) §5.2 验收清单（三库 `NAVIDUCK_LIVE=1` 与审计待 CI）。
 
 **批次 D：自动运行与计划（`F-AUTO-004`、`F-AUTO-005`）**
 - [ ] 批处理作业设计器（`AutomationDesignGeneralModule`）与作业列表管理：9 类任务添加/删除/重排/拖动/启用禁用/配置文件缺失校验、`Attach to Email` 勾选、保存/另存为/立即运行/停止。

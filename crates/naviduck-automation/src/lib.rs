@@ -9,11 +9,15 @@ mod ui;
 use std::sync::Arc;
 
 use gpui_kit::{Action, App, Global, Window};
-use naviduck_app_state::actions::{OpenBackupWindow, OpenExtractSqlDialog, OpenRestoreWindow};
+use naviduck_app_state::actions::{
+    OpenBackupWindow, OpenDataGeneration, OpenExtractSqlDialog, OpenRestoreWindow,
+};
 use naviduck_automation_core::AutomationError;
 use rust_i18n::t;
 
-pub use ui::{open_backup_window, open_extract_sql_dialog, open_restore_window};
+pub use ui::{
+    open_backup_window, open_data_generation_window, open_extract_sql_dialog, open_restore_window,
+};
 
 type ForwardFn = Arc<dyn Fn(Box<dyn Action>, &mut App) + Send + Sync>;
 
@@ -53,6 +57,10 @@ pub fn handle_open_restore(action: &OpenRestoreWindow, cx: &mut App) {
 
 pub fn handle_open_extract_sql(action: &OpenExtractSqlDialog, _window: &mut Window, cx: &mut App) {
     open_extract_sql_dialog(action.clone(), cx);
+}
+
+pub fn handle_open_data_generation(action: &OpenDataGeneration, cx: &mut App) {
+    open_data_generation_window(action.clone(), cx);
 }
 
 /// Translates structured core errors using literal localization keys in this crate.
