@@ -123,7 +123,12 @@ mod tests {
 
     #[test]
     fn file_url_percent_encodes_spaces_hash_percent_and_cjk() {
-        let url = file_url_from_path(Path::new("/tmp/a b/中文#1%.html"));
-        assert_eq!(url, "file:///tmp/a%20b/%E4%B8%AD%E6%96%87%231%25.html");
+        if cfg!(windows) {
+            let url = file_url_from_path(Path::new(r"C:\tmp\a b\中文#1%.html"));
+            assert_eq!(url, "file:///C:/tmp/a%20b/%E4%B8%AD%E6%96%87%231%25.html");
+        } else {
+            let url = file_url_from_path(Path::new("/tmp/a b/中文#1%.html"));
+            assert_eq!(url, "file:///tmp/a%20b/%E4%B8%AD%E6%96%87%231%25.html");
+        }
     }
 }
