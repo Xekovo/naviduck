@@ -640,16 +640,22 @@ pub fn rebuild_schema_deploy_steps(
         .map(|(i, it)| (it.name.to_ascii_lowercase(), i))
         .collect();
     let mut deferred_fks = Vec::new();
+    let mut deferred_triggers = Vec::new();
     for (idx, it) in ordered_create.iter().enumerate() {
         let stmts = split_deferred_cycle_fks(it, &pos_by_name, idx, dialect, &mut deferred_fks);
         for sql in stmts {
-            steps.push(SchemaDeployStep {
+            let step = SchemaDeployStep {
                 item_key: it.key.clone(),
                 object_name: it.name.clone(),
                 kind: it.kind,
                 op: it.op,
                 sql,
-            });
+            };
+            if is_create_trigger_sql(&step.sql) {
+                deferred_triggers.push(step);
+            } else {
+                steps.push(step);
+            }
         }
     }
     steps.extend(deferred_fks);
@@ -662,7 +668,20 @@ pub fn rebuild_schema_deploy_steps(
         .collect();
     modify_tables.sort_by(|a, b| a.name.cmp(&b.name));
     for it in modify_tables {
-        push_item_steps(it, &mut steps);
+        for sql in &it.statements {
+            let step = SchemaDeployStep {
+                item_key: it.key.clone(),
+                object_name: it.name.clone(),
+                kind: it.kind,
+                op: it.op,
+                sql: sql.clone(),
+            };
+            if is_create_trigger_sql(&step.sql) {
+                deferred_triggers.push(step);
+            } else {
+                steps.push(step);
+            }
+        }
     }
 
     // 4. Create / Modify non-table objects in deterministic kind + name order.
@@ -680,8 +699,21 @@ pub fn rebuild_schema_deploy_steps(
     for it in other_changes {
         push_item_steps(it, &mut steps);
     }
+    steps.extend(deferred_triggers);
 
     steps
+}
+
+fn is_create_trigger_sql(sql: &str) -> bool {
+    let trimmed = sql.trim_start();
+    let upper: String = trimmed
+        .chars()
+        .take(32)
+        .collect::<String>()
+        .to_ascii_uppercase();
+    upper.starts_with("CREATE TRIGGER ")
+        || upper.starts_with("CREATE OR REPLACE TRIGGER ")
+        || upper.starts_with("CREATE CONSTRAINT TRIGGER ")
 }
 
 fn push_item_steps(it: &SchemaDiffItem, out: &mut Vec<SchemaDeployStep>) {
@@ -2128,6 +2160,57 @@ mod tests {
             plan.steps[2].sql,
             "ALTER TABLE `dst`.`a_item` ADD CONSTRAINT item_owner FOREIGN KEY (owner_id) REFERENCES z_owner (id)"
         );
+    }
+
+    #[test]
+    fn table_attached_triggers_run_after_functions() {
+        let d = naviduck_postgres::PostgresDialect;
+        let scope = Scope::new("c", "dst", Some("public".into()));
+        let mut tbl = mk_table(
+            "a_item",
+            &[("id", "integer NOT NULL")],
+            &["PRIMARY KEY (id)"],
+            &d,
+        );
+        tbl.design.triggers = Some(vec![
+            "CREATE TRIGGER inc BEFORE INSERT ON a_item FOR EACH ROW EXECUTE FUNCTION bump();"
+                .into(),
+        ]);
+
+        let src = LiveSchemaSnapshot {
+            database: "src".into(),
+            schema: "public".into(),
+            tables: vec![tbl],
+            objects: vec![LiveDdlObject {
+                kind: SchemaItemKind::Function,
+                name: "bump".into(),
+                match_key: "bump".into(),
+                ddl: "CREATE FUNCTION public.bump() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$".into(),
+                error: None,
+                ambiguous: false,
+                sequence_last_value: None,
+            }],
+        };
+        let tgt = LiveSchemaSnapshot {
+            database: "dst".into(),
+            schema: "public".into(),
+            tables: Vec::new(),
+            objects: Vec::new(),
+        };
+
+        let plan = diff_live_snapshots(
+            &src,
+            &tgt,
+            &scope,
+            &d,
+            &d,
+            &StructureCompareOptions::default(),
+            &[],
+        );
+        assert_eq!(plan.steps.len(), 3, "{:?}", plan.steps);
+        assert!(plan.steps[0].sql.starts_with("CREATE TABLE"));
+        assert!(plan.steps[1].sql.contains("CREATE FUNCTION"));
+        assert!(plan.steps[2].sql.starts_with("CREATE TRIGGER inc"));
     }
 
     #[test]
