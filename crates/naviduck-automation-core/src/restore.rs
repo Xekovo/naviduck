@@ -207,6 +207,11 @@ async fn restore_on_relational(
     let scope = &config.target_scope;
     let opts = &config.options;
 
+    if let Err(err) = sessions::prepare_database(rel, dialect, &scope.database).await {
+        report.fatal_error = Some(err.to_string());
+        return report;
+    }
+
     if let Some(schema) = scope.schema.as_deref().filter(|s| !s.is_empty())
         && let Some(sql) = dialect.set_search_path_sql(schema)
         && let Err(err) = rel.execute(&sql).await

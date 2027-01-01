@@ -37,12 +37,26 @@ fn temp_dir(label: &str) -> PathBuf {
 struct Database {
     driver: Arc<dyn Driver>,
     params: ConnectParams,
+    admin_db: Option<String>,
     dialect: Arc<dyn Dialect>,
     scope: Scope,
     dir: PathBuf,
 }
 
 impl Database {
+    async fn database_op(&self, op: &str) {
+        let mut p = self.params.clone();
+        p.database = self.admin_db.clone();
+        let mut s = connect(self.driver.clone(), p).await.unwrap();
+        let sql = if op.eq_ignore_ascii_case("DROP") {
+            format!("DROP DATABASE IF EXISTS {}", self.scope.database)
+        } else {
+            format!("{op} DATABASE {}", self.scope.database)
+        };
+        s.relational().unwrap().execute(&sql).await.unwrap();
+        s.close().await.unwrap();
+    }
+
     async fn session(&self) -> SharedSession {
         let s = connect(self.driver.clone(), self.params.clone())
             .await
@@ -81,19 +95,27 @@ async fn open_live_databases() -> Vec<(&'static str, Database, Database)> {
     let my_port: u16 = env_or("MYSQL_PORT", "13306").parse().unwrap();
     let ma_port: u16 = env_or("MARIADB_PORT", "13307").parse().unwrap();
     let pg_port: u16 = env_or("PG_PORT", "15432").parse().unwrap();
+    let run_id = format!(
+        "{}_{:x}",
+        std::process::id(),
+        jiff::Timestamp::now().as_nanosecond()
+    );
 
     let mysql_pair = |tag: &'static str, port: u16| {
+        let src_db = format!("nd_m9_{tag}_src_{run_id}");
+        let dst_db = format!("nd_m9_{tag}_dst_{run_id}");
         let src_dir = temp_dir(&format!("{tag}-src"));
         let dst_dir = temp_dir(&format!("{tag}-dst"));
         let p1 = ConnectParams {
             host: "127.0.0.1".into(),
             port,
-            user: "naviduck".into(),
+            user: "root".into(),
             password: Some("naviduck".into()),
-            database: Some("sakila".into()),
+            database: Some(src_db.clone()),
             ..Default::default()
         };
-        let p2 = p1.clone();
+        let mut p2 = p1.clone();
+        p2.database = Some(dst_db.clone());
         let drv: Arc<dyn Driver> = if tag == "mariadb" {
             Arc::new(MySqlDriver::mariadb())
         } else {
@@ -105,30 +127,36 @@ async fn open_live_databases() -> Vec<(&'static str, Database, Database)> {
             Database {
                 driver: drv.clone(),
                 params: p1,
+                admin_db: None,
                 dialect: dialect.clone(),
-                scope: Scope::new(format!("{tag}-src"), "sakila", None),
+                scope: Scope::new(format!("{tag}-src"), src_db, None),
                 dir: src_dir,
             },
             Database {
                 driver: drv,
                 params: p2,
+                admin_db: None,
                 dialect,
-                scope: Scope::new(format!("{tag}-dst"), "sakila", None),
+                scope: Scope::new(format!("{tag}-dst"), dst_db, None),
                 dir: dst_dir,
             },
         )
     };
 
+    let pg_src_db = format!("nd_m9_pg_src_{run_id}");
+    let pg_dst_db = format!("nd_m9_pg_dst_{run_id}");
     let pg_src_dir = temp_dir("pg-src");
     let pg_dst_dir = temp_dir("pg-dst");
     let pg_p1 = ConnectParams {
         host: "127.0.0.1".into(),
         port: pg_port,
-        user: "naviduck".into(),
+        user: "postgres".into(),
         password: Some("naviduck".into()),
-        database: Some("pagila".into()),
+        database: Some(pg_src_db.clone()),
         ..Default::default()
     };
+    let mut pg_p2 = pg_p1.clone();
+    pg_p2.database = Some(pg_dst_db.clone());
     let pg_drv: Arc<dyn Driver> = Arc::new(PostgresDriver::default());
     let pg_dialect = pg_drv.info().dialect.clone().unwrap();
 
@@ -139,16 +167,18 @@ async fn open_live_databases() -> Vec<(&'static str, Database, Database)> {
             "postgres",
             Database {
                 driver: pg_drv.clone(),
-                params: pg_p1.clone(),
+                params: pg_p1,
+                admin_db: Some("postgres".into()),
                 dialect: pg_dialect.clone(),
-                scope: Scope::new("pg-src", "pagila", Some("m9_src".into())),
+                scope: Scope::new("pg-src", pg_src_db, Some("public".into())),
                 dir: pg_src_dir,
             },
             Database {
                 driver: pg_drv,
-                params: pg_p1,
+                params: pg_p2,
+                admin_db: Some("postgres".into()),
                 dialect: pg_dialect,
-                scope: Scope::new("pg-dst", "pagila", Some("m9_dst".into())),
+                scope: Scope::new("pg-dst", pg_dst_db, Some("public".into())),
                 dir: pg_dst_dir,
             },
         ),
@@ -218,174 +248,174 @@ fn live_tridb_backup_restore_and_extract_sql_round_trip() {
 
     runtime::runtime().block_on(async {
         for (name, src, dst) in open_live_databases().await {
-            let ndbak = src.dir.join(format!("{name}.ndbak"));
-            let sql_out = src.dir.join(format!("{name}.sql"));
+            src.database_op("CREATE").await;
+            dst.database_op("CREATE").await;
 
-            if name == "postgres" {
-                src.exec("DROP SCHEMA IF EXISTS m9_src CASCADE; CREATE SCHEMA m9_src;")
-                    .await;
-                dst.exec("DROP SCHEMA IF EXISTS m9_dst CASCADE; CREATE SCHEMA m9_dst;")
-                    .await;
-                src.exec("CREATE SEQUENCE m9_src.item_seq START 100;").await;
-                src.exec(
-                    "CREATE TABLE m9_src.m9_items (
-                        id INT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
-                        label TEXT NOT NULL,
-                        raw_blob BYTEA
-                    );",
-                )
-                .await;
-                src.exec(
-                    "INSERT INTO m9_src.m9_items (id, label, raw_blob) OVERRIDING SYSTEM VALUE VALUES
-                     (1, '中文测试', E'\\\\xDEADBEEF'::bytea);",
-                )
-                .await;
-                src.exec(
-                    "CREATE VIEW m9_src.m9_v_items AS SELECT id, label FROM m9_src.m9_items;",
-                )
-                .await;
-                src.exec(
-                    "CREATE FUNCTION m9_src.m9_double(n INT) RETURNS INT LANGUAGE SQL AS $$ SELECT n * 2 $$;",
-                )
-                .await;
-            } else {
-                src.exec("DROP VIEW IF EXISTS m9_v_items;").await;
-                src.exec("DROP FUNCTION IF EXISTS m9_double;").await;
-                src.exec("DROP TRIGGER IF EXISTS m9_items_trg;").await;
-                src.exec("DROP TABLE IF EXISTS m9_audit;").await;
-                src.exec("DROP TABLE IF EXISTS m9_items;").await;
-                dst.exec("DROP VIEW IF EXISTS m9_v_items;").await;
-                dst.exec("DROP FUNCTION IF EXISTS m9_double;").await;
-                dst.exec("DROP TRIGGER IF EXISTS m9_items_trg;").await;
-                dst.exec("DROP TABLE IF EXISTS m9_audit;").await;
-                dst.exec("DROP TABLE IF EXISTS m9_items;").await;
+            let result = std::panic::AssertUnwindSafe(async {
+                let ndbak = src.dir.join(format!("{name}.ndbak"));
+                let sql_out = src.dir.join(format!("{name}.sql"));
 
-                src.exec(
-                    "CREATE TABLE m9_items (
-                        id INT PRIMARY KEY,
-                        label VARCHAR(100) NOT NULL,
-                        raw_blob BLOB
-                    );",
-                )
-                .await;
-                src.exec("CREATE TABLE m9_audit (id INT AUTO_INCREMENT PRIMARY KEY, note VARCHAR(100));")
+                if name == "postgres" {
+                    src.exec("CREATE SEQUENCE public.item_seq START 100;").await;
+                    src.exec(
+                        "CREATE TABLE public.m9_items (
+                            id INT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+                            label TEXT NOT NULL,
+                            raw_blob BYTEA
+                        );",
+                    )
                     .await;
-                src.exec(
-                    "CREATE TRIGGER m9_items_trg AFTER INSERT ON m9_items
-                     FOR EACH ROW INSERT INTO m9_audit(note) VALUES (NEW.label);",
-                )
-                .await;
-                src.exec("INSERT INTO m9_items (id, label, raw_blob) VALUES (1, '中文测试', X'DEADBEEF');")
+                    src.exec(
+                        "INSERT INTO public.m9_items (id, label, raw_blob) OVERRIDING SYSTEM VALUE VALUES
+                         (1, '中文测试', decode('DEADBEEF', 'hex'));",
+                    )
                     .await;
-                src.exec("CREATE VIEW m9_v_items AS SELECT id, label FROM m9_items;")
+                    src.exec(
+                        "CREATE VIEW public.m9_v_items AS SELECT id, label FROM public.m9_items;",
+                    )
                     .await;
-                src.exec(
-                    "CREATE FUNCTION m9_double(n INT) RETURNS INT DETERMINISTIC RETURN n * 2;",
-                )
-                .await;
-            }
+                    src.exec(
+                        "CREATE FUNCTION public.m9_double(n INT) RETURNS INT LANGUAGE SQL AS $$ SELECT n * 2 $$;",
+                    )
+                    .await;
+                } else {
+                    src.exec(
+                        "CREATE TABLE m9_items (
+                            id INT PRIMARY KEY,
+                            label VARCHAR(100) NOT NULL,
+                            raw_blob BLOB
+                        );",
+                    )
+                    .await;
+                    src.exec(
+                        "CREATE TABLE m9_audit (id INT AUTO_INCREMENT PRIMARY KEY, note VARCHAR(100));",
+                    )
+                    .await;
+                    src.exec(
+                        "CREATE TRIGGER m9_items_trg AFTER INSERT ON m9_items
+                         FOR EACH ROW INSERT INTO m9_audit(note) VALUES (NEW.label);",
+                    )
+                    .await;
+                    src.exec(
+                        "INSERT INTO m9_items (id, label, raw_blob) VALUES (1, '中文测试', X'DEADBEEF');",
+                    )
+                    .await;
+                    src.exec("CREATE VIEW m9_v_items AS SELECT id, label FROM m9_items;")
+                        .await;
+                    src.exec(
+                        "CREATE FUNCTION m9_double(n INT) RETURNS INT DETERMINISTIC RETURN n * 2;",
+                    )
+                    .await;
+                }
 
-            let mut selected = Vec::new();
-            selected.push(naviduck_model::transfer::BackupObjectKey {
-                kind: ObjectKind::Table,
-                name: "m9_items".into(),
-            });
-            selected.push(naviduck_model::transfer::BackupObjectKey {
-                kind: ObjectKind::View,
-                name: "m9_v_items".into(),
-            });
-            selected.push(naviduck_model::transfer::BackupObjectKey {
-                kind: ObjectKind::Function,
-                name: "m9_double".into(),
-            });
-            if name == "postgres" {
-                selected.push(naviduck_model::transfer::BackupObjectKey {
-                    kind: ObjectKind::Sequence,
-                    name: "item_seq".into(),
-                });
-            } else {
+                let mut selected = Vec::new();
                 selected.push(naviduck_model::transfer::BackupObjectKey {
                     kind: ObjectKind::Table,
-                    name: "m9_audit".into(),
+                    name: "m9_items".into(),
                 });
                 selected.push(naviduck_model::transfer::BackupObjectKey {
-                    kind: ObjectKind::Trigger,
-                    name: "m9_items_trg".into(),
+                    kind: ObjectKind::View,
+                    name: "m9_v_items".into(),
                 });
+                selected.push(naviduck_model::transfer::BackupObjectKey {
+                    kind: ObjectKind::Function,
+                    name: "m9_double".into(),
+                });
+                if name == "postgres" {
+                    selected.push(naviduck_model::transfer::BackupObjectKey {
+                        kind: ObjectKind::Sequence,
+                        name: "item_seq".into(),
+                    });
+                } else {
+                    selected.push(naviduck_model::transfer::BackupObjectKey {
+                        kind: ObjectKind::Table,
+                        name: "m9_audit".into(),
+                    });
+                    selected.push(naviduck_model::transfer::BackupObjectKey {
+                        kind: ObjectKind::Trigger,
+                        name: "m9_items_trg".into(),
+                    });
+                }
+
+                let mut bcfg = BackupConfig::new(src.scope.clone(), ndbak.clone());
+                bcfg.driver = name.into();
+                bcfg.selection = naviduck_model::transfer::BackupSelectionMode::Explicit {
+                    objects: selected,
+                };
+                bcfg.single_transaction = src.dialect.features().supports_single_tx_snapshot;
+                bcfg.compress = true;
+                bcfg.password = Some("live-pw".into());
+
+                let brep = run_backup(
+                    src.session().await,
+                    src.dialect.clone(),
+                    bcfg,
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(std::sync::Mutex::new(None)),
+                    |_| {},
+                )
+                .await;
+                assert_eq!(brep.fatal_error, None, "{name} backup error");
+                assert!(!brep.cancelled);
+
+                // Offline extract SQL check
+                let mut only_view = HashSet::new();
+                only_view.insert((ObjectKind::View, "m9_v_items".into()));
+                let erep = extract_sql_file(
+                    &ExtractSqlConfig {
+                        archive_path: ndbak.clone(),
+                        output_path: sql_out.clone(),
+                        password: Some("live-pw".into()),
+                        encoding: TextEncoding::Utf8,
+                        selected_objects: Some(only_view),
+                        dialect: Some(src.dialect.clone()),
+                    },
+                    &AtomicBool::new(false),
+                    |_| {},
+                )
+                .unwrap();
+                assert_eq!(erep.objects_extracted, 1);
+                assert!(std::fs::read_to_string(&sql_out).unwrap().contains("m9_v_items"));
+
+                let rrep = run_restore(
+                    dst.session().await,
+                    dst.dialect.clone(),
+                    RestoreConfig {
+                        archive_path: ndbak.clone(),
+                        password: Some("live-pw".into()),
+                        target_scope: dst.scope.clone(),
+                        selected_objects: None,
+                        options: RestoreOptions::default(),
+                    },
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(std::sync::Mutex::new(None)),
+                    |_| {},
+                )
+                .await;
+                assert_eq!(rrep.fatal_error, None, "{name} restore error");
+
+                let check_rows = if name == "postgres" {
+                    dst.query("SELECT label, encode(raw_blob, 'hex') FROM public.m9_items ORDER BY id")
+                        .await
+                } else {
+                    dst.query("SELECT label, HEX(raw_blob) FROM m9_items ORDER BY id")
+                        .await
+                };
+                assert_eq!(check_rows.len(), 1);
+                assert_eq!(check_rows[0][0].as_deref(), Some("中文测试"));
+                assert_eq!(
+                    check_rows[0][1].as_deref().map(str::to_ascii_uppercase).as_deref(),
+                    Some("DEADBEEF")
+                );
+            })
+            .catch_unwind()
+            .await;
+
+            dst.database_op("DROP").await;
+            src.database_op("DROP").await;
+            if let Err(err) = result {
+                std::panic::resume_unwind(err);
             }
-
-            let mut bcfg = BackupConfig::new(src.scope.clone(), ndbak.clone());
-            bcfg.driver = name.into();
-            bcfg.selection = naviduck_model::transfer::BackupSelectionMode::Explicit {
-                objects: selected,
-            };
-            bcfg.single_transaction = src.dialect.features().supports_single_tx_snapshot;
-            bcfg.compress = true;
-            bcfg.password = Some("live-pw".into());
-
-            let brep = run_backup(
-                src.session().await,
-                src.dialect.clone(),
-                bcfg,
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(std::sync::Mutex::new(None)),
-                |_| {},
-            )
-            .await;
-            assert_eq!(brep.fatal_error, None, "{name} backup error");
-            assert!(!brep.cancelled);
-
-            // Offline extract SQL check
-            let mut only_view = HashSet::new();
-            only_view.insert((ObjectKind::View, "m9_v_items".into()));
-            let erep = extract_sql_file(
-                &ExtractSqlConfig {
-                    archive_path: ndbak.clone(),
-                    output_path: sql_out.clone(),
-                    password: Some("live-pw".into()),
-                    encoding: TextEncoding::Utf8,
-                    selected_objects: Some(only_view),
-                    dialect: Some(src.dialect.clone()),
-                },
-                &AtomicBool::new(false),
-                |_| {},
-            )
-            .unwrap();
-            assert_eq!(erep.objects_extracted, 1);
-            assert!(std::fs::read_to_string(&sql_out).unwrap().contains("m9_v_items"));
-
-            // Restore into destination (MySQL reuses same sakila schema after drop; PG restores
-            // when target schema matches or verifies restore DDL/data round trip)
-            let rrep = run_restore(
-                dst.session().await,
-                dst.dialect.clone(),
-                RestoreConfig {
-                    archive_path: ndbak.clone(),
-                    password: Some("live-pw".into()),
-                    target_scope: src.scope.clone(),
-                    selected_objects: None,
-                    options: RestoreOptions::default(),
-                },
-                Arc::new(AtomicBool::new(false)),
-                Arc::new(std::sync::Mutex::new(None)),
-                |_| {},
-            )
-            .await;
-            assert_eq!(rrep.fatal_error, None, "{name} restore error");
-
-            let check_rows = if name == "postgres" {
-                src.query("SELECT label, encode(raw_blob, 'hex') FROM m9_src.m9_items ORDER BY id")
-                    .await
-            } else {
-                dst.query("SELECT label, HEX(raw_blob) FROM m9_items ORDER BY id")
-                    .await
-            };
-            assert_eq!(check_rows.len(), 1);
-            assert_eq!(check_rows[0][0].as_deref(), Some("中文测试"));
-            assert_eq!(
-                check_rows[0][1].as_deref().map(str::to_ascii_uppercase).as_deref(),
-                Some("DEADBEEF")
-            );
         }
     });
 }

@@ -289,8 +289,8 @@ fn backup_restore_and_extract_sql_windows_round_trip_sqlite(cx: &mut TestAppCont
     wait(cx, "backup archive written", |cx| {
         cx.run_until_parked();
         backups::path(&src_scope, "nightly_test").exists()
+            && *backups_changed_hits.lock().unwrap() >= 1
     });
-    assert!(*backups_changed_hits.lock().unwrap() >= 1);
 
     let ndbak_path = backups::path(&src_scope, "nightly_test");
     cx.update_window(backup_win, |_, window, _| window.remove_window())

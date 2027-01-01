@@ -246,6 +246,11 @@ async fn backup_on_relational(
         }
     };
 
+    if let Err(err) = sessions::prepare_database(rel, dialect, &config.scope.database).await {
+        report.fatal_error = Some(err.to_string());
+        return report;
+    }
+
     if let Some(schema) = config.scope.schema.as_deref().filter(|s| !s.is_empty())
         && let Some(sql) = dialect.set_search_path_sql(schema)
         && let Err(err) = rel.execute(&sql).await
