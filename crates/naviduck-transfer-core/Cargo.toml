@@ -1,0 +1,39 @@
+[package]
+name = "naviduck-transfer-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Non-GPUI data import, export, SQL script runner, transfer, sync and dictionary pipelines."
+
+[dependencies]
+naviduck-model.workspace = true
+naviduck-db.workspace = true
+naviduck-sql = { path = "../naviduck-sql" }
+naviduck-schema = { path = "../naviduck-schema" }
+naviduck-util.workspace = true
+thiserror.workspace = true
+futures.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+encoding_rs = "0.8"
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+hex.workspace = true
+base64 = "0.22"
+quick-xml = "0.42"
+aes = "0.9"
+blowfish = "0.10"
+cipher = "0.5"
+sha1 = "0.10"
+calamine = { version = "0.39", default-features = false }
+rust_xlsxwriter = { version = "0.105", default-features = false, features = ["constant_memory"] }
+
+[dev-dependencies]
+naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-mysql = { path = "../naviduck-mysql" }
+naviduck-postgres = { path = "../naviduck-postgres" }
+naviduck-oracle = { path = "../naviduck-oracle" }
+tempfile = "3"

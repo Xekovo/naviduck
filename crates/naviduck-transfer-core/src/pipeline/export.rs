@@ -9,13 +9,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, Relational};
 use naviduck_model::object::Scope;
 use naviduck_model::transfer::{
     ExportColumn, ExportColumnKind, ExportObjectKind, ExportSourceObject, ExportValue,
     TransferError,
 };
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 use naviduck_util::sql_type::{TypeKind, type_kind};
 use tokio::sync::Notify;

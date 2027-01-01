@@ -625,16 +625,34 @@ pub fn rebuild_schema_deploy_steps(
         push_item_steps(it, &mut steps);
     }
 
-    // 2. Create tables in FK topological order (parents before children).
+    // 2. Create tables in FK topological order (parents before children), breaking any
+    //    FK cycle by deferring forward-referencing FKs to ALTER TABLE ... ADD after creation.
     let mut create_tables: Vec<&SchemaDiffItem> = selected
         .iter()
         .copied()
         .filter(|it| it.op == SchemaDiffOp::Create && it.kind == SchemaItemKind::Table)
         .collect();
     create_tables.sort_by(|a, b| a.name.cmp(&b.name));
-    for it in order_tables_by_fk(&create_tables, dialect, false) {
-        push_item_steps(it, &mut steps);
+    let ordered_create = order_tables_by_fk(&create_tables, dialect, false);
+    let pos_by_name: HashMap<String, usize> = ordered_create
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (it.name.to_ascii_lowercase(), i))
+        .collect();
+    let mut deferred_fks = Vec::new();
+    for (idx, it) in ordered_create.iter().enumerate() {
+        let stmts = split_deferred_cycle_fks(it, &pos_by_name, idx, dialect, &mut deferred_fks);
+        for sql in stmts {
+            steps.push(SchemaDeployStep {
+                item_key: it.key.clone(),
+                object_name: it.name.clone(),
+                kind: it.kind,
+                op: it.op,
+                sql,
+            });
+        }
     }
+    steps.extend(deferred_fks);
 
     // 3. Modify tables in deterministic order.
     let mut modify_tables: Vec<&SchemaDiffItem> = selected
@@ -676,6 +694,88 @@ fn push_item_steps(it: &SchemaDiffItem, out: &mut Vec<SchemaDeployStep>) {
             sql: sql.clone(),
         });
     }
+}
+
+fn split_deferred_cycle_fks(
+    it: &SchemaDiffItem,
+    pos_by_name: &HashMap<String, usize>,
+    my_idx: usize,
+    dialect: &dyn Dialect,
+    deferred_alters: &mut Vec<SchemaDeployStep>,
+) -> Vec<String> {
+    if dialect.features().rebuilds_tables || it.statements.is_empty() {
+        return it.statements.clone();
+    }
+    let Some(src) = it.source_table.as_ref() else {
+        return it.statements.clone();
+    };
+    let to_defer: Vec<String> = src
+        .design
+        .constraints
+        .iter()
+        .filter(|c| {
+            parse_entry(c, dialect).is_some_and(|entry| {
+                entry.kind == EntryKind::ForeignKey
+                    && pos_by_name
+                        .get(&entry.reference_table.to_ascii_lowercase())
+                        .is_some_and(|&rp| rp > my_idx)
+            })
+        })
+        .map(|c| c.trim().to_string())
+        .collect();
+    if to_defer.is_empty() {
+        return it.statements.clone();
+    }
+
+    let stmt0 = &it.statements[0];
+    let Some(open_idx) = stmt0.find(" (\n") else {
+        return it.statements.clone();
+    };
+    let header = &stmt0[..open_idx];
+    let Some(qualified_table) = header
+        .strip_prefix("CREATE UNLOGGED TABLE ")
+        .or_else(|| header.strip_prefix("CREATE TABLE "))
+    else {
+        return it.statements.clone();
+    };
+    let body_start = open_idx + 3;
+    let Some(rel_close) = stmt0[body_start..].rfind("\n)") else {
+        return it.statements.clone();
+    };
+    let body_end = body_start + rel_close;
+    let body = &stmt0[body_start..body_end];
+    let suffix = &stmt0[body_end..];
+    let Some(first) = body.strip_prefix("  ") else {
+        return it.statements.clone();
+    };
+
+    let mut kept_parts = Vec::new();
+    let mut actually_deferred = Vec::new();
+    for part in first.split(",\n  ") {
+        let trimmed = part.trim();
+        if to_defer.iter().any(|d| d == trimmed) {
+            actually_deferred.push(trimmed.to_string());
+        } else {
+            kept_parts.push(part);
+        }
+    }
+    if actually_deferred.is_empty() || kept_parts.is_empty() {
+        return it.statements.clone();
+    }
+
+    for fk in actually_deferred {
+        deferred_alters.push(SchemaDeployStep {
+            item_key: it.key.clone(),
+            object_name: it.name.clone(),
+            kind: it.kind,
+            op: it.op,
+            sql: format!("ALTER TABLE {qualified_table} ADD {fk}"),
+        });
+    }
+
+    let mut out = it.statements.clone();
+    out[0] = format!("{header} (\n  {}{suffix}", kept_parts.join(",\n  "));
+    out
 }
 
 fn order_tables_by_fk<'a>(
@@ -1968,6 +2068,66 @@ mod tests {
             .map(|s| s.object_name.as_str())
             .collect();
         assert_eq!(dropped_names, vec!["orders", "users"]);
+    }
+
+    #[test]
+    fn mutual_fk_cycle_defers_forward_foreign_key_until_both_tables_exist() {
+        let d = naviduck_mysql::MysqlDialect;
+        let scope = Scope::new("c", "dst", None);
+        let a_item = mk_table(
+            "a_item",
+            &[("id", "int NOT NULL"), ("owner_id", "int")],
+            &[
+                "PRIMARY KEY (id)",
+                "CONSTRAINT item_owner FOREIGN KEY (owner_id) REFERENCES z_owner (id)",
+            ],
+            &d,
+        );
+        let z_owner = mk_table(
+            "z_owner",
+            &[("id", "int NOT NULL"), ("item_id", "int")],
+            &[
+                "PRIMARY KEY (id)",
+                "CONSTRAINT owner_item FOREIGN KEY (item_id) REFERENCES a_item (id)",
+            ],
+            &d,
+        );
+
+        let src = LiveSchemaSnapshot {
+            database: "src".into(),
+            schema: String::new(),
+            tables: vec![a_item, z_owner],
+            objects: Vec::new(),
+        };
+        let tgt = LiveSchemaSnapshot {
+            database: "dst".into(),
+            schema: String::new(),
+            tables: Vec::new(),
+            objects: Vec::new(),
+        };
+
+        let plan = diff_live_snapshots(
+            &src,
+            &tgt,
+            &scope,
+            &d,
+            &d,
+            &StructureCompareOptions::default(),
+            &[],
+        );
+        assert_eq!(plan.steps.len(), 3, "{:?}", plan.steps);
+        assert!(plan.steps[0].sql.starts_with("CREATE TABLE `dst`.`a_item`"));
+        assert!(!plan.steps[0].sql.contains("item_owner"));
+        assert!(
+            plan.steps[1]
+                .sql
+                .starts_with("CREATE TABLE `dst`.`z_owner`")
+        );
+        assert!(plan.steps[1].sql.contains("owner_item"));
+        assert_eq!(
+            plan.steps[2].sql,
+            "ALTER TABLE `dst`.`a_item` ADD CONSTRAINT item_owner FOREIGN KEY (owner_id) REFERENCES z_owner (id)"
+        );
     }
 
     #[test]

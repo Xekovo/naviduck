@@ -578,6 +578,66 @@ prefs:
   plugins:
     en: Plugins
     zh-CN: 插件
+  environment:
+    en: Environment
+    zh-CN: 环境
+  env_executables:
+    en: Executables
+    zh-CN: 可执行文件
+  env_external_editor:
+    en: External Editor
+    zh-CN: 外部编辑器
+  env_external_editor_hint:
+    en: "Used by Open with External Editor for queries and SQL exports; leave blank to use the system default."
+    zh-CN: 用于查询与导出 SQL 的“使用外部编辑器打开”；留空则使用系统默认应用。
+  env_mysqldump:
+    en: mysqldump Executable Path
+    zh-CN: mysqldump 可执行文件路径
+  env_pg_dump:
+    en: pg_dump Executable Path
+    zh-CN: pg_dump 可执行文件路径
+  env_sqlite3_dylib:
+    en: SQLite3 Dynamic Library Path
+    zh-CN: SQLite3 动态库路径
+  env_sqlplus:
+    en: SQL*Plus Executable Path
+    zh-CN: SQL*Plus 可执行文件路径
+  env_mongosh:
+    en: Mongo Shell Path
+    zh-CN: Mongo Shell 路径
+  env_mongodump:
+    en: MongoDump Executable Path
+    zh-CN: MongoDump 可执行文件路径
+  env_mongorestore:
+    en: MongoRestore Executable Path
+    zh-CN: MongoRestore 可执行文件路径
+  env_mongoimport:
+    en: MongoImport Executable Path
+    zh-CN: MongoImport 可执行文件路径
+  env_mongoexport:
+    en: MongoExport Executable Path
+    zh-CN: MongoExport 可执行文件路径
+  env_oci:
+    en: OCI Environment
+    zh-CN: OCI 环境
+  env_use_bundled_oci:
+    en: Use bundled OCI library
+    zh-CN: 使用捆绑的 OCI 库
+  env_oracle_home:
+    en: ORACLE_HOME
+    zh-CN: ORACLE_HOME
+  env_tns_admin:
+    en: TNS_ADMIN
+    zh-CN: TNS_ADMIN
+  env_clear:
+    en: Clear
+    zh-CN: 清除
+  env_path_valid:
+    en: Exists
+    zh-CN: 存在
+  env_path_missing:
+    en: Missing
+    zh-CN: 未找到
   highlight_limit:
     en: "Disable syntax highlighting and code completion if SQL is larger than:"
     zh-CN: 如果 SQL 大于此值时，禁用语法高亮显示和代码补全：

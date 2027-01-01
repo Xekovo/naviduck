@@ -18,6 +18,7 @@ naviduck-model = { version = "0.0.1", path = "crates/naviduck-model" }
 naviduck-app-state = { version = "0.0.1", path = "crates/naviduck-app-state" }
 naviduck-util = { version = "0.0.1", path = "crates/naviduck-util" }
 naviduck-db = { version = "0.0.1", path = "crates/naviduck-db" }
+naviduck-drivers = { version = "0.0.1", path = "crates/naviduck-drivers" }
 naviduck-connection = { version = "0.0.1", path = "crates/naviduck-connection" }
 naviduck-navigator = { version = "0.0.1", path = "crates/naviduck-navigator" }
 naviduck-grid = { version = "0.0.1", path = "crates/naviduck-grid" }
@@ -28,6 +29,7 @@ naviduck-doc = { version = "0.0.1", path = "crates/naviduck-doc" }
 naviduck-transfer = { version = "0.0.1", path = "crates/naviduck-transfer" }
 naviduck-plugin = { version = "0.0.1", path = "crates/naviduck-plugin" }
 naviduck-er = { version = "0.0.1", path = "crates/naviduck-er" }
+naviduck-transfer-core = { version = "0.0.1", path = "crates/naviduck-transfer-core" }
 
 gpui-kit = { version = "1.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "web-threads"] }
 gpui-shell = { version = "1.0", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
@@ -39,7 +41,7 @@ serde_json = "1"
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
 futures = "0.3"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 jiff = "0.2"
 regex = "1"
 hex = "0.4"

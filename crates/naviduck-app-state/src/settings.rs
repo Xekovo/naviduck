@@ -147,6 +147,113 @@ fn default_show_system_objects() -> bool {
     true
 }
 
+fn default_true() -> bool {
+    true
+}
+
+/// External editor and CLI executable paths configured in Preferences > Environment (`F-PREF-009`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EnvironmentSettings {
+    /// Custom external editor app or binary used by "Open with External Editor".
+    pub external_editor: Option<String>,
+    pub mysqldump_path: Option<String>,
+    pub pg_dump_path: Option<String>,
+    pub sqlite3_dylib_path: Option<String>,
+    pub sqlplus_path: Option<String>,
+    pub mongosh_path: Option<String>,
+    pub mongodump_path: Option<String>,
+    pub mongorestore_path: Option<String>,
+    pub mongoimport_path: Option<String>,
+    pub mongoexport_path: Option<String>,
+    #[serde(default = "default_true")]
+    pub use_bundled_oci: bool,
+    pub oracle_home: Option<String>,
+    pub tns_admin: Option<String>,
+}
+
+impl Default for EnvironmentSettings {
+    fn default() -> Self {
+        Self {
+            external_editor: None,
+            mysqldump_path: None,
+            pg_dump_path: None,
+            sqlite3_dylib_path: None,
+            sqlplus_path: None,
+            mongosh_path: None,
+            mongodump_path: None,
+            mongorestore_path: None,
+            mongoimport_path: None,
+            mongoexport_path: None,
+            use_bundled_oci: true,
+            oracle_home: None,
+            tns_admin: None,
+        }
+    }
+}
+
+/// Result of launching a file via [`open_in_external_editor`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExternalLaunch {
+    UseSystemDefault,
+    LaunchedCustom,
+}
+
+/// Resolves the command and arguments for launching `file` in a user-configured external editor.
+pub fn resolve_external_editor_command(
+    editor_path: &str,
+    file: &std::path::Path,
+) -> Result<(std::path::PathBuf, Vec<String>), String> {
+    let trimmed = editor_path.trim();
+    if trimmed.is_empty() {
+        return Err("External editor path is empty.".to_string());
+    }
+    let expanded = paths::expand_home(trimmed);
+    if !expanded.exists() {
+        return Err(format!(
+            "External editor does not exist: {}",
+            expanded.display()
+        ));
+    }
+    if cfg!(target_os = "macos")
+        && (expanded
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+            || expanded.is_dir())
+    {
+        return Ok((
+            std::path::PathBuf::from("open"),
+            vec![
+                "-a".to_string(),
+                expanded.to_string_lossy().into_owned(),
+                file.to_string_lossy().into_owned(),
+            ],
+        ));
+    }
+    Ok((expanded, vec![file.to_string_lossy().into_owned()]))
+}
+
+/// Launches `file` with the configured external editor when set, or tells the caller to use the
+/// platform default opener.
+pub fn open_in_external_editor(file: &std::path::Path, cx: &App) -> Result<ExternalLaunch, String> {
+    let Some(editor) = Settings::global(cx)
+        .environment
+        .external_editor
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(ExternalLaunch::UseSystemDefault);
+    };
+    let (program, args) = resolve_external_editor_command(editor, file)?;
+    std::process::Command::new(&program)
+        .args(&args)
+        .spawn()
+        .map_err(|err| format!("Failed to launch {}: {err}", program.display()))?;
+    Ok(ExternalLaunch::LaunchedCustom)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -242,6 +349,9 @@ pub struct Settings {
     /// Unix seconds of the last successful update check. A failure leaves this unset.
     pub update_checked_unix: Option<i64>,
 
+    // Environment page (F-PREF-009)
+    pub environment: EnvironmentSettings,
+
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -299,6 +409,7 @@ impl Default for Settings {
             auto_update_check: true,
             update_prerelease: None,
             update_checked_unix: None,
+            environment: EnvironmentSettings::default(),
             extra: Default::default(),
         }
     }
@@ -447,5 +558,49 @@ mod tests {
         assert_eq!(Language::ZhCn.locale(), "zh-CN");
         assert_eq!(Language::En.locale(), "en");
         assert!(system_prefers_chinese("zh_CN.UTF-8"));
+    }
+
+    #[test]
+    fn environment_settings_default_and_resolve_external_editor() {
+        let s: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
+        assert!(s.environment.use_bundled_oci);
+        assert_eq!(s.environment.external_editor, None);
+
+        let dir = std::env::temp_dir().join(format!("naviduck-env-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let editor_bin = dir.join("fake-editor");
+        std::fs::write(&editor_bin, "#!/bin/sh\n").unwrap();
+        let target_sql = dir.join("query.sql");
+
+        let (prog, args) =
+            resolve_external_editor_command(&editor_bin.display().to_string(), &target_sql)
+                .unwrap();
+        assert_eq!(prog, editor_bin);
+        assert_eq!(args, vec![target_sql.to_string_lossy().into_owned()]);
+
+        let missing = dir.join("missing-editor");
+        assert!(
+            resolve_external_editor_command(&missing.display().to_string(), &target_sql).is_err()
+        );
+
+        #[cfg(target_os = "macos")]
+        {
+            let app_bundle = dir.join("TextEdit.app");
+            std::fs::create_dir_all(&app_bundle).unwrap();
+            let (prog, args) =
+                resolve_external_editor_command(&app_bundle.display().to_string(), &target_sql)
+                    .unwrap();
+            assert_eq!(prog, std::path::PathBuf::from("open"));
+            assert_eq!(
+                args,
+                vec![
+                    "-a".to_string(),
+                    app_bundle.to_string_lossy().into_owned(),
+                    target_sql.to_string_lossy().into_owned(),
+                ]
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

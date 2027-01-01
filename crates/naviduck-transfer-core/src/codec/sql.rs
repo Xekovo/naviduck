@@ -4,13 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, ExportColumn, ExportDataset, ExportValue, FormatCapabilities, FormatMeta,
     FormatOptions, SqlInsertOptions, SqlSyntax, TransferError, TransferStats,
 };
-use rust_i18n::t;
 
 use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding};
 
@@ -52,13 +51,9 @@ impl Default for SqlFormat {
     }
 }
 
-impl TransferFormat for SqlFormat {
+impl TransferCodec for SqlFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.sql").to_string().into()
     }
 
     fn export_result_set(
@@ -91,7 +86,7 @@ impl TransferFormat for SqlFormat {
         encoding_label: &str,
         sql_syntax: Option<Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::SqlInsert(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "SQL codec requires SqlInsertOptions".into(),
@@ -164,7 +159,7 @@ impl SqlStreamExporter {
     }
 }
 
-impl StreamExporter for SqlStreamExporter {
+impl PipelineExporter for SqlStreamExporter {
     fn begin_object(&mut self, name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(

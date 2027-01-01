@@ -6,11 +6,13 @@
 
 pub use naviduck_dameng as dameng;
 pub use naviduck_db as db;
+pub use naviduck_drivers as drivers;
 pub use naviduck_model as model;
 pub use naviduck_mongodb as mongodb;
 pub use naviduck_mssql as mssql;
 pub use naviduck_oracle as oracle;
 pub use naviduck_redis as redis;
+pub use naviduck_transfer_core as transfer_core;
 
 #[cfg(test)]
 mod tests {
@@ -96,5 +98,62 @@ mod tests {
         assert!(features.folds_unquoted_upper);
         assert!(!features.transactional_ddl);
         assert!(!features.identity_editable);
+    }
+
+    #[tokio::test]
+    async fn headless_driver_and_transfer_core_round_trip_sqlite() {
+        use std::sync::{Arc, atomic::AtomicBool};
+
+        let dir =
+            std::env::temp_dir().join(format!("naviduck-headless-transfer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("sample.sqlite");
+        let dump_path = dir.join("dump.sql");
+
+        let mut conn = crate::model::connection::Connection::new("sqlite");
+        conn.general.create_new = true;
+        conn.general.file = Some(db_path.to_string_lossy().into_owned());
+        let (driver, session) =
+            crate::drivers::open_shared_session(&conn, Default::default(), None)
+                .await
+                .expect("sqlite opens headlessly");
+        let dialect = driver.info().dialect.clone().unwrap();
+
+        crate::db::run_on(session.clone(), |rel| {
+            Box::pin(async move {
+                rel.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)")
+                    .await?;
+                rel.execute("INSERT INTO items VALUES (1, 'headless')")
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap()
+        .unwrap();
+
+        let cfg = crate::transfer_core::dump::DumpSqlConfig::new(
+            crate::model::object::Scope::new(&conn.id, "main", None),
+            dump_path.clone(),
+            crate::transfer_core::dump::DumpMode::StructureAndData,
+        );
+        let report = crate::transfer_core::dump::dump_sql_file(
+            session.clone(),
+            dialect,
+            cfg,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(None)),
+            |_| {},
+        )
+        .await;
+        assert!(report.fatal_error.is_none(), "{:?}", report.fatal_error);
+        let sql = std::fs::read_to_string(&dump_path).unwrap();
+        assert!(sql.contains("CREATE TABLE") && sql.contains("headless"));
+
+        if let Some(s) = session.lock().await.take() {
+            let _ = s.close().await;
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1,0 +1,24 @@
+[package]
+name = "naviduck-drivers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Non-GPUI built-in database driver registry and headless session opener for naviduck."
+
+[dependencies]
+naviduck-model.workspace = true
+naviduck-db.workspace = true
+naviduck-mysql = { path = "../naviduck-mysql" }
+naviduck-postgres = { path = "../naviduck-postgres" }
+naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-dameng = { path = "../naviduck-dameng" }
+naviduck-oracle = { path = "../naviduck-oracle" }
+naviduck-mssql = { path = "../naviduck-mssql" }
+naviduck-redis = { path = "../naviduck-redis" }
+naviduck-mongodb = { path = "../naviduck-mongodb" }
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

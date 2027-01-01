@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
 use naviduck_db::CancelHandle;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_model::object::Scope;
 use naviduck_model::transfer::{StructureCompareOptions, StructureDeployOptions, TransferError};
 use naviduck_schema::schema_diff::{
@@ -16,7 +17,6 @@ use naviduck_schema::schema_diff::{
     load_live_snapshot, rebuild_schema_deploy_steps,
 };
 use naviduck_schema::table_design;
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 
 use super::data_sync::{CompareStage, MAX_CLIPBOARD_BYTES, MAX_QUERY_EDITOR_STMTS};

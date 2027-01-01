@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt as _;
 use naviduck_db::CancelHandle;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_model::object::Scope;
 use naviduck_model::transfer::TransferError;
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 
 use super::export::PauseController;

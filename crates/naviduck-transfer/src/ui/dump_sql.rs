@@ -859,8 +859,19 @@ impl Render for DumpSqlDialog {
                             Button::new("dump-open-external")
                                 .small()
                                 .label(t!("transfer.dump_sql.open_external").to_string())
-                                .on_click(move |_, _, cx| {
-                                    cx.open_with_system(&for_external);
+                                .on_click(move |_, window, cx| {
+                                    match naviduck_app_state::settings::open_in_external_editor(
+                                        &for_external,
+                                        cx,
+                                    ) {
+                                        Ok(
+                                            naviduck_app_state::settings::ExternalLaunch::LaunchedCustom,
+                                        ) => {}
+                                        Ok(
+                                            naviduck_app_state::settings::ExternalLaunch::UseSystemDefault,
+                                        ) => cx.open_with_system(&for_external),
+                                        Err(err) => window.push_notification(err, cx),
+                                    }
                                 }),
                         )
                         .child(

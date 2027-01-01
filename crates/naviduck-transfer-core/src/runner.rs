@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use futures::FutureExt as _;
+use naviduck_db::session_exec::{self as sessions, SharedSession};
 use naviduck_db::{CancelHandle, DbError, Relational, sql::session_setup};
-use naviduck_session::sessions::{self, SharedSession};
 use naviduck_sql::dialect::Dialect;
 use naviduck_sql::span::{self, SpanKind};
 use naviduck_sql::splitter::{ScriptSplitter, ScriptStatement};

@@ -4,14 +4,13 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, CsvOptions, ExportColumn, ExportDataset, ExportValue, FormatCapabilities,
     FormatMeta, FormatOptions, ImportInspection, ImportSourceInfo, SqlSyntax, TextFieldMode,
     TransferError, TransferStats, TxtOptions,
 };
-use rust_i18n::t;
 
 use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding, stream_decode_file};
 
@@ -72,13 +71,9 @@ fn as_csv_opts(opts: &TxtOptions) -> CsvOptions {
     }
 }
 
-impl TransferFormat for TxtFormat {
+impl TransferCodec for TxtFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.txt").to_string().into()
     }
 
     fn export_result_set(
@@ -109,7 +104,7 @@ impl TransferFormat for TxtFormat {
         encoding_label: &str,
         _sql_syntax: Option<std::sync::Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::Txt(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "TXT codec requires TxtOptions".into(),
@@ -312,7 +307,7 @@ impl FixedWidthStreamExporter {
     }
 }
 
-impl StreamExporter for FixedWidthStreamExporter {
+impl PipelineExporter for FixedWidthStreamExporter {
     fn begin_object(&mut self, _name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(

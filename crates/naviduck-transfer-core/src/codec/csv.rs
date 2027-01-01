@@ -4,14 +4,13 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use gpui_kit::SharedString;
-use naviduck_app_state::registry::{StreamExporter, TransferFormat};
+use crate::codec::TransferCodec;
+use crate::pipeline::PipelineExporter;
 use naviduck_model::transfer::{
     ByteSink, CancelFlag, CsvOptions, ExportColumn, ExportDataset, ExportValue, FormatCapabilities,
     FormatMeta, FormatOptions, ImportInspection, ImportSourceInfo, SqlSyntax, TransferError,
     TransferStats,
 };
-use rust_i18n::t;
 
 use crate::encoding::{EncodedSink, EncodedWriter, TextEncoding, stream_decode_file};
 
@@ -52,13 +51,9 @@ impl Default for CsvFormat {
     }
 }
 
-impl TransferFormat for CsvFormat {
+impl TransferCodec for CsvFormat {
     fn meta(&self) -> &FormatMeta {
         &self.meta
-    }
-
-    fn display_name(&self) -> SharedString {
-        t!("transfer.format.csv").to_string().into()
     }
 
     fn export_result_set(
@@ -86,7 +81,7 @@ impl TransferFormat for CsvFormat {
         encoding_label: &str,
         _sql_syntax: Option<std::sync::Arc<dyn SqlSyntax>>,
         cancel: &CancelFlag,
-    ) -> Result<Box<dyn StreamExporter>, TransferError> {
+    ) -> Result<Box<dyn PipelineExporter>, TransferError> {
         let FormatOptions::Csv(opts) = options else {
             return Err(TransferError::InvalidOption(
                 "CSV codec requires CsvOptions".into(),
@@ -206,7 +201,7 @@ impl DelimitedStreamExporter {
     }
 }
 
-impl StreamExporter for DelimitedStreamExporter {
+impl PipelineExporter for DelimitedStreamExporter {
     fn begin_object(&mut self, _name: &str, columns: &[ExportColumn]) -> Result<(), TransferError> {
         if columns.is_empty() {
             return Err(TransferError::InvalidOption(
