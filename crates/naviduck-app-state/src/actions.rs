@@ -462,3 +462,32 @@ gpui_kit::actions!(
 pub struct ReverseDatabaseToModel {
     pub scope: Option<naviduck_model::object::Scope>,
 }
+
+// Built-in Backup, Restore, and Extract SQL (M9).
+
+/// Opens the built-in Backup window (`F-AUTO-001`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = automation, no_json)]
+pub struct OpenBackupWindow {
+    pub scope: Option<naviduck_model::object::Scope>,
+}
+
+/// Opens the Restore Backup window (`F-AUTO-002`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = automation, no_json)]
+pub struct OpenRestoreWindow {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub path: Option<std::path::PathBuf>,
+    pub name: Option<String>,
+}
+
+/// Opens the offline Extract SQL dialog (`F-QRY-017`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = automation, no_json)]
+pub struct OpenExtractSqlDialog {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub path: Option<std::path::PathBuf>,
+    pub name: Option<String>,
+}
+
+gpui_kit::actions!(automation, [RevealBackup]);

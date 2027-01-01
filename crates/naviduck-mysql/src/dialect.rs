@@ -129,6 +129,8 @@ impl Dialect for MysqlDialect {
             supports_partitions: true,
             supports_multi_statement_batch: true,
             needs_delimiter_for_routines: true,
+            supports_lock_tables: true,
+            supports_single_tx_snapshot: true,
             ..DialectFeatures::default()
         }
     }

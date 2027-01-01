@@ -86,7 +86,7 @@ impl NavigatorPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let renamable = obj.kind == ObjectKind::Query
+        let renamable = matches!(obj.kind, ObjectKind::Query | ObjectKind::Backup)
             || Sessions::global(cx)
                 .read(cx)
                 .dialect(&obj.scope.connection)
@@ -188,6 +188,9 @@ impl NavigatorPanel {
             }
             RenameTarget::Object(o) if o.kind == ObjectKind::Query && o.name != name => {
                 crate::ops::rename_query(o, name, window, cx);
+            }
+            RenameTarget::Object(o) if o.kind == ObjectKind::Backup && o.name != name => {
+                crate::ops::rename_backup(o, name, window, cx);
             }
             RenameTarget::Object(o) if o.name != name => {
                 let sql = Sessions::global(cx)

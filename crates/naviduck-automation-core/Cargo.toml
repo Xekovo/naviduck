@@ -1,0 +1,35 @@
+[package]
+name = "naviduck-automation-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Non-GPUI core for built-in .ndbak backup, restore, and offline SQL extraction."
+
+[dependencies]
+naviduck-model.workspace = true
+naviduck-db.workspace = true
+naviduck-sql = { path = "../naviduck-sql" }
+naviduck-transfer-core.workspace = true
+naviduck-util.workspace = true
+thiserror.workspace = true
+futures.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+uuid.workspace = true
+flate2 = "1.1"
+sha2 = "0.10"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+base64 = "0.22"
+tempfile = "3"
+
+[dev-dependencies]
+naviduck-sqlite = { path = "../naviduck-sqlite" }
+naviduck-mysql = { path = "../naviduck-mysql" }
+naviduck-postgres = { path = "../naviduck-postgres" }
+naviduck-drivers.workspace = true

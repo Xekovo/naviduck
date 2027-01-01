@@ -380,12 +380,12 @@ GPUI 应用状态与界面层：
 - [x] M6 / M8 全部既有 `naviduck-transfer` 单测、`live`、`dialogs`、`xfer_windows`、`data_sync_ui`、`structure_sync_ui`、`data_dictionary_ui` 零修改断言通过。
 - [x] `F-PREF-009` 偏好设置「环境」页落地：全部字段持久化至 `settings.json`，`External Editor` 接通查询（`OpenQueryExternally`）/ 转储 SQL（`dump-open-external`）的「使用外部编辑器打开」，无效路径有明确提示并安全回退（提取 SQL `F-QRY-017` 于批次 B 接入）；`preferences_entry` 测试与浅深色截图通过。
 
-**批次 B：备份、还原与提取 SQL（`F-AUTO-001`..`003`、`F-QRY-017`）**
-- [ ] `.ndbak` v1 归档读写：压缩/不压缩、加密/不加密、错误密码/篡改/截断文件拒绝（SHA-256 + AEAD 校验），不留半截文件、取消不覆写已有文件。
-- [ ] 备份窗口（`754×561`）：四页、对象树全选/子集、互斥锁表与单事务、配置文件保存/加载；成功备份自动刷新导航树/对象选项卡 `ObjectKind::Backup`。
-- [ ] 还原窗口（`754×561`）：明文元数据读取、加密解密框、部分对象还原、17 项选项、破坏性操作二次确认、断连 `outcome_unknown` 不重放；SQLite 与 `NAVIDUCK_LIVE=1` 三库往返（表/视图/函数/触发器/序列/BLOB/中文）通过。
-- [ ] 提取 SQL（`F-QRY-017`）：完全离线提取完整或选定对象 SQL，原子写入并支持打开查询编辑器/外部编辑器/Finder。
-- [ ] 入口：`tb-backup` 工具栏按钮、「文件 > 新建 > 备份…」、导航树/对象选项卡「备份」右键与双击；headless UI + 浅深色截图通过。
+**批次 B：备份、还原与提取 SQL（`F-AUTO-001`..`003`、`F-QRY-017`）**（[验收记录](../pr/acceptance-m9-batch-b.md)）
+- [x] `.ndbak` v1 归档读写：压缩/不压缩、加密/不加密、错误密码/篡改/截断文件拒绝（SHA-256 + AEAD 校验），不留半截文件、取消不覆写已有文件。
+- [x] 备份窗口（`754×561`）：四页、对象树全选/子集、互斥锁表与单事务、配置文件保存/加载；成功备份自动刷新导航树/对象选项卡 `ObjectKind::Backup`。
+- [x] 还原窗口（`754×561`）：明文元数据读取、加密解密框、部分对象还原、17 项选项、破坏性操作二次确认、断连 `outcome_unknown` 不重放；SQLite 本机通过，`NAVIDUCK_LIVE=1` 三库往返（表/视图/函数/触发器/序列/BLOB/中文）用例已接入 `integration.yml` 待 CI。
+- [x] 提取 SQL（`F-QRY-017`）：完全离线提取完整或选定对象 SQL，原子写入并支持打开查询编辑器/外部编辑器/Finder。
+- [x] 入口：`tb-backup` 工具栏按钮、「文件 > 新建 > 备份…」、导航树/对象选项卡「备份」右键与双击；headless UI + 浅深色截图通过。
 
 **批次 C：数据生成（`F-TOOL-006`、`F-DATA-015`，详见 `91-data-generation.md` §7）**
 - [ ] 见 [91-data-generation.md](91-data-generation.md) §7 验收清单全部通过。

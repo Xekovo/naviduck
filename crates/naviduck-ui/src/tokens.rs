@@ -35,6 +35,26 @@ pub mod font {
     pub const LINE_SMALL: Pt = Pt(14.);
 }
 
+/// Built-in backup, restore, extract SQL, automation & data generation windows (90 §7.1).
+pub mod automation {
+    use super::Pt;
+    // nib:BackupWindowController / RestoreWindowController
+    pub const BACKUP_WIDTH: Pt = Pt(754.);
+    pub const BACKUP_HEIGHT: Pt = Pt(561.);
+    // Provisional minimum keeping bottom bar buttons unobscured
+    pub const BACKUP_MIN_WIDTH: Pt = Pt(600.);
+    pub const BACKUP_MIN_HEIGHT: Pt = Pt(460.);
+    pub const BACKUP_FOOTER_HEIGHT: Pt = Pt(64.);
+    // Provisional compact modal aligned with IMPORT_CONN_WIDTH style
+    pub const EXTRACT_WIDTH: Pt = Pt(560.);
+    pub const EXTRACT_HEIGHT: Pt = Pt(440.);
+    pub const EXTRACT_MIN_WIDTH: Pt = Pt(480.);
+    pub const EXTRACT_MIN_HEIGHT: Pt = Pt(380.);
+    // Provisional form control sizing inside Backup / Restore modals
+    pub const COMMENT_HEIGHT: Pt = Pt(140.);
+    pub const PROFILE_LIST_MAX_HEIGHT: Pt = Pt(240.);
+}
+
 pub mod window {
     use super::Pt;
     pub const DEFAULT_WIDTH: Pt = Pt(1240.);

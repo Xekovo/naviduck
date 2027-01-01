@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use naviduck_model::paths::{config_dir, profile_dir_in, write_atomic};
 use naviduck_model::queries::{decode_segment, encode_segment};
 use naviduck_model::transfer::{
-    DataDictionaryWizardProfileData, DataSyncProfileData, DataTransferProfileData,
-    ExportWizardProfileData, ImportWizardProfileData, StructureSyncProfileData, TransferError,
-    TransferProfile,
+    BackupProfileData, DataDictionaryWizardProfileData, DataSyncProfileData,
+    DataTransferProfileData, ExportWizardProfileData, ImportWizardProfileData,
+    StructureSyncProfileData, TransferError, TransferProfile,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +21,7 @@ pub enum ProfileSubdir {
     DataSync,
     StructureSync,
     DataDictionary,
+    Backup,
 }
 
 impl ProfileSubdir {
@@ -32,6 +33,7 @@ impl ProfileSubdir {
             Self::DataSync => "data-sync",
             Self::StructureSync => "structure-sync",
             Self::DataDictionary => "data-dictionary",
+            Self::Backup => "backup",
         }
     }
 }
@@ -216,6 +218,48 @@ pub fn load_export_profile_in(
         TransferProfile::Export { data, .. } => Ok(data),
         _ => Err(TransferError::InvalidOption(
             "profile is not an export configuration".into(),
+        )),
+    }
+}
+
+pub fn save_backup_profile(
+    connection_id: &str,
+    name: &str,
+    data: BackupProfileData,
+) -> Result<PathBuf, TransferError> {
+    save_backup_profile_in(&config_dir(), connection_id, name, data)
+}
+
+pub fn save_backup_profile_in(
+    root: &Path,
+    connection_id: &str,
+    name: &str,
+    data: BackupProfileData,
+) -> Result<PathBuf, TransferError> {
+    let payload = TransferProfile::Backup {
+        version: TransferProfile::CURRENT_VERSION,
+        data,
+    };
+    save_profile_variant_in(root, connection_id, ProfileSubdir::Backup, name, &payload)
+}
+
+pub fn load_backup_profile(
+    connection_id: &str,
+    name: &str,
+) -> Result<BackupProfileData, TransferError> {
+    load_backup_profile_in(&config_dir(), connection_id, name)
+}
+
+pub fn load_backup_profile_in(
+    root: &Path,
+    connection_id: &str,
+    name: &str,
+) -> Result<BackupProfileData, TransferError> {
+    let path = profile_path_in(root, connection_id, ProfileSubdir::Backup, name);
+    match load_profile_from_path_any(&path)? {
+        TransferProfile::Backup { data, .. } => Ok(data),
+        _ => Err(TransferError::InvalidOption(
+            "profile is not a backup configuration".into(),
         )),
     }
 }

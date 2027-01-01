@@ -356,8 +356,10 @@ impl TreeBuilder<'_> {
             kinds.push(ObjectKind::Sequence);
         }
         kinds.push(ObjectKind::Query);
+        kinds.push(ObjectKind::Backup);
         kinds.retain(|kind| {
-            *kind == ObjectKind::Query || dialect.lists_kind(*kind, driver, version)
+            matches!(*kind, ObjectKind::Query | ObjectKind::Backup)
+                || dialect.lists_kind(*kind, driver, version)
         });
         kinds
             .into_iter()

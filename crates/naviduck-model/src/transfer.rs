@@ -1130,6 +1130,41 @@ pub struct DataDictionaryWizardProfileData {
     pub continue_on_error: bool,
 }
 
+/// Qualified database object key inside a backup profile selection.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct BackupObjectKey {
+    pub kind: crate::object::ObjectKind,
+    pub name: String,
+}
+
+/// Which catalog objects are included in a built-in backup profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum BackupSelectionMode {
+    #[default]
+    All,
+    Explicit {
+        objects: Vec<BackupObjectKey>,
+    },
+}
+
+/// Versioned profile payload for built-in backups (`F-AUTO-003`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupProfileData {
+    pub connection_id: String,
+    pub database: String,
+    pub schema: Option<String>,
+    pub comment: String,
+    pub selection: BackupSelectionMode,
+    pub lock_all_tables: bool,
+    pub single_transaction: bool,
+    pub use_specified_file_name: bool,
+    pub file_name: String,
+    pub compress: bool,
+    pub encrypt: bool,
+}
+
 /// Top-level versioned wizard configuration file (`version: 1`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -1158,6 +1193,10 @@ pub enum TransferProfile {
         version: u32,
         data: DataDictionaryWizardProfileData,
     },
+    Backup {
+        version: u32,
+        data: BackupProfileData,
+    },
 }
 
 impl TransferProfile {
@@ -1170,7 +1209,8 @@ impl TransferProfile {
             | Self::DataTransfer { version, .. }
             | Self::DataSync { version, .. }
             | Self::StructureSync { version, .. }
-            | Self::DataDictionary { version, .. } => *version,
+            | Self::DataDictionary { version, .. }
+            | Self::Backup { version, .. } => *version,
         }
     }
 }

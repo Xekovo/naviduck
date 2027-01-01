@@ -12,6 +12,11 @@ use crate::{CancelHandle, DbError, DbResult, Document, KeyValue, Relational, Ses
 /// Closing takes the session out; other holders get `None` afterwards.
 pub type SharedSession = Arc<Mutex<Option<Box<dyn Session>>>>;
 
+/// Wraps a freshly connected session in a [`SharedSession`] handle.
+pub fn shared(session: Box<dyn Session>) -> SharedSession {
+    Arc::new(Mutex::new(Some(session)))
+}
+
 fn closed() -> DbError {
     DbError::coded("naviduck.session_closed", "The database session is closed.")
 }

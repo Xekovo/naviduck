@@ -1,0 +1,413 @@
+_version: 2
+automation:
+  common:
+    close:
+      en: Close
+      zh-CN: 关闭
+    cancel:
+      en: Cancel
+      zh-CN: 取消
+    ok:
+      en: OK
+      zh-CN: 确定
+    stop:
+      en: Stop
+      zh-CN: 停止
+    browse:
+      en: Browse…
+      zh-CN: 浏览…
+    save_profile:
+      en: Save Profile
+      zh-CN: 保存配置文件
+    save_profile_as:
+      en: Save Profile As…
+      zh-CN: 配置文件另存为…
+    load_profile:
+      en: Load Profile…
+      zh-CN: 加载配置文件…
+    profile_name_label:
+      en: Profile Name
+      zh-CN: 配置文件名
+    profile_name_placeholder:
+      en: Enter backup profile name
+      zh-CN: 输入备份配置文件名
+    no_profiles_found:
+      en: No saved backup profiles found.
+      zh-CN: 未找到已保存的备份配置文件。
+    select_profile:
+      en: Select Backup Profile
+      zh-CN: 选择备份配置文件
+    select_all:
+      en: Select All
+      zh-CN: 全选
+    deselect_all:
+      en: Deselect All
+      zh-CN: 取消全选
+    search_objects:
+      en: Filter objects…
+      zh-CN: 搜索对象…
+    empty_objects:
+      en: No matching objects.
+      zh-CN: 没有匹配的对象。
+    row_count:
+      en: "%{count} rows"
+      zh-CN: "%{count} 行"
+    tab_general:
+      en: General
+      zh-CN: 常规
+    tab_objects:
+      en: Object Selection
+      zh-CN: 对象选择
+    tab_advanced:
+      en: Advanced
+      zh-CN: 高级
+    tab_log:
+      en: Message Log
+      zh-CN: 消息日志
+    busy_close_title:
+      en: Operation in Progress
+      zh-CN: 操作正在进行
+    busy_close_desc:
+      en: An operation is currently running. Stop it and close the window?
+      zh-CN: 当前仍有任务正在运行，是否停止并关闭窗口？
+    busy_close_confirm:
+      en: Stop and Close
+      zh-CN: 停止并关闭
+    unlock_title:
+      en: Decrypt Backup
+      zh-CN: 解密备份
+    unlock_desc:
+      en: This backup archive is encrypted. Enter its password to read its contents.
+      zh-CN: 此备份文件已加密，请输入密码以读取内容。
+    password:
+      en: Password
+      zh-CN: 密码
+    confirm_password:
+      en: Confirm Password
+      zh-CN: 确认密码
+    unlock:
+      en: Unlock
+      zh-CN: 解密
+    stats_objects:
+      en: Objects
+      zh-CN: 对象
+    stats_processed:
+      en: Processed
+      zh-CN: 已处理记录
+    stats_transferred:
+      en: Rows
+      zh-CN: 已传输记录
+    stats_errors:
+      en: Errors
+      zh-CN: 错误
+    stats_elapsed:
+      en: Elapsed
+      zh-CN: 用时
+    not_connected:
+      en: Select an open relational connection and database first.
+      zh-CN: 请先选择已打开的关系型连接和数据库。
+  kinds:
+    table:
+      en: Tables
+      zh-CN: 表
+    view:
+      en: Views
+      zh-CN: 视图
+    materialized_view:
+      en: Materialized Views
+      zh-CN: 实体化视图
+    function:
+      en: Functions
+      zh-CN: 函数
+    event:
+      en: Events
+      zh-CN: 事件
+    sequence:
+      en: Sequences
+      zh-CN: 序列
+    type:
+      en: Types
+      zh-CN: 类型
+    domain:
+      en: Domains
+      zh-CN: 域
+    trigger:
+      en: Triggers
+      zh-CN: 触发器
+    index:
+      en: Indexes
+      zh-CN: 索引
+    other:
+      en: Other Objects
+      zh-CN: 其他对象
+  err:
+    password_required:
+      en: This backup archive is encrypted; enter a password to unlock it.
+      zh-CN: 此备份文件已加密，请输入密码。
+    wrong_password:
+      en: Wrong password or corrupted encrypted backup data.
+      zh-CN: 密码错误或加密数据已损坏。
+    checksum_mismatch:
+      en: Archive checksum verification failed; the backup file may be corrupted or truncated.
+      zh-CN: 归档校验和失败，备份文件可能已损坏或被截断。
+    truncated:
+      en: The backup archive ended unexpectedly (truncated).
+      zh-CN: 备份文件意外结束（已截断）。
+    outcome_unknown:
+      en: Connection lost before the server confirmed the operation; stopped safely without replaying.
+      zh-CN: 服务器确认结果前连接已断开，为防止重复执行已安全停止。
+  backup:
+    title:
+      en: Backup
+      zh-CN: 备份
+    start:
+      en: Backup
+      zh-CN: 备份
+    connection_name:
+      en: Connection Name
+      zh-CN: 连接名称
+    host:
+      en: Host
+      zh-CN: 主机
+    database:
+      en: Database
+      zh-CN: 数据库
+    schema:
+      en: Schema
+      zh-CN: 模式
+    comment:
+      en: Comment
+      zh-CN: 注释
+    comment_placeholder:
+      en: Optional notes stored in the backup header
+      zh-CN: 可选备注，将写入备份文件头部
+    lock_all_tables:
+      en: Lock all tables
+      zh-CN: 锁定所有表
+    single_transaction:
+      en: Use single transaction (InnoDB only)
+      zh-CN: 使用单一事务（仅适用于 InnoDB）
+    use_specified_file:
+      en: Use specified file name
+      zh-CN: 使用指定的文件名
+    file_name_placeholder:
+      en: e.g. daily_prod or /path/to/backup.ndbak
+      zh-CN: 例如 daily_prod 或 /path/to/backup.ndbak
+    resolved_path_note:
+      en: "Output: %{path}"
+      zh-CN: "输出路径: %{path}"
+    compress:
+      en: Compress backup file (gzip)
+      zh-CN: 压缩备份文件（gzip）
+    encrypt:
+      en: Encrypt backup file
+      zh-CN: 加密备份文件
+    password_empty:
+      en: Enter an encryption password.
+      zh-CN: 请输入加密密码。
+    password_mismatch:
+      en: Passwords do not match.
+      zh-CN: 两次输入的密码不一致。
+    loading_objects:
+      en: Loading database objects…
+      zh-CN: 正在加载数据库对象…
+    no_objects_selected:
+      en: Select at least one object to back up.
+      zh-CN: 请至少选择一个要备份的对象。
+    status_idle:
+      en: Ready to create backup.
+      zh-CN: 准备就绪，可以开始备份。
+    status_running:
+      en: "Backing up %{object} (%{done}/%{total}, %{rows} rows)…"
+      zh-CN: "正在备份 %{object}（%{done}/%{total}，%{rows} 行）…"
+    status_finished:
+      en: "Backup finished: %{objects} objects, %{rows} rows."
+      zh-CN: "备份完成：%{objects} 个对象，%{rows} 行。"
+    status_cancelled:
+      en: Backup cancelled; existing files left untouched.
+      zh-CN: 备份已取消；未改动已有文件。
+    status_failed:
+      en: "Backup failed: %{reason}"
+      zh-CN: "备份失败：%{reason}"
+  restore:
+    title:
+      en: Restore Backup
+      zh-CN: 还原备份
+    start:
+      en: Restore
+      zh-CN: 还原
+    target_connection:
+      en: Target Connection
+      zh-CN: 目标连接
+    connection_name:
+      en: Connection Name
+      zh-CN: 连接名称
+    database:
+      en: Database
+      zh-CN: 数据库
+    schema:
+      en: Schema
+      zh-CN: 模式
+    backup_file:
+      en: Backup File
+      zh-CN: 备份文件
+    backup_version:
+      en: Backup Version
+      zh-CN: 备份版本
+    start_time:
+      en: Start Time
+      zh-CN: 开始时间
+    end_time:
+      en: End Time
+      zh-CN: 结束时间
+    source_database:
+      en: Source Database
+      zh-CN: 源数据库
+    database_type:
+      en: Database Type
+      zh-CN: 数据库类型
+    comment:
+      en: Comment
+      zh-CN: 注释
+    privilege_note:
+      en: "Note: For restoring the backup, you must have Create, Drop and Insert privileges."
+      zh-CN: "注意：要还原备份，你必须拥有 Create、Drop 和 Insert 权限。"
+    locked_banner:
+      en: Encrypted archive metadata loaded. Click Unlock to inspect and restore objects.
+      zh-CN: 已读取加密归档元数据。请点击“解密”输入密码以查看和还原对象。
+    cross_dialect_warn:
+      en: "Source driver (%{source}) differs from target dialect (%{target}); review DDL compatibility carefully."
+      zh-CN: "备份源驱动（%{source}）与目标连接方言（%{target}）不同，请谨慎确认 DDL 兼容性。"
+    continue_on_error:
+      en: Continue on error
+      zh-CN: 遇到错误时继续
+    create_tables:
+      en: Create tables
+      zh-CN: 创建表
+    overwrite_tables:
+      en: Overwrite existing tables
+      zh-CN: 覆盖现有的表
+    create_indexes:
+      en: Create primary keys and indexes
+      zh-CN: 创建主键和索引
+    overwrite_indexes:
+      en: Overwrite existing indexes
+      zh-CN: 覆盖现有的索引
+    create_triggers:
+      en: Create triggers
+      zh-CN: 创建触发器
+    overwrite_triggers:
+      en: Overwrite existing triggers
+      zh-CN: 覆盖现有的触发器
+    create_records:
+      en: Create records
+      zh-CN: 创建记录
+    lock_tables_write:
+      en: Lock tables for write
+      zh-CN: 写入时锁定表
+    use_transaction:
+      en: Use transaction
+      zh-CN: 使用事务
+    empty_table:
+      en: Empty table
+      zh-CN: 清空表
+    extended_insert:
+      en: Use extended insert statements
+      zh-CN: 使用扩展插入语句
+    overwrite_views:
+      en: Overwrite existing views
+      zh-CN: 覆盖现有的视图
+    overwrite_functions:
+      en: Overwrite existing functions
+      zh-CN: 覆盖现有的函数
+    overwrite_events:
+      en: Overwrite existing events
+      zh-CN: 覆盖现有的事件
+    overwrite_sequences:
+      en: Overwrite existing sequences
+      zh-CN: 覆盖现有的序列
+    overwrite_types:
+      en: Overwrite existing types
+      zh-CN: 覆盖现有的类型
+    confirm_overwrite_title:
+      en: Confirm Destructive Restore
+      zh-CN: 确认破坏性还原
+    confirm_overwrite_desc:
+      en: "Restoring into `%{target}` will drop existing tables or empty table rows. Continue?"
+      zh-CN: "还原到“%{target}”将删除已有表或清空表记录，确定继续吗？"
+    confirm_overwrite_ok:
+      en: Restore Backup
+      zh-CN: 还原备份
+    no_archive_selected:
+      en: Choose a valid .ndbak backup file first.
+      zh-CN: 请先选择有效的 .ndbak 备份文件。
+    status_idle:
+      en: Ready to restore backup.
+      zh-CN: 准备就绪，可以开始还原。
+    status_running:
+      en: "Restoring %{object} (%{done}/%{total}, %{stmts} statements, %{errors} errors)…"
+      zh-CN: "正在还原 %{object}（%{done}/%{total}，%{stmts} 条语句，%{errors} 个错误）…"
+    status_finished:
+      en: "Restore completed: %{objects} objects, %{stmts} statements, %{errors} errors."
+      zh-CN: "还原完成：%{objects} 个对象，%{stmts} 条语句，%{errors} 个错误。"
+    status_cancelled:
+      en: Restore cancelled.
+      zh-CN: 还原已取消。
+    status_failed:
+      en: "Restore failed: %{reason}"
+      zh-CN: "还原失败：%{reason}"
+  extract:
+    title:
+      en: Extract SQL
+      zh-CN: 提取 SQL
+    start:
+      en: Extract
+      zh-CN: 提取
+    archive_file:
+      en: Backup File
+      zh-CN: 备份文件
+    output_file:
+      en: Output SQL File
+      zh-CN: 输出 SQL 文件
+    encoding:
+      en: Encoding
+      zh-CN: 编码
+    objects_header:
+      en: Objects in Backup
+      zh-CN: 备份包含的对象
+    confirm_overwrite_title:
+      en: Overwrite Existing File?
+      zh-CN: 覆盖已有文件？
+    confirm_overwrite_desc:
+      en: "`%{path}` already exists. Replace it with extracted SQL?"
+      zh-CN: "“%{path}”已存在，是否使用提取出的 SQL 覆盖？"
+    overwrite:
+      en: Overwrite
+      zh-CN: 覆盖
+    open_query_editor:
+      en: Open in Query Editor
+      zh-CN: 在查询编辑器中打开
+    open_external_editor:
+      en: Open in External Editor
+      zh-CN: 使用外部编辑器打开
+    reveal_finder:
+      en: Show in Finder
+      zh-CN: 在 Finder 中显示
+    external_error_title:
+      en: Cannot Open External Editor
+      zh-CN: 无法打开外部编辑器
+    status_idle:
+      en: Select backup file and destination .sql path.
+      zh-CN: 请选择备份文件与目标 .sql 输出路径。
+    status_running:
+      en: "Extracting %{object} (%{done}/%{total})…"
+      zh-CN: "正在提取 %{object}（%{done}/%{total}）…"
+    status_finished:
+      en: "Extracted %{objects} objects (%{stmts} statements, %{bytes} bytes)."
+      zh-CN: "提取完成：%{objects} 个对象（%{stmts} 条语句，%{bytes} 字节）。"
+    status_cancelled:
+      en: SQL extraction cancelled.
+      zh-CN: SQL 提取已取消。
+    status_failed:
+      en: "Extract failed: %{reason}"
+      zh-CN: "提取失败：%{reason}"

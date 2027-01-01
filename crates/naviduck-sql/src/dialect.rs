@@ -228,6 +228,10 @@ pub struct DialectFeatures {
     pub supports_drop_cascade: bool,
     /// `INSERT DELAYED INTO ...` is accepted by the server (false for all modern built-ins).
     pub supports_insert_delayed: bool,
+    /// Supports table-level `LOCK TABLES ... READ/WRITE` and `UNLOCK TABLES`.
+    pub supports_lock_tables: bool,
+    /// Supports `Use single transaction (InnoDB only)` consistent snapshot mode in built-in backup.
+    pub supports_single_tx_snapshot: bool,
 }
 
 impl Default for DialectFeatures {
@@ -286,6 +290,8 @@ impl Default for DialectFeatures {
             max_blob_literal_bytes: None,
             supports_drop_cascade: false,
             supports_insert_delayed: false,
+            supports_lock_tables: false,
+            supports_single_tx_snapshot: false,
         }
     }
 }
@@ -376,6 +382,10 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
     /// (for example `GO` in T-SQL or `/` in Oracle PL/SQL).
     fn dump_routine_terminator(&self) -> Option<&'static str> {
         None
+    }
+    /// SQL emptying all rows from `table` before restoring records when not dropping the table.
+    fn empty_table_sql(&self, scope: &Scope, table: &str) -> String {
+        format!("DELETE FROM {}", self.qualified(scope, table))
     }
     /// Strategy for `Append/Update` import writes.
     fn upsert_strategy(&self) -> UpsertStrategy {
@@ -951,7 +961,8 @@ pub trait Dialect: std::fmt::Debug + Send + Sync {
             | ObjectKind::Index
             | ObjectKind::Cast
             | ObjectKind::Function
-            | ObjectKind::Query => return None,
+            | ObjectKind::Query
+            | ObjectKind::Backup => return None,
         })
     }
 

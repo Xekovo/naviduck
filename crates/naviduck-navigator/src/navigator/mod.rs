@@ -959,6 +959,7 @@ pub(crate) fn kind_icon(kind: ObjectKind) -> &'static str {
         ObjectKind::Operator => "binary",
         ObjectKind::Collation => "list",
         ObjectKind::Query => "file-code",
+        ObjectKind::Backup => "database-backup",
     }
 }
 

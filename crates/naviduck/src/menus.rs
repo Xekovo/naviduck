@@ -5,11 +5,11 @@ use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType
 use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
     ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
-    NewModelWorkspace, NewQuery, OpenConsole, OpenDataDictionary, OpenDataSync, OpenDataTransfer,
-    OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenHistoryLog, OpenImportWizard,
-    OpenStructureSync, OpenTool, Refresh, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
-    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
-    ToggleShowHidden, ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary, OpenDataSync,
+    OpenDataTransfer, OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenExtractSqlDialog,
+    OpenHistoryLog, OpenImportWizard, OpenRestoreWindow, OpenStructureSync, OpenTool, Refresh,
+    ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode,
+    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -461,6 +461,10 @@ pub fn set_menus(cx: &mut App) {
                         MenuItem::separator(),
                         MenuItem::action(t!("menu.new_query").to_string(), NewQuery),
                         MenuItem::action(
+                            t!("menu.new_backup").to_string(),
+                            OpenBackupWindow::default(),
+                        ),
+                        MenuItem::action(
                             t!("menu.new_model_workspace").to_string(),
                             NewModelWorkspace,
                         ),
@@ -728,6 +732,15 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::action(
                     t!("menu.structure_sync").to_string(),
                     OpenStructureSync::default(),
+                ),
+                MenuItem::separator(),
+                MenuItem::action(
+                    t!("menu.restore_backup").to_string(),
+                    OpenRestoreWindow::default(),
+                ),
+                MenuItem::action(
+                    t!("menu.extract_sql").to_string(),
+                    OpenExtractSqlDialog::default(),
                 ),
                 MenuItem::separator(),
                 MenuItem::action(t!("menu.console").to_string(), OpenConsole),
