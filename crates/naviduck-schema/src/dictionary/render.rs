@@ -233,8 +233,21 @@ pub fn table_section_from_design(
         });
     }
 
-    let comment = (cfg.body.show_table_comments && !design.comment.trim().is_empty())
-        .then(|| design.comment.trim().to_string());
+    let raw_comment = if !design.comment.trim().is_empty() {
+        Some(design.comment.trim().to_string())
+    } else if let Some(d) = dialect {
+        crate::table_design::table_option(&design.options, "table_comment", d)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    let comment = if cfg.body.show_table_comments {
+        raw_comment
+    } else {
+        None
+    };
 
     Ok(DictionarySection {
         anchor_id,
@@ -715,5 +728,39 @@ mod tests {
         assert!(!cfg.body.all_objects);
         assert_eq!(cfg.body.selected_object_ids.len(), 1);
         assert_eq!(cfg.apply_to_json_value(), fixture);
+    }
+
+    #[test]
+    fn table_section_reads_inline_mysql_comment_option() {
+        let dialect = naviduck_mysql::MysqlDialect;
+        let design = TableDesign {
+            name: "dd_dept".into(),
+            columns: vec![crate::table_design::DesignColumn {
+                id: 1,
+                original: None,
+                name: "id".into(),
+                definition: "int NOT NULL PRIMARY KEY".into(),
+                comment: String::new(),
+            }],
+            options: "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='部门主表'".into(),
+            ..TableDesign::blank(&dialect)
+        };
+        let sec = table_section_from_design(
+            "obj-1".into(),
+            None,
+            None,
+            "dd_dept",
+            "dd_dept".into(),
+            "Table".into(),
+            vec!["Table".into()],
+            &design,
+            &DataDictionaryConfig::default(),
+            Some(&dialect),
+            &DictionaryLabels::default(),
+            true,
+            &mut Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(sec.comment.as_deref(), Some("部门主表"));
     }
 }
