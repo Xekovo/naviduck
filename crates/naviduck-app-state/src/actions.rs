@@ -506,3 +506,78 @@ pub struct OpenDataGeneration {
     pub scope: Option<naviduck_model::object::Scope>,
     pub tables: Vec<String>,
 }
+
+// AI Assistant (M11, 110-ai-assistant.md).
+
+gpui_kit::actions!(
+    ai,
+    [OpenAiPreferences, OpenAiAssistantChat, OpenCustomAiManager,]
+);
+
+/// Switches the active default AI assistant across menus and panels.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = ai, no_json)]
+pub struct SwitchAiAssistant {
+    pub id: SharedString,
+}
+
+/// Triggers an Ask AI preset (`explain`, `optimize`, `beautify`, `convert`, or custom action id).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = ai, no_json)]
+pub struct AskAi {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub dialect_name: SharedString,
+    pub server_version: SharedString,
+    pub sql: SharedString,
+    pub selected: Option<SharedString>,
+    pub selection_range: Option<std::ops::Range<usize>>,
+    pub preset: SharedString,
+}
+
+/// Opens AI query repair for a failed statement from the Results Summary tab (`F-QRY-018`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = ai, no_json)]
+pub struct FixQueryWithAi {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub dialect_name: SharedString,
+    pub server_version: SharedString,
+    pub sql: SharedString,
+    pub error: SharedString,
+    pub range: std::ops::Range<usize>,
+}
+
+/// Explains a query execution error message from the Results Summary tab (`F-QRY-018`).
+#[derive(Clone, PartialEq, Debug, Default, Action)]
+#[action(namespace = ai, no_json)]
+pub struct ExplainErrorWithAi {
+    pub scope: Option<naviduck_model::object::Scope>,
+    pub dialect_name: SharedString,
+    pub server_version: SharedString,
+    pub sql: SharedString,
+    pub error: SharedString,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AiQueryApplyMode {
+    InsertAtCursor,
+    Append,
+    ReplaceAll,
+    ReplaceRange,
+}
+
+/// Applies AI-generated SQL back into the active query editor with single-step undo.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = ai, no_json)]
+pub struct ApplyQueryAiEdit {
+    pub mode: AiQueryApplyMode,
+    pub text: SharedString,
+    pub range: Option<std::ops::Range<usize>>,
+}
+
+/// Creates a new physical ER model workspace from an AI-generated SQL DDL snippet (`F-AI-002`).
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = ai, no_json)]
+pub struct CreateModelFromSql {
+    pub sql: SharedString,
+    pub driver: Option<SharedString>,
+}

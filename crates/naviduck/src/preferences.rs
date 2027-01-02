@@ -42,6 +42,11 @@ pub fn open_plugins(cx: &mut App) {
     open_page(Page::Plugins, cx);
 }
 
+/// Opens the preferences window directly on the AI page.
+pub fn open_ai(cx: &mut App) {
+    open_page(Page::Ai, cx);
+}
+
 fn open_page(page: Page, cx: &mut App) {
     match cx.try_global::<PreferencesWindow>() {
         Some(PreferencesWindow::Opening(_)) => {
@@ -116,6 +121,7 @@ enum Page {
     CodeCompletion,
     AutoRecovery,
     Plugins,
+    Ai,
     Environment,
     Advanced,
 }
@@ -130,6 +136,7 @@ impl Page {
             Self::CodeCompletion => "code-completion",
             Self::AutoRecovery => "auto-recovery",
             Self::Plugins => "plugins",
+            Self::Ai => "ai",
             Self::Environment => "environment",
             Self::Advanced => "advanced",
         }
@@ -165,6 +172,7 @@ struct Preferences {
     query: query::QueryPrefs,
     env: env::EnvPrefs,
     plugins: Entity<naviduck_plugin::PluginsPage>,
+    ai: Entity<naviduck_ai::AiPreferencesPage>,
 }
 
 impl Preferences {
@@ -249,6 +257,7 @@ impl Preferences {
         let query = query::QueryPrefs::new(window, cx);
         let env = env::EnvPrefs::new(window, cx);
         let plugins = cx.new(naviduck_plugin::PluginsPage::new);
+        let ai = cx.new(|cx| naviduck_ai::AiPreferencesPage::new(window, cx));
         Self {
             page,
             theme,
@@ -257,6 +266,7 @@ impl Preferences {
             query,
             env,
             plugins,
+            ai,
         }
     }
 
@@ -594,6 +604,7 @@ impl Render for Preferences {
             (Page::CodeCompletion, t!("prefs.code_completion_page")),
             (Page::AutoRecovery, t!("prefs.auto_recovery")),
             (Page::Plugins, t!("prefs.plugins")),
+            (Page::Ai, t!("prefs.ai")),
             (Page::Environment, t!("prefs.environment")),
             (Page::Advanced, t!("prefs.advanced")),
         ];
@@ -606,6 +617,7 @@ impl Render for Preferences {
             Page::CodeCompletion => self.render_completion(cx).into_any_element(),
             Page::AutoRecovery => self.render_recovery(cx).into_any_element(),
             Page::Plugins => self.plugins.clone().into_any_element(),
+            Page::Ai => self.ai.clone().into_any_element(),
             Page::Environment => self.env.render(cx).into_any_element(),
             Page::Advanced => v_flex()
                 .gap(tokens::form::ROW_GAP.rems())
@@ -712,8 +724,7 @@ impl MasterDialog {
         let dialog = cx.entity().downgrade();
         let report = dialog.clone();
         let apply = move |password: String, window: &mut Window, cx: &mut App| {
-            let store = ConnectionStore::global(cx);
-            match store.update(cx, |s, cx| s.set_master_password(Some(&password), cx)) {
+            match naviduck_app_state::ai_bridge::set_master_password_all(Some(&password), cx) {
                 Ok(dropped) => {
                     window.close_dialog(cx);
                     notify_dropped(&dropped, window, cx);
@@ -749,8 +760,7 @@ impl MasterDialog {
 
 fn clear_master_password(window: &mut Window, cx: &mut App) {
     let clear = |window: &mut Window, cx: &mut App| {
-        let store = ConnectionStore::global(cx);
-        match store.update(cx, |s, cx| s.set_master_password(None, cx)) {
+        match naviduck_app_state::ai_bridge::set_master_password_all(None, cx) {
             Ok(dropped) => notify_dropped(&dropped, window, cx),
             Err(e) => window.push_notification(e.localized_message(), cx),
         }

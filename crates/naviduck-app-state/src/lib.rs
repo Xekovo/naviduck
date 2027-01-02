@@ -12,6 +12,7 @@ const _: &str = include_str!("../locales/app_state.yml");
 extern crate gpui_kit as gpui;
 
 pub mod actions;
+pub mod ai_bridge;
 pub mod favorites;
 pub mod registry;
 pub mod registry_formatters;
@@ -38,6 +39,7 @@ pub fn init_with_settings(cx: &mut App, settings: settings::Settings) {
     settings::init_with(cx, settings);
     registry::init(cx);
     store::init(cx);
+    ai_bridge::init(cx);
     favorites::init(cx);
     vgroups::init(cx);
     snippets::init(cx);

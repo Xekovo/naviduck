@@ -994,6 +994,89 @@ mod macos {
         shot_of(&mut cx, prefs, "m9-prefs-environment-dark.png");
         cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
 
+        // M11 Batch A: Preferences > AI & Select Model modal
+        let ai_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let ai_port = ai_listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::{Read as _, Write as _};
+            for stream in ai_listener.incoming().flatten() {
+                let mut stream = stream;
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let body = r#"{"data":[{"id":"gpt-4.1"},{"id":"gpt-4o"},{"id":"gpt-4o-mini"}]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        cx.update(|cx| {
+            let mut primary = naviduck_model::ai::AiAssistantProfile::new_for_provider(
+                naviduck_model::ai::AiProviderKind::OpenAi,
+                "OpenAI GPT-4.1",
+            );
+            primary.api_host = format!("http://127.0.0.1:{ai_port}/v1");
+            primary.model = "gpt-4.1".into();
+            primary.use_temperature = true;
+            primary.temperature = 0.3;
+            primary.instructions = "Prefer ANSI SQL and explicit column lists.".into();
+            let local = naviduck_model::ai::AiAssistantProfile::new_for_provider(
+                naviduck_model::ai::AiProviderKind::Ollama,
+                "Local Ollama",
+            );
+            let ai_store = naviduck_app_state::ai_bridge::AiStore::global(cx);
+            ai_store.update(cx, |s, cx| {
+                s.upsert_assistant(primary, Some(Some("sk-snapshot-demo".into())), cx)
+                    .unwrap();
+                s.upsert_assistant(local, None, cx).unwrap();
+            });
+        });
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("prefs-page-ai", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        shot_of(&mut cx, prefs, "m11-prefs-ai-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "m11-prefs-ai-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+        cx.update_window(prefs, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("ai-select-model", cx);
+        })
+        .unwrap();
+        for _ in 0..100 {
+            cx.run_until_parked();
+            let ready = cx
+                .update_window(prefs, |_, window, cx| {
+                    window.render_frame(cx);
+                    gpui_kit::test::TestWindowExt::try_find(
+                        window,
+                        gpui_kit::ElementId::NamedInteger("ai-model-row".into(), 0),
+                    )
+                    .is_some()
+                })
+                .unwrap_or(false);
+            if ready {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        shot_of(&mut cx, prefs, "m11-model-chooser-light.png");
+        cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+        shot_of(&mut cx, prefs, "m11-model-chooser-dark.png");
+        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+        cx.update_window(prefs, |_, window, cx| {
+            window.click("ai-model-cancel", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+
         cx.update_window(prefs, |_, window, cx| {
             window.close_all_dialogs(cx);
             window.remove_window();

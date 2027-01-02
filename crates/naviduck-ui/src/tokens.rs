@@ -81,6 +81,45 @@ pub mod automation {
     pub const DESIGN_DETAIL_WIDTH: Pt = Pt(264.);
 }
 
+/// AI Assistant pane, dialogs, and Preferences > AI layout (110-ai-assistant.md §7.1).
+pub mod ai {
+    use super::Pt;
+    // nib:AIAssistantModule
+    pub const HEADER_HEIGHT: Pt = Pt(51.);
+    pub const HEADER_ROW_HEIGHT: Pt = Pt(21.);
+    pub const ASSISTANT_PICKER_WIDTH: Pt = Pt(106.);
+    pub const SEARCH_SEGMENT_WIDTH: Pt = Pt(65.);
+    pub const EMPTY_ICON_SIZE: Pt = Pt(65.);
+    pub const COMPOSER_HEIGHT: Pt = Pt(101.);
+    // Provisional cap so multiline input leaves space for message history
+    pub const COMPOSER_MAX_HEIGHT: Pt = Pt(200.);
+    pub const ATTACHMENT_BAR_HEIGHT: Pt = Pt(26.);
+    pub const COMPOSER_CONTROLS_HEIGHT: Pt = Pt(24.);
+    // nib:AIAssistantManageChatViewController
+    pub const MANAGE_HEADER_HEIGHT: Pt = Pt(56.);
+    pub const MANAGE_ROW_HEIGHT: Pt = Pt(24.);
+    // nib:AIAssistantAttachSchemaWindowController & GeneralModule
+    pub const ATTACH_SCHEMA_WIDTH: Pt = Pt(400.);
+    pub const ATTACH_SCHEMA_HEIGHT: Pt = Pt(600.);
+    pub const ATTACH_SCHEMA_ROW_HEIGHT: Pt = Pt(24.);
+    // nib:AIAssistantViewInstructionsWindowController
+    pub const INSTRUCTIONS_WIDTH: Pt = Pt(480.);
+    pub const INSTRUCTIONS_HEIGHT: Pt = Pt(270.);
+    // nib:PreferencesAIModuleModelChooserWindowController
+    pub const MODEL_CHOOSER_WIDTH: Pt = Pt(480.);
+    pub const MODEL_CHOOSER_HEIGHT: Pt = Pt(360.);
+    pub const MODEL_CHOOSER_LIST_HEIGHT: Pt = Pt(250.);
+    // Provisional adaptation for Preferences 640x480 right scroll pane (440pt usable width)
+    pub const PREFS_LIST_WIDTH: Pt = Pt(150.);
+    pub const PREFS_LIST_MIN_HEIGHT: Pt = Pt(240.);
+    // nib:PreferencesAIModule
+    pub const PREFS_MAX_TOKENS_WIDTH: Pt = Pt(100.);
+    pub const PREFS_INSTRUCTIONS_HEIGHT: Pt = Pt(71.);
+    // Provisional Ask AI / Fix AI / Convert SQL modal sizing
+    pub const ASK_DIALOG_WIDTH: Pt = Pt(640.);
+    pub const ASK_DIALOG_HEIGHT: Pt = Pt(480.);
+}
+
 pub mod window {
     use super::Pt;
     pub const DEFAULT_WIDTH: Pt = Pt(1240.);

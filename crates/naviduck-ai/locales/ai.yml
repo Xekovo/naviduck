@@ -1,0 +1,170 @@
+_version: 2
+ai:
+  prefs:
+    show_ai_features:
+      en: Show AI features
+      zh-CN: 显示 AI 功能
+    enable_ai_assistant:
+      en: Enable AI Assistant
+      zh-CN: 启用 AI 助手
+    section_assistant:
+      en: AI Assistant
+      zh-CN: AI 助手
+    empty_hint:
+      en: "Click left side \"+\" button to add an assistant."
+      zh-CN: 点击左侧的“+”按钮添加助手。
+    add_assistant:
+      en: Add AI Assistant
+      zh-CN: 添加 AI 助手
+    remove_assistant:
+      en: Remove AI Assistant
+      zh-CN: 移除 AI 助手
+    remove_confirm:
+      en: "Remove AI assistant \"%{name}\"?"
+      zh-CN: "确定要移除 AI 助手“%{name}”吗？"
+    cancel:
+      en: Cancel
+      zh-CN: 取消
+    ok:
+      en: OK
+      zh-CN: 好
+    name:
+      en: AI Assistant Name
+      zh-CN: AI 助手名称
+    provider:
+      en: AI Provider
+      zh-CN: AI 提供商
+    api_host:
+      en: API Host
+      zh-CN: API 主机
+    api_host_placeholder:
+      en: "Specify http:// or https:// to override"
+      zh-CN: 指定 http:// 或 https:// 以进行覆盖
+    api_key:
+      en: API Key
+      zh-CN: API 密钥
+    api_key_placeholder:
+      en: Optional for local models
+      zh-CN: 本地模型可留空
+    api_key_locked:
+      en: Master password locked — unlock to view or edit
+      zh-CN: 主密码已锁定 — 解锁后可查看或修改
+    unlock_button:
+      en: Unlock…
+      zh-CN: 解锁…
+    model:
+      en: Model
+      zh-CN: 模型
+    select_model_tooltip:
+      en: Select Model…
+      zh-CN: 选择模型…
+    max_tokens:
+      en: Max Tokens
+      zh-CN: 最大词元数
+    max_tokens_placeholder:
+      en: Default
+      zh-CN: 默认
+    temperature:
+      en: Temperature
+      zh-CN: 温度
+    instructions:
+      en: Instructions
+      zh-CN: 指令
+    test_connection:
+      en: Test Connection
+      zh-CN: 测试连接
+    testing_connection:
+      en: Testing…
+      zh-CN: 正在测试…
+    test_ok:
+      en: "Connection succeeded (%{ms} ms)."
+      zh-CN: "连接成功（%{ms} ms）。"
+    test_ok_with_models:
+      en: "Connection succeeded (%{ms} ms, %{count} models)."
+      zh-CN: "连接成功（%{ms} ms，共 %{count} 个模型）。"
+    test_ok_model_missing:
+      en: "Connected (%{ms} ms), but \"%{model}\" was not in the returned model list."
+      zh-CN: "连接成功（%{ms} ms），但返回列表中未包含模型“%{model}”。"
+    section_ui:
+      en: AI Assistant UI
+      zh-CN: AI 对话用户界面
+    enter_action:
+      en: "Action for Enter Key:"
+      zh-CN: 按下回车键时执行的操作：
+    enter_send:
+      en: Send Message
+      zh-CN: 发送消息
+    enter_newline:
+      en: Start a New Line
+      zh-CN: 另起一行
+    enable_compare:
+      en: Enable compare with other assistants
+      zh-CN: 与其他助手比较
+    context_limit:
+      en: "Max Context Tokens:"
+      zh-CN: 最大上下文词元数：
+    auto_compact:
+      en: Auto-compact conversation when threshold is reached
+      zh-CN: 达到阈值时自动压缩对话
+    section_ask:
+      en: Ask AI
+      zh-CN: 询问 AI
+    language:
+      en: "Language:"
+      zh-CN: 语言：
+    lang_follow_app:
+      en: Follow Application Language
+      zh-CN: 跟随界面语言
+    lang_zh_cn:
+      en: Simplified Chinese
+      zh-CN: 简体中文
+    lang_zh_tw:
+      en: Traditional Chinese
+      zh-CN: 繁體中文
+    lang_en:
+      en: English
+      zh-CN: English
+    lang_ja:
+      en: Japanese
+      zh-CN: 日本語
+    lang_ko:
+      en: Korean
+      zh-CN: 한국어
+  model_chooser:
+    title:
+      en: Select Model
+      zh-CN: 选择模型
+    loading:
+      en: Loading…
+      zh-CN: 正在加载…
+    search_placeholder:
+      en: Search models…
+      zh-CN: 搜索模型…
+    empty:
+      en: No models found.
+      zh-CN: 找不到模型。
+    fetch_failed:
+      en: "Failed to load models: %{reason}"
+      zh-CN: "加载模型失败：%{reason}"
+  error:
+    invalid_host:
+      en: "Invalid API host: %{detail}"
+      zh-CN: "无效的 API 主机：%{detail}"
+    missing_model:
+      en: Please specify a model name first.
+      zh-CN: 请先填写模型名称。
+    missing_api_key:
+      en: API key is required for this provider.
+      zh-CN: 该提供商需要填写 API 密钥。
+    http_status:
+      en: "HTTP %{status}: %{detail}"
+      zh-CN: "HTTP %{status}：%{detail}"
+    network:
+      en: "Network error: %{detail}"
+      zh-CN: "网络错误：%{detail}"
+    parse:
+      en: "Unexpected response format: %{detail}"
+      zh-CN: "响应格式异常：%{detail}"
+    cancelled:
+      en: Request cancelled.
+      zh-CN: 请求已取消。

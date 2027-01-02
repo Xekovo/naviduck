@@ -28,6 +28,8 @@ pub enum ConfigKind {
     VirtualGroups,
     ColumnWidths,
     AutomationJob,
+    AiConfig,
+    AiActions,
 }
 
 /// Summary of one file that was upgraded during a migration run.
@@ -140,6 +142,24 @@ const OBJECT_PIPELINES: &[(&str, Pipeline)] = &[
         "plugins.json",
         Pipeline {
             kind: ConfigKind::Plugins,
+            target_version: CURRENT_VERSION,
+            legacy_to_v1: legacy_object_to_v1,
+            steps: &[],
+        },
+    ),
+    (
+        "ai.json",
+        Pipeline {
+            kind: ConfigKind::AiConfig,
+            target_version: CURRENT_VERSION,
+            legacy_to_v1: legacy_object_to_v1,
+            steps: &[],
+        },
+    ),
+    (
+        "ai_actions.json",
+        Pipeline {
+            kind: ConfigKind::AiActions,
             target_version: CURRENT_VERSION,
             legacy_to_v1: legacy_object_to_v1,
             steps: &[],
@@ -1063,6 +1083,43 @@ mod tests {
         assert!(third.has_failure_for(Path::new("automation/job-2.json")));
         assert_eq!(
             std::fs::read_to_string(auto_dir.join("job-2.json")).unwrap(),
+            future
+        );
+    }
+
+    #[test]
+    fn ai_config_and_actions_migrate_legacy_and_preserve_future_versions() {
+        let temp = TempDir::new("ai-v1");
+        let root = &temp.path;
+        std::fs::write(root.join("ai.json"), r#"{"assistants":[]}"#).unwrap();
+        std::fs::write(root.join("ai_actions.json"), r#"{"actions":[]}"#).unwrap();
+
+        let report = migrate_config_dir(root);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 2);
+        assert!(
+            report
+                .migrated
+                .iter()
+                .any(|m| m.kind == ConfigKind::AiConfig)
+        );
+        assert!(
+            report
+                .migrated
+                .iter()
+                .any(|m| m.kind == ConfigKind::AiActions)
+        );
+
+        let ai_val: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("ai.json")).unwrap()).unwrap();
+        assert_eq!(ai_val["version"], 1);
+
+        let future = r#"{"version":99,"assistants":[]}"#;
+        std::fs::write(root.join("ai.json"), future).unwrap();
+        let second = migrate_config_dir(root);
+        assert!(second.has_failure_for(Path::new("ai.json")));
+        assert_eq!(
+            std::fs::read_to_string(root.join("ai.json")).unwrap(),
             future
         );
     }

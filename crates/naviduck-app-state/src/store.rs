@@ -64,7 +64,7 @@ pub struct ConnectionStore {
 
 impl EventEmitter<StoreEvent> for ConnectionStore {}
 
-struct GlobalStore(Entity<ConnectionStore>);
+pub(crate) struct GlobalStore(pub(crate) Entity<ConnectionStore>);
 impl Global for GlobalStore {}
 
 impl ConnectionStore {
@@ -129,7 +129,7 @@ impl ConnectionStore {
     }
 
     /// Prepares a write without changing the cached key before the candidate is saved.
-    fn current_key(&self) -> Result<Key, StoreError> {
+    pub(crate) fn current_key(&self) -> Result<Key, StoreError> {
         if let Some(key) = &self.key {
             return Ok(key.clone());
         }
@@ -337,6 +337,15 @@ impl ConnectionStore {
         password: Option<&str>,
         cx: &mut Context<Self>,
     ) -> Result<Vec<String>, StoreError> {
+        let (_old, new, candidate, cleared) = self.prepare_rekey(password)?;
+        self.commit(candidate, Some(new), cx)?;
+        Ok(cleared)
+    }
+
+    pub(crate) fn prepare_rekey(
+        &self,
+        password: Option<&str>,
+    ) -> Result<(Key, Key, ConnectionsFile, Vec<String>), StoreError> {
         let old = self.current_key()?;
         let (mode, new) = match password {
             Some(p) => crypto::new_master(p)?,
@@ -345,11 +354,10 @@ impl ConnectionStore {
         let mut candidate = self.file.clone();
         let cleared = candidate.rekey(&old, &new);
         candidate.crypto = mode;
-        self.commit(candidate, Some(new), cx)?;
-        Ok(cleared)
+        Ok((old, new, candidate, cleared))
     }
 
-    fn commit(
+    pub(crate) fn commit(
         &mut self,
         candidate: ConnectionsFile,
         key: Option<Key>,
