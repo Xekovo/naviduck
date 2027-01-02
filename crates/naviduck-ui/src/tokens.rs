@@ -53,6 +53,18 @@ pub mod automation {
     // Provisional form control sizing inside Backup / Restore modals
     pub const COMMENT_HEIGHT: Pt = Pt(140.);
     pub const PROFILE_LIST_MAX_HEIGHT: Pt = Pt(240.);
+    // Data Generation (91-data-generation.md / 90-backup-automation.md §7.1)
+    // nib:DataGenerationWindowController/NSMinSize
+    pub const DATAGEN_MIN_WIDTH: Pt = Pt(655.);
+    pub const DATAGEN_MIN_HEIGHT: Pt = Pt(532.);
+    // nib:DataGenerationOptionModule/NSWindowRect
+    pub const DATAGEN_OPTION_WIDTH: Pt = Pt(590.);
+    pub const DATAGEN_OPTION_HEIGHT: Pt = Pt(600.);
+    // nib:DataGenerationTableGenerateOrderModule/NSWindowRect
+    pub const DATAGEN_ORDER_WIDTH: Pt = Pt(480.);
+    pub const DATAGEN_ORDER_HEIGHT: Pt = Pt(270.);
+    // Provisional object tree column width in Data Generation Step 2
+    pub const DATAGEN_OBJECT_TREE_WIDTH: Pt = Pt(320.);
 }
 
 pub mod window {

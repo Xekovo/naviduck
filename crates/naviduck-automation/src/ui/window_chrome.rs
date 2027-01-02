@@ -5,10 +5,13 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Sizable as _, TitleBar, WindowExt as _, h_flex, v_flex,
+};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Global, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, Styled as _, Window, WindowBounds,
+    IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, WindowBounds,
     WindowOptions, div,
 };
 use naviduck_app_state::store::ConnectionStore;
@@ -26,6 +29,7 @@ pub(crate) enum AutomationWindowKind {
     Backup,
     Restore,
     ExtractSql,
+    DataGeneration,
 }
 
 #[derive(Default)]
@@ -88,6 +92,165 @@ pub(crate) fn automation_window_options(
 
 pub(crate) fn render_window_titlebar(title: impl Into<SharedString>) -> impl IntoElement {
     TitleBar::new().child(div().flex_1().flex().justify_center().child(title.into()))
+}
+
+pub(crate) fn clamped_width(ideal: tokens::Pt, window: &Window) -> Pixels {
+    let rem = window.rem_size();
+    let max_w = window.viewport_size().width - tokens::transfer::WIZARD_MARGIN.to_pixels(rem);
+    ideal
+        .to_pixels(rem)
+        .min(max_w.max(tokens::form::FIELD_WIDTH.to_pixels(rem)))
+}
+
+pub(crate) fn clamped_body_height(ideal_body: tokens::Pt, window: &Window) -> Pixels {
+    let rem = window.rem_size();
+    let chrome = tokens::transfer::FOOTER_HEIGHT.to_pixels(rem) * 4.
+        + tokens::transfer::WIZARD_MARGIN.to_pixels(rem) * 3.;
+    let max_body = (window.viewport_size().height - chrome)
+        .max(tokens::transfer::PREVIEW_HEIGHT.to_pixels(rem));
+    ideal_body.to_pixels(rem).min(max_body)
+}
+
+#[derive(Clone)]
+pub(crate) struct StepBadge {
+    pub number: usize,
+    pub label: SharedString,
+    pub active: bool,
+    pub done: bool,
+}
+
+pub(crate) fn render_wizard_header(
+    heading_text: impl Into<SharedString>,
+    subtitle: impl Into<SharedString>,
+    steps: &[StepBadge],
+    notice: Option<(bool, SharedString)>,
+    cx: &App,
+) -> impl IntoElement {
+    let p = palette(cx);
+    let heading_text: SharedString = heading_text.into();
+    let subtitle: SharedString = subtitle.into();
+
+    v_flex()
+        .h(tokens::transfer::WINDOW_HEADER_HEIGHT.rems())
+        .flex_shrink_0()
+        .w_full()
+        .px(tokens::form::MARGIN.rems())
+        .py(tokens::form::ROW_GAP.rems())
+        .bg(p.window_bg)
+        .border_b_1()
+        .border_color(p.separator)
+        .justify_center()
+        .gap(tokens::form::LABEL_GAP.rems())
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .gap(tokens::form::MARGIN.rems())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_base()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .text_color(p.label)
+                        .child(truncated("auto-header-title", heading_text)),
+                )
+                .when(!steps.is_empty(), |row| {
+                    row.child(
+                        h_flex()
+                            .flex_shrink_0()
+                            .gap(tokens::form::ROW_GAP.rems())
+                            .children(steps.iter().map(|s| {
+                                let t = cx.theme();
+                                let bg = if s.active {
+                                    t.primary
+                                } else if s.done {
+                                    p.row_selected
+                                } else {
+                                    p.fill_tertiary
+                                };
+                                let fg = if s.active {
+                                    t.primary_foreground
+                                } else if s.done {
+                                    p.label
+                                } else {
+                                    p.label_secondary
+                                };
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .px(tokens::form::ROW_GAP.rems())
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(bg)
+                                    .text_color(fg)
+                                    .text_size(tokens::font::SIZE_SMALL.rems())
+                                    .child(format!("{}. {}", s.number, s.label))
+                            })),
+                    )
+                }),
+        )
+        .child(
+            h_flex()
+                .w_full()
+                .items_center()
+                .gap(tokens::form::ROW_GAP.rems())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(tokens::font::SIZE_SMALL.rems())
+                        .text_color(p.label_secondary)
+                        .child(truncated("auto-header-sub", subtitle)),
+                )
+                .when_some(notice, |row, (is_err, text)| {
+                    row.child(
+                        h_flex()
+                            .flex_shrink_0()
+                            .max_w_1_2()
+                            .min_w_0()
+                            .gap_1()
+                            .items_center()
+                            .text_size(tokens::font::SIZE_SMALL.rems())
+                            .text_color(if is_err { p.danger } else { p.icon_orange })
+                            .child(lucide("triangle-alert").xsmall())
+                            .child(truncated("auto-header-notice", text)),
+                    )
+                }),
+        )
+}
+
+pub(crate) fn nav_action_button(
+    id: impl Into<gpui_kit::ElementId>,
+    label: impl Into<SharedString>,
+    primary: bool,
+    danger: bool,
+    disabled: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let btn = Button::new(id)
+        .min_w(tokens::transfer::NAV_BUTTON_WIDTH.rems())
+        .h(tokens::transfer::NAV_BUTTON_HEIGHT.rems())
+        .label(label.into())
+        .disabled(disabled)
+        .on_click(move |_, window, cx| on_click(window, cx));
+    let btn = if danger {
+        btn.danger()
+    } else if primary {
+        btn.primary()
+    } else {
+        btn
+    };
+    btn.into_any_element()
+}
+
+pub(crate) fn action_dialog_footer(buttons: Vec<AnyElement>) -> impl IntoElement {
+    h_flex()
+        .w_full()
+        .justify_end()
+        .gap(tokens::form::ROW_GAP.rems())
+        .pt(tokens::form::ROW_GAP.rems())
+        .children(buttons)
 }
 
 /// Resolves an initial relational `Scope` from an action or workspace selection.

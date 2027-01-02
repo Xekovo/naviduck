@@ -11,6 +11,7 @@ description = "Non-GPUI core for built-in .ndbak backup, restore, and offline SQ
 naviduck-model.workspace = true
 naviduck-db.workspace = true
 naviduck-sql = { path = "../naviduck-sql" }
+naviduck-schema = { path = "../naviduck-schema" }
 naviduck-transfer-core.workspace = true
 naviduck-util.workspace = true
 thiserror.workspace = true
@@ -21,6 +22,9 @@ serde.workspace = true
 serde_json.workspace = true
 jiff.workspace = true
 uuid.workspace = true
+hex.workspace = true
+rand = "0.9"
+rand_chacha = "0.9"
 flate2 = "1.1"
 sha2 = "0.10"
 argon2 = "0.5"

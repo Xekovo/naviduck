@@ -18,12 +18,12 @@ use gpui_kit::{
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, DesignField, DesignTable, DumpSqlFile, ExportConnections,
     ExportModelSql, ExportResultSet, ImportConnections, InsertText, NewQuery, NewQueryText,
-    NewTable, OpenBackupWindow, OpenConnection, OpenConsole, OpenDefinition, OpenExportWizard,
-    OpenExternalQuery, OpenExternalQueryPath, OpenExtractSqlDialog, OpenHistoryLog,
-    OpenImportWizard, OpenKey, OpenObject, OpenQueryDraft, OpenRestoreWindow, OpenTool,
-    ReverseDatabaseToModel, RunQuery, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase,
-    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    NewTable, OpenBackupWindow, OpenConnection, OpenConsole, OpenDataGeneration, OpenDefinition,
+    OpenExportWizard, OpenExternalQuery, OpenExternalQueryPath, OpenExtractSqlDialog,
+    OpenHistoryLog, OpenImportWizard, OpenKey, OpenObject, OpenQueryDraft, OpenRestoreWindow,
+    OpenTool, ReverseDatabaseToModel, RunQuery, RunSqlFile, SyncDatabaseToModel,
+    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::actions::{DocConsole, KeyConsole, OpenCollection};
 use naviduck_app_state::favorites::Favorites;
@@ -1401,6 +1401,10 @@ impl Render for MainWindow {
             .on_action(cx.listener(|_, a: &OpenExtractSqlDialog, _, cx| {
                 cx.stop_propagation();
                 naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
+            }))
+            .on_action(cx.listener(|_, a: &OpenDataGeneration, _, cx| {
+                cx.stop_propagation();
+                naviduck_automation::open_data_generation_window(a.clone(), cx);
             }))
             .on_action(cx.listener(|_, _: &ExportConnections, window, cx| {
                 naviduck_transfer::open_export_connections_dialog(window, cx);

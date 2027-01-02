@@ -5,6 +5,7 @@ pub mod backups;
 pub mod column_widths;
 pub mod connection;
 pub mod crypto;
+pub mod datagen;
 pub mod json_store;
 pub mod migration;
 pub mod object;

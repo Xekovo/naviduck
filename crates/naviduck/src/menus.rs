@@ -5,11 +5,12 @@ use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType
 use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
     ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
-    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary, OpenDataSync,
-    OpenDataTransfer, OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenExtractSqlDialog,
-    OpenHistoryLog, OpenImportWizard, OpenRestoreWindow, OpenStructureSync, OpenTool, Refresh,
-    ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode,
-    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary,
+    OpenDataGeneration, OpenDataSync, OpenDataTransfer, OpenExportWizard, OpenExternalModel,
+    OpenExternalQuery, OpenExtractSqlDialog, OpenHistoryLog, OpenImportWizard, OpenRestoreWindow,
+    OpenStructureSync, OpenTool, Refresh, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel,
+    SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive,
+    ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::favorites::Favorites;
 use naviduck_app_state::settings::{ResultsPosition, Settings, ShowAfterRun};
@@ -723,6 +724,10 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::action(
                     t!("menu.data_transfer").to_string(),
                     OpenDataTransfer::default(),
+                ),
+                MenuItem::action(
+                    t!("menu.data_generation").to_string(),
+                    OpenDataGeneration::default(),
                 ),
                 MenuItem::action(
                     t!("menu.data_dictionary").to_string(),

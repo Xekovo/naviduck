@@ -332,6 +332,14 @@ impl NavigatorPanel {
                     dialect.is_some(),
                 )
                 .menu_with_disabled(
+                    t!("nav.data_generation").to_string(),
+                    dialect.is_none(),
+                    Box::new(OpenDataGeneration {
+                        scope: Some(scope.clone()),
+                        tables: Vec::new(),
+                    }),
+                )
+                .menu_with_disabled(
                     t!("nav.data_dictionary").to_string(),
                     dialect.is_none(),
                     Box::new(OpenDataDictionary {
@@ -415,6 +423,14 @@ impl NavigatorPanel {
                     dialect.is_some(),
                     dialect.is_some(),
                     dialect.is_some(),
+                )
+                .menu_with_disabled(
+                    t!("nav.data_generation").to_string(),
+                    dialect.is_none(),
+                    Box::new(OpenDataGeneration {
+                        scope: Some(scope.clone()),
+                        tables: Vec::new(),
+                    }),
                 )
                 .menu_with_disabled(
                     t!("nav.data_dictionary").to_string(),
@@ -523,6 +539,16 @@ impl NavigatorPanel {
                         is_rel,
                         is_rel && matches!(*k, ObjectKind::Table | ObjectKind::View),
                     );
+                    if *k == ObjectKind::Table {
+                        menu = menu.menu_with_disabled(
+                            t!("nav.data_generation").to_string(),
+                            !is_rel,
+                            Box::new(OpenDataGeneration {
+                                scope: Some(scope.clone()),
+                                tables: Vec::new(),
+                            }),
+                        );
+                    }
                 }
                 refresh(
                     menu.separator().submenu(
@@ -801,10 +827,18 @@ impl NavigatorPanel {
                 dump_tables.clone(),
                 Vec::new(),
                 Vec::new(),
-                transfer_tables,
+                transfer_tables.clone(),
                 d.is_some(),
                 d.is_some(),
                 d.is_some(),
+            );
+            menu = menu.menu_with_disabled(
+                t!("nav.data_generation").to_string(),
+                d.is_none(),
+                Box::new(OpenDataGeneration {
+                    scope: Some(o.scope.clone()),
+                    tables: transfer_tables,
+                }),
             );
             menu = with_dump_sql(menu, &o.scope, dump_tables, d.is_some());
         } else if matches!(o.kind, ObjectKind::View | ObjectKind::MaterializedView) {

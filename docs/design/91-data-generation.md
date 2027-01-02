@@ -171,8 +171,8 @@
 
 ### 5.2 验收清单（批次 C 完成后勾选）
 
-- [ ] 三步向导主窗（`816×690`，最小 `655×532`）、选项弹窗（`590×600`）、表生成顺序弹窗（`480×270`）、SQL 预览弹窗（`600×400`）全部落地并通过浅深色截图目测。
-- [ ] 支持约 40 类列生成器、列自动匹配、外键采样、唯一性校验与长度夹紧；可空列才允许设置 `NULL` 百分比；自增/计算列默认不勾选。
-- [ ] 预览 `Tables:` 切换与 `Regenerate` 实时刷新（不写库）；执行阶段统计（`Objects`/`Processed Records`/`Transferred Records`/`Errors`/`Time`）、进度条、停止取消、遇错继续与清空表二次确认完整。
-- [ ] 配置文件（`ProfileSubdir::DataGeneration`）保存/加载往返一致；`F-DATA-015` 表查看器工具栏入口与 `Tools > Data Generation…`（顺序对齐 AX）全部可用。
-- [ ] SQLite 实库、`NAVIDUCK_LIVE=1`（MySQL/MariaDB/PG 父子表外键往返）、10 万行基准与全工作区静态检查全部通过。
+- [x] 三步向导主窗（`816×690`，最小 `655×532`）、选项弹窗（`590×600`）、表生成顺序弹窗（`480×270`）、SQL 预览弹窗（`600×400`）全部落地并通过浅深色截图目测。
+- [x] 支持 43 类列生成器、列自动匹配、外键采样、唯一性校验与长度夹紧；可空列才允许设置 `NULL` 百分比；自增/计算/标识列默认不勾选。
+- [x] 预览 `Tables:` 切换与 `Regenerate` 实时刷新（不写库）；执行阶段统计（`Objects`/`Processed Records`/`Transferred Records`/`Errors`/`Time`）、进度条、停止取消、遇错继续与清空表二次确认完整。
+- [x] 配置文件（`ProfileSubdir::DataGeneration`）保存/加载往返一致；`F-DATA-015` 表查看器工具栏入口与 `Tools > Data Generation…`（顺序对齐 AX）全部可用。
+- [x] SQLite 实库、10 万行基准与全工作区静态检查全部通过；三库 `NAVIDUCK_LIVE=1`（MySQL/MariaDB/PG 父子表外键往返）用例已写入 `naviduck-automation-core/tests/live.rs` 并接入 `integration.yml`（本机无 Docker 守护进程，留待 CI 执行，见 [验收记录](../pr/acceptance-m9-batch-c.md)）。

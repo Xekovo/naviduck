@@ -411,3 +411,467 @@ automation:
     status_failed:
       en: "Extract failed: %{reason}"
       zh-CN: "提取失败：%{reason}"
+  datagen:
+    title:
+      en: Data Generation
+      zh-CN: 数据生成
+    banner_title:
+      en: Target Database
+      zh-CN: 目标数据库
+    banner_sub:
+      en: "Generate deterministic test rows into %{target}"
+      zh-CN: "向 %{target} 生成可复现的测试数据"
+    banner_no_target:
+      en: Select an open relational connection, database, and schema (if required)
+      zh-CN: 请选择已打开的关系型连接、数据库与模式（如适用）
+    step_general:
+      en: Target
+      zh-CN: 目标
+    step_objects:
+      en: Objects & Columns
+      zh-CN: 对象与列
+    step_preview:
+      en: Preview & Generate
+      zh-CN: 预览与生成
+    back:
+      en: Back
+      zh-CN: 上一步
+    next:
+      en: Next
+      zh-CN: 下一步
+    start:
+      en: Start
+      zh-CN: 开始
+    options_btn:
+      en: Option
+      zh-CN: 选项
+    order_btn:
+      en: Table Generation Order
+      zh-CN: 表生成顺序
+    profile_name_placeholder:
+      en: Enter data generation profile name
+      zh-CN: 输入数据生成配置文件名
+    no_profiles_found:
+      en: No saved data generation profiles found.
+      zh-CN: 未找到已保存的数据生成配置文件。
+    select_profile:
+      en: Select Data Generation Profile
+      zh-CN: 选择数据生成配置文件
+    connection:
+      en: Connection
+      zh-CN: 连接
+    database:
+      en: Database
+      zh-CN: 数据库
+    schema:
+      en: Schema
+      zh-CN: 模式
+    connect_now:
+      en: Open Connection
+      zh-CN: 打开连接
+    no_relational_connections:
+      en: No relational connections available. Create or open a MySQL, PostgreSQL, SQLite, Dameng, MSSQL, or Oracle connection first.
+      zh-CN: 没有可用的关系型连接。请先创建或打开 MySQL、PostgreSQL、SQLite、达梦、MSSQL 或 Oracle 连接。
+    info_header:
+      en: Information
+      zh-CN: 信息
+    info_driver:
+      en: Driver
+      zh-CN: 驱动
+    info_version:
+      en: Server Version
+      zh-CN: 服务器版本
+    info_scope:
+      en: Target Scope
+      zh-CN: 目标作用域
+    info_note:
+      en: Only relational tables are supported (views and NoSQL databases are excluded). Auto-increment and generated columns are unchecked by default.
+      zh-CN: 仅支持关系型表（不包含视图与 NoSQL 库）。自增列与计算列默认不勾选。
+    database_objects:
+      en: Database Objects
+      zh-CN: 数据库对象
+    no_tables:
+      en: No writable tables found in target scope.
+      zh-CN: 目标作用域内没有可写表。
+    select_table_prompt:
+      en: Select a table on the left to configure row count and column generators.
+      zh-CN: 请在左侧选择一张表以配置生成行数和列生成器。
+    loading_columns:
+      en: Loading columns and foreign keys…
+      zh-CN: 正在加载列信息与外键…
+    rows_to_generate:
+      en: Number of Rows
+      zh-CN: 生成行数
+    seed_label:
+      en: Seed
+      zh-CN: 随机种子
+    seed_placeholder:
+      en: Auto (random)
+      zh-CN: 自动（随机）
+    reset_seed:
+      en: Randomize
+      zh-CN: 随机重置
+    auto_match:
+      en: Auto Match
+      zh-CN: 自动匹配生成器
+    sql_preview_btn:
+      en: SQL Preview…
+      zh-CN: SQL 预览…
+    sql_preview_title:
+      en: SQL Preview
+      zh-CN: SQL 预览
+    copy_sql:
+      en: Copy SQL
+      zh-CN: 复制 SQL
+    copied:
+      en: SQL copied to clipboard.
+      zh-CN: SQL 已复制到剪贴板。
+    col_include:
+      en: Include
+      zh-CN: 包含
+    col_name:
+      en: Field
+      zh-CN: 字段
+    col_generator:
+      en: Generator
+      zh-CN: 生成器
+    col_null_pct:
+      en: NULL %
+      zh-CN: NULL %
+    col_unique:
+      en: Unique
+      zh-CN: 唯一值
+    badge_pk:
+      en: PK
+      zh-CN: 主键
+    badge_fk:
+      en: FK
+      zh-CN: 外键
+    badge_auto:
+      en: AUTO
+      zh-CN: 自增
+    badge_gen:
+      en: GEN
+      zh-CN: 计算
+    badge_id:
+      en: ID
+      zh-CN: 标识
+    param_start:
+      en: Start
+      zh-CN: 起始值
+    param_step:
+      en: Step
+      zh-CN: 步长
+    param_min:
+      en: Min
+      zh-CN: 最小值
+    param_max:
+      en: Max
+      zh-CN: 最大值
+    param_scale:
+      en: Scale
+      zh-CN: 小数位
+    param_true_weight:
+      en: True %
+      zh-CN: True 比例
+    param_value:
+      en: Value
+      zh-CN: 固定值
+    param_width:
+      en: Bits
+      zh-CN: 位宽
+    param_as_int:
+      en: As Integer
+      zh-CN: 整数输出
+    param_uppercase:
+      en: Uppercase
+      zh-CN: 大写
+    param_hyphens:
+      en: Hyphens
+      zh-CN: 连字符
+    param_min_len:
+      en: Min Len
+      zh-CN: 最小长度
+    param_max_len:
+      en: Max Len
+      zh-CN: 最大长度
+    param_charset:
+      en: Charset
+      zh-CN: 字符集
+    param_regex:
+      en: Regex
+      zh-CN: 正则
+    param_items:
+      en: Items (comma-separated)
+      zh-CN: 列表项（逗号分隔）
+    param_sequential:
+      en: Sequential
+      zh-CN: 顺序抽取
+    param_depth:
+      en: Depth
+      zh-CN: 深度
+    param_json_array:
+      en: Array
+      zh-CN: 数组
+    param_locale:
+      en: Locale
+      zh-CN: 语种
+    param_domain:
+      en: Domain
+      zh-CN: 域名
+    param_phone_pattern:
+      en: Pattern (#=digit)
+      zh-CN: 模式（#=数字）
+    param_iso_code:
+      en: ISO Code
+      zh-CN: ISO 代码
+    param_exclude_reserved:
+      en: Exclude Reserved
+      zh-CN: 排除保留段
+    param_card_prefix:
+      en: Prefix
+      zh-CN: 卡号前缀
+    param_start_date:
+      en: Start Date
+      zh-CN: 开始日期
+    param_end_date:
+      en: End Date
+      zh-CN: 结束日期
+    param_start_time:
+      en: Start Time
+      zh-CN: 开始时间
+    param_end_time:
+      en: End Time
+      zh-CN: 结束时间
+    param_start_dt:
+      en: Start DateTime
+      zh-CN: 开始日期时间
+    param_end_dt:
+      en: End DateTime
+      zh-CN: 结束日期时间
+    param_fk_table:
+      en: Parent Table
+      zh-CN: 引用表
+    param_fk_col:
+      en: Parent Column
+      zh-CN: 引用列
+    charset_alnum:
+      en: Alphanumeric
+      zh-CN: 字母数字
+    charset_alpha:
+      en: Alphabetic
+      zh-CN: 纯字母
+    charset_num:
+      en: Numeric
+      zh-CN: 纯数字
+    charset_ascii:
+      en: Printable ASCII
+      zh-CN: 可打印 ASCII
+    charset_cjk:
+      en: CJK
+      zh-CN: 中文常用字
+    locale_en:
+      en: English
+      zh-CN: 英文
+    locale_zh:
+      en: Chinese (zh-CN)
+      zh-CN: 中文
+    options_title:
+      en: Options
+      zh-CN: 选项
+    opt_continue_on_error:
+      en: Continue on error
+      zh-CN: 遇到错误时继续
+    opt_empty_tables:
+      en: Empty tables before generating data
+      zh-CN: 生成数据前清空表
+    opt_use_transaction:
+      en: Use transaction
+      zh-CN: 使用事务
+    opt_extended_insert:
+      en: Use extended insert statements
+      zh-CN: 使用扩展插入语句
+    opt_multiple_insert:
+      en: Run multiple insert statements
+      zh-CN: 在每个运行中运行多个插入语句
+    opt_batch_size:
+      en: Batch Size
+      zh-CN: 批大小
+    order_title:
+      en: Table Generation Order
+      zh-CN: 表生成顺序
+    order_auto_sort:
+      en: Auto Topological Sort
+      zh-CN: 自动拓扑排序
+    order_cycle_warn:
+      en: "Foreign key cycle detected (ordered alphabetically): %{tables}"
+      zh-CN: "检测到外键环（已按字母序破环）：%{tables}"
+    preview_heading:
+      en: Preview
+      zh-CN: 预览
+    preview_tables:
+      en: "Tables:"
+      zh-CN: "表："
+    regenerate:
+      en: Regenerate
+      zh-CN: 重新生成
+    preview_empty:
+      en: Select at least one table and include at least one column to preview.
+      zh-CN: 请至少选择一张表并勾选一列以预览样本数据。
+    back_to_preview:
+      en: Back to Preview
+      zh-CN: 返回预览
+    confirm_empty_title:
+      en: Confirm Empty Tables
+      zh-CN: 确认清空表
+    confirm_empty_desc:
+      en: "The following tables will be emptied before generating data: %{tables}. Continue?"
+      zh-CN: "生成数据前将清空以下表：%{tables}。确定继续吗？"
+    confirm_empty_ok:
+      en: Empty & Generate
+      zh-CN: 清空并生成
+    status_idle:
+      en: Ready to generate data.
+      zh-CN: 准备就绪，可以开始生成数据。
+    status_running:
+      en: "Generating %{table} (%{done}/%{total}, %{rows} rows)…"
+      zh-CN: "正在生成 %{table}（%{done}/%{total}，%{rows} 行）…"
+    status_finished:
+      en: "Generation finished: %{objects}/%{total} tables, %{rows} rows inserted, %{errors} errors."
+      zh-CN: "数据生成完成：%{objects}/%{total} 张表，写入 %{rows} 行，%{errors} 个错误。"
+    status_cancelled:
+      en: Data generation cancelled.
+      zh-CN: 数据生成已取消。
+    status_failed:
+      en: "Data generation failed: %{reason}"
+      zh-CN: "数据生成失败：%{reason}"
+    gen:
+      auto_increment:
+        en: Auto Increment
+        zh-CN: 自动递增
+      random_integer:
+        en: Random Integer
+        zh-CN: 随机整数
+      random_decimal:
+        en: Random Decimal
+        zh-CN: 随机小数
+      boolean:
+        en: Boolean
+        zh-CN: 布尔值
+      constant:
+        en: Constant
+        zh-CN: 常量
+      null_value:
+        en: NULL
+        zh-CN: 空值 (NULL)
+      bit_flags:
+        en: Bit Flags
+        zh-CN: 位标志
+      uuid:
+        en: UUID
+        zh-CN: UUID
+      random_string:
+        en: Random String
+        zh-CN: 随机字符串
+      regex:
+        en: Regular Expression
+        zh-CN: 正则表达式
+      lorem_words:
+        en: Lorem Words
+        zh-CN: 随机词句
+      custom_list:
+        en: Custom List
+        zh-CN: 自定义列表
+      enum_set:
+        en: Enum / Set
+        zh-CN: 枚举 / 集合
+      json_document:
+        en: JSON Document
+        zh-CN: JSON 文档
+      random_bytes:
+        en: Random Bytes
+        zh-CN: 随机二进制
+      full_name:
+        en: Full Name
+        zh-CN: 姓名
+      first_name:
+        en: First Name
+        zh-CN: 名字
+      last_name:
+        en: Last Name
+        zh-CN: 姓氏
+      username:
+        en: Username
+        zh-CN: 用户名
+      email:
+        en: Email
+        zh-CN: 电子邮件
+      phone:
+        en: Phone
+        zh-CN: 电话号码
+      gender:
+        en: Gender
+        zh-CN: 性别
+      age:
+        en: Age
+        zh-CN: 年龄
+      company_name:
+        en: Company Name
+        zh-CN: 公司名称
+      job_title:
+        en: Job Title
+        zh-CN: 职位
+      country:
+        en: Country
+        zh-CN: 国家/地区
+      province_state:
+        en: Province / State
+        zh-CN: 省/州
+      city:
+        en: City
+        zh-CN: 城市
+      street_address:
+        en: Street Address
+        zh-CN: 街道地址
+      postal_code:
+        en: Postal Code
+        zh-CN: 邮政编码
+      ipv4:
+        en: IPv4 Address
+        zh-CN: IPv4 地址
+      ipv6:
+        en: IPv6 Address
+        zh-CN: IPv6 地址
+      mac_address:
+        en: MAC Address
+        zh-CN: MAC 地址
+      url:
+        en: URL
+        zh-CN: 网址 (URL)
+      domain_name:
+        en: Domain Name
+        zh-CN: 域名
+      currency_amount:
+        en: Currency Amount
+        zh-CN: 货币金额
+      credit_card_luhn:
+        en: Credit Card (Luhn)
+        zh-CN: 信用卡号 (Luhn)
+      date:
+        en: Date
+        zh-CN: 日期
+      time:
+        en: Time
+        zh-CN: 时间
+      date_time:
+        en: Date & Time
+        zh-CN: 日期时间
+      year:
+        en: Year
+        zh-CN: 年份
+      foreign_key_lookup:
+        en: Foreign Key Lookup
+        zh-CN: 外键引用采样
+      color_hex:
+        en: Color Hex
+        zh-CN: 颜色十六进制

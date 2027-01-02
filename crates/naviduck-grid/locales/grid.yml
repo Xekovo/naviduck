@@ -139,6 +139,9 @@ viewer:
   export_wizard:
     en: Export Wizard…
     zh-CN: 导出向导…
+  generate_data:
+    en: Data Generation
+    zh-CN: 生成数据
   focus_mode:
     en: Focus Mode
     zh-CN: 专注模式

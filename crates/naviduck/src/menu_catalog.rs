@@ -11,12 +11,12 @@ use crate::actions::{
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
     CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary, OpenDataSync,
-    OpenDataTransfer, OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenExtractSqlDialog,
-    OpenHistoryLog, OpenImportWizard, OpenModelList, OpenRestoreWindow, OpenStructureSync,
-    OpenTool, ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase,
-    ToggleFocusMode, ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden,
-    ToggleShowTableProfile,
+    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary,
+    OpenDataGeneration, OpenDataSync, OpenDataTransfer, OpenExportWizard, OpenExternalModel,
+    OpenExternalQuery, OpenExtractSqlDialog, OpenHistoryLog, OpenImportWizard, OpenModelList,
+    OpenRestoreWindow, OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile,
+    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
+    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -709,6 +709,15 @@ fn commands() -> Vec<Spec> {
         .shortcut("shift-cmd-t")
         .target(Target::Workspace)
         .keywords(&["transfer", "data", "migrate", "copy"]),
+        Spec::new(
+            "tools.data_generation",
+            G::Tools,
+            "menu.data_generation",
+            || Box::new(OpenDataGeneration::default()),
+        )
+        .icon("icons/wand-sparkles.svg")
+        .target(Target::Workspace)
+        .keywords(&["data", "generation", "generate", "seed", "mock", "test"]),
         Spec::new(
             "tools.data_dictionary",
             G::Tools,

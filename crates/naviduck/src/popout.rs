@@ -83,6 +83,12 @@ impl Render for PoppedOut {
                     naviduck_automation::open_extract_sql_dialog(a.clone(), cx);
                 },
             )
+            .on_action(
+                |a: &naviduck_app_state::actions::OpenDataGeneration, _, cx| {
+                    cx.stop_propagation();
+                    naviduck_automation::open_data_generation_window(a.clone(), cx);
+                },
+            )
             .when(!presentation, |root| {
                 root.child(
                     TitleBar::new().child(div().flex_1().flex().justify_center().children(title)),

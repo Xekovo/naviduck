@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use naviduck_model::datagen::DataGenerationProfileData;
 use naviduck_model::paths::{config_dir, profile_dir_in, write_atomic};
 use naviduck_model::queries::{decode_segment, encode_segment};
 use naviduck_model::transfer::{
@@ -22,6 +23,7 @@ pub enum ProfileSubdir {
     StructureSync,
     DataDictionary,
     Backup,
+    DataGeneration,
 }
 
 impl ProfileSubdir {
@@ -34,6 +36,7 @@ impl ProfileSubdir {
             Self::StructureSync => "structure-sync",
             Self::DataDictionary => "data-dictionary",
             Self::Backup => "backup",
+            Self::DataGeneration => "data-generation",
         }
     }
 }
@@ -260,6 +263,60 @@ pub fn load_backup_profile_in(
         TransferProfile::Backup { data, .. } => Ok(data),
         _ => Err(TransferError::InvalidOption(
             "profile is not a backup configuration".into(),
+        )),
+    }
+}
+
+pub fn save_data_generation_profile(
+    connection_id: &str,
+    name: &str,
+    data: DataGenerationProfileData,
+) -> Result<PathBuf, TransferError> {
+    save_data_generation_profile_in(&config_dir(), connection_id, name, data)
+}
+
+pub fn save_data_generation_profile_in(
+    root: &Path,
+    connection_id: &str,
+    name: &str,
+    data: DataGenerationProfileData,
+) -> Result<PathBuf, TransferError> {
+    let payload = TransferProfile::DataGeneration {
+        version: TransferProfile::CURRENT_VERSION,
+        data,
+    };
+    save_profile_variant_in(
+        root,
+        connection_id,
+        ProfileSubdir::DataGeneration,
+        name,
+        &payload,
+    )
+}
+
+pub fn load_data_generation_profile(
+    connection_id: &str,
+    name: &str,
+) -> Result<DataGenerationProfileData, TransferError> {
+    load_data_generation_profile_in(&config_dir(), connection_id, name)
+}
+
+pub fn load_data_generation_profile_in(
+    root: &Path,
+    connection_id: &str,
+    name: &str,
+) -> Result<DataGenerationProfileData, TransferError> {
+    let path = profile_path_in(root, connection_id, ProfileSubdir::DataGeneration, name);
+    load_data_generation_profile_from_path(&path)
+}
+
+pub fn load_data_generation_profile_from_path(
+    path: &Path,
+) -> Result<DataGenerationProfileData, TransferError> {
+    match load_profile_from_path_any(path)? {
+        TransferProfile::DataGeneration { data, .. } => Ok(data),
+        _ => Err(TransferError::InvalidOption(
+            "profile is not a data generation configuration".into(),
         )),
     }
 }
@@ -580,6 +637,19 @@ mod tests {
         assert_eq!(
             load_data_transfer_profile_from_path(&standalone).unwrap(),
             dt_data
+        );
+
+        let dg_data = DataGenerationProfileData {
+            connection_id: "c1".into(),
+            database: "app".into(),
+            schema: Some("public".into()),
+            table_order: vec!["users".into(), "orders".into()],
+            ..Default::default()
+        };
+        save_data_generation_profile_in(&root, "c1", "seed_dev", dg_data.clone()).unwrap();
+        assert_eq!(
+            load_data_generation_profile_in(&root, "c1", "seed_dev").unwrap(),
+            dg_data
         );
 
         // Higher version rejected without modifying original file
