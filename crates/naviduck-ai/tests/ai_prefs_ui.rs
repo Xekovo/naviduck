@@ -222,13 +222,24 @@ fn ai_preferences_and_model_chooser_lifecycle(cx: &mut TestAppContext) {
 
     cx.update_window(handle, |_, window, cx| {
         window.within("ai-api-key").click("input-state", cx);
-        window.press("cmd-a", cx);
+        window.press("secondary-a", cx);
         window.input("sk-bad", cx);
         window.press("enter", cx);
         window.render_frame(cx);
         window.click("ai-test-connection", cx);
     })
     .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let conn = ConnectionStore::global(cx);
+        let revealed = conn.update(cx, |conn, cx| {
+            AiStore::global(cx)
+                .read(cx)
+                .reveal_api_key(&assistant_id, conn)
+                .unwrap()
+        });
+        assert_eq!(revealed.as_deref(), Some("sk-bad"));
+    });
     wait(cx, "test connection fails with 401", |cx| {
         cx.update(|cx| {
             page.read(cx)
