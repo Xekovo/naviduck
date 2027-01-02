@@ -376,3 +376,31 @@ M8 复用既有 token（不重复登记）：`transfer::LOG_VIEW_HEIGHT`（`240`
 - `automation::DATAGEN_OBJECT_TREE_WIDTH`（`320`）：暂定（数据生成步骤 2 左侧对象树分栏宽度，待并排目测）。
 
 M9 复用既有 token（不重复登记）：`transfer::SYNC_WINDOW_WIDTH/HEIGHT`（`816×690`，数据生成主窗口）、`transfer::WINDOW_HEADER_HEIGHT`（`72`）、`transfer::WINDOW_FOOTER_HEIGHT`（`64`）、`transfer::NAV_BUTTON_WIDTH/HEIGHT`（`90×32`）、`transfer::SQL_PREVIEW_DIALOG_WIDTH/HEIGHT`（`600×400`）、`transfer::LOG_VIEW_HEIGHT`（`240`）、`form::*`、`list::ROW_HEIGHT`、`palette(cx)` 语义色。
+
+### M11 AI 助手（规格预登记，代码批次写入）
+
+以下 token 按 [110-ai-assistant.md](110-ai-assistant.md) §7.1 在代码实施批次写入 `tokens.rs`；标注「暂定」的待对应批次并排目测 / AX 实测后校准。`Pt(n).rems()` 基准 13：
+
+- `ai::HEADER_HEIGHT`（`51`）：`nib:AIAssistantModule` 顶部会话操作与搜索容器总高（收起搜索栏时复用 `info::HEADER_HEIGHT = 30`）。
+- `ai::HEADER_ROW_HEIGHT`（`21`）：`nib:AIAssistantModule` 顶部主操作行 `{772, 21}`。
+- `ai::ASSISTANT_PICKER_WIDTH`（`106`）：`nib:AIAssistantModule` 助手下拉 `{106, 21}`。
+- `ai::SEARCH_SEGMENT_WIDTH`（`65`）：`nib:AIAssistantModule` 搜索上/下一处分段控件 `{65, 22}`。
+- `ai::EMPTY_ICON_SIZE`（`65`）：`nib:AIAssistantModule` `OV_NoItem_AI` / `OV_NoItem_AI_2` `{65, 65}`。
+- `ai::COMPOSER_HEIGHT`（`101`）：`nib:AIAssistantModule` 底部输入盒 `NSBox {772, 101}`。
+- `ai::COMPOSER_MAX_HEIGHT`（`200`）：暂定（限制多行输入撑满信息窗格，留出消息阅读区）。
+- `ai::ATTACHMENT_BAR_HEIGHT`（`26`）：`nib:AIAssistantModule` 附件芯片栏 `NSCollectionView {754, 26}`。
+- `ai::COMPOSER_CONTROLS_HEIGHT`（`24`）：`nib:AIAssistantModule` 输入盒底部控制栏高 `24`。
+- `ai::MANAGE_HEADER_HEIGHT`（`56`）：`nib:AIAssistantManageChatViewController` 顶部工具条高 `56`。
+- `ai::MANAGE_ROW_HEIGHT`（`24`）：`nib:AIAssistantManageChatViewController` `NSTableCellView` 行高 `24`。
+- `ai::ATTACH_SCHEMA_WIDTH` / `ai::ATTACH_SCHEMA_HEIGHT`（`400` / `600`）：`nib:AIAssistantAttachSchemaWindowController/NSWindowRect`（内容最小 `400×600`）。
+- `ai::ATTACH_SCHEMA_ROW_HEIGHT`（`24`）：`nib:AIAssistantAttachSchemaGeneralModule/NSTableCellView` 行高 `24`。
+- `ai::INSTRUCTIONS_WIDTH` / `ai::INSTRUCTIONS_HEIGHT`（`480` / `270`）：`nib:AIAssistantViewInstructionsWindowController/NSWindowRect`。
+- `ai::MODEL_CHOOSER_WIDTH` / `ai::MODEL_CHOOSER_HEIGHT`（`480` / `360`）：`nib:PreferencesAIModuleModelChooserWindowController/NSWindowRect`。
+- `ai::MODEL_CHOOSER_LIST_HEIGHT`（`250`）：`nib:PreferencesAIModuleModelChooserWindowController` 模型列表滚动高度 `250`。
+- `ai::PREFS_LIST_WIDTH`（`150`）：暂定（在 `640×480` 偏好设置窗体右侧 `440pt` 可用宽度内布局左列表与右表单，原 nib 为 `200`）。
+- `ai::PREFS_LIST_MIN_HEIGHT`（`240`）：暂定（偏好设置 AI 助手列表最小滚动高度）。
+- `ai::PREFS_MAX_TOKENS_WIDTH`（`100`）：`nib:PreferencesAIModule` `Max Tokens:` 输入框宽 `100`。
+- `ai::PREFS_INSTRUCTIONS_HEIGHT`（`71`）：`nib:PreferencesAIModule` `Instructions:` 多行文本框高 `71`。
+- `ai::ASK_DIALOG_WIDTH` / `ai::ASK_DIALOG_HEIGHT`（`640` / `480`）：暂定（询问 AI / AI 修复查询 / SQL 转换与自定义处理面板尺寸，待并排目测）。
+
+M11 复用既有 token（不重复登记）：`info::HEADER_HEIGHT`、`info::SEARCH_FIELD_HEIGHT`、`form::*`、`palette(cx)` 语义色。

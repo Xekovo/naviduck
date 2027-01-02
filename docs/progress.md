@@ -23,15 +23,26 @@
 | M8 数据传输与同步 | 完成 | `m8-specs`、`m8-batch-a-transfer`、`m8-batch-b-data-sync`、`m8-batch-c-structure-sync`、`m8-batch-d-data-dictionary` | [80-data-transfer-sync](design/80-data-transfer-sync.md)、[81-data-dictionary](design/81-data-dictionary.md) | 全部四个代码批次与规格已落地：批次 A（公共底座 + `F-XFER-001` 数据传输，[验收](pr/acceptance-m8-batch-a.md)）、批次 B（`F-XFER-002` 数据同步，[验收](pr/acceptance-m8-batch-b.md)）、批次 C（`F-XFER-003` 结构同步 + `F-XFER-004` 收口，[验收](pr/acceptance-m8-batch-c.md)）、批次 D（`F-TOOL-004` 数据字典 + 渲染引擎下沉 `naviduck-schema`，[验收](pr/acceptance-m8-batch-d.md)）；`F-TOOL-003` 模式分析经核对仅适用于 MongoDB，移至 `M14 后续（MongoDB 专项）`。本机静态检查/全工作区测试/SQLite 实库/基准与浅深色截图均已通过，三库 `NAVIDUCK_LIVE=1` 与依赖审计留待 CI |
 | M9 备份与自动运行 | 完成 | `m9-specs`、`m9-batch-a-core-env`、`m9-batch-b-backup-restore`、`m9-batch-c-data-generation`、`m9-batch-d-automation-schedule` | [90-backup-automation](design/90-backup-automation.md)、[91-data-generation](design/91-data-generation.md) | 规格文档与全部四个代码批次均已完成并验收：批次 A（PR #78）、批次 B（PR #79）、批次 C（数据生成 `F-TOOL-006`、`F-DATA-015`，[验收记录](pr/acceptance-m9-batch-c.md)）与批次 D（批处理作业、计划与无头 CLI `F-AUTO-004`、`F-AUTO-005`，[验收记录](pr/acceptance-m9-batch-d.md)）；三库 `NAVIDUCK_LIVE=1` 与依赖审计待 CI |
 | M10 BI | 未开始 | | | |
-| M11 AI 助手 | 未开始 | | | |
+| M11 AI 助手 | 进行中 | `m11-specs` | [110-ai-assistant](design/110-ai-assistant.md) | 已优先立项：规格 `110-ai-assistant.md` 已定稿（核对 `AIAssistant*`、`PreferencesAIModule*` nib 与 AX 菜单/信息窗格页签），待规格 PR 合并后按批次 A → B → C 实施 |
 | M12 同步（替代 Cloud） | 未开始 | | | |
 | M13 HTTP 隧道 | 未开始 | | | |
 | M14 其他数据库 | 进行中 | `feat/dameng`、`feat/redis`、`feat/mongodb`、`feat/mssql`、`m14-oracle-spike` | db/、140-dameng、141-redis、142-mongodb、143-mssql、144-oracle、145-oracle-integration | 达梦 DM8 已接入（`naviduck-dameng`，dm-pure 驱动）：连接/导航/表查看器/查询编辑器/表设计器迁移/用户只读列表，实库测试 10 项本地通过。dm-pure 1.2.4 的四处协议补丁待接自建镜像仓库（第 4 节），接上后 LOB/EXPLAIN/SET SCHEMA/取消响应的守卫自动转正。见 [验收记录](pr/acceptance-dameng.md)。Redis 已接入首版（`naviduck-redis` + `naviduck-keyval`，fred 驱动）：连接/键空间导航/键数据编辑器/命令面板，实库测试 10 项通过（规格 [141-redis.md](design/141-redis.md)，验收记录 [pr/acceptance-redis.md](pr/acceptance-redis.md)）；哨兵/集群/Pub/Sub 等见第 4 节偏差。MongoDB 已接入首版（`naviduck-mongodb` + `naviduck-doc`，官方 `mongodb` 驱动）：连接/文档库与集合导航/集合数据编辑器（网格/树/JSON）/命令列界面；`FakeDocDriver` headless UI 测试、浅深色截图 7 张与 Docker `mongo:8` 实库测试（2 项）全部通过（规格 [142-mongodb.md](design/142-mongodb.md)，验收记录 [pr/acceptance-mongodb.md](pr/acceptance-mongodb.md)）。Microsoft SQL Server 已接入首版（`naviduck-mssql`，`tiberius` 0.13.0 纯 Rust TDS + rustls）：常规/SSL/SSH/ADO.NET 连接参数/URI、导航到对象与表子项、表查看器分批与网格提交、`GO` 批切分与 `KILL` 取消/`SHOWPLAN_TEXT` 解释、基础表设计与 `DefinitionFamily::Mssql`；全量单元测试/静态检查/浅深色截图与 Docker `mssql` 实库测试（`mssql_end_to_end`）全部通过（规格 [143-mssql.md](design/143-mssql.md)，验收记录 [pr/acceptance-mssql.md](pr/acceptance-mssql.md)）。Oracle 已接入基础版（`naviduck-oracle`，官方 Thin beta.6）：TCP 服务名认证/模式与常用目录/只读 DDL/表查看器与事务提交/SQL 和 PL/SQL/文本解释；取消、TLS/SSH 和设计器暂缓。Linux + Oracle 23.26.4.0.0 实库与浅深色截图通过，见 [验收记录](pr/acceptance-oracle-integration.md) |
 | M15 发布 | 部分 | `codex/macos-adhoc-signing`、`m15-resumable-update`、`m15-config-migration` | 150-macos-distribution、10-shell | 工作流、安装包、`latest.json`、应用内更新已在仓库里；无证书时免费临时签名与验签已接入并经本机验证；应用内更新已支持 HTTP Range 断点续传与暂停/恢复，并升级 `curve25519-dalek` 至 5.1.0 修复 `RUSTSEC-2026-0620`（见 [验收记录](pr/acceptance-resumable-update.md)）；配置目录版本化与升级迁移（F-REL-004）已完成（见 [验收记录](pr/acceptance-config-migration.md)）。正式公证仍需证书与凭据（第 4 节） |
 
-## 2. 当前里程碑：M9（备份与自动运行）
+## 2. 当前里程碑：M11（AI 助手，优先推进）
 
-规格见 [90-backup-automation.md](design/90-backup-automation.md) 与 [91-data-generation.md](design/91-data-generation.md)。按 `00-overview.md`「规格 PR 和代码 PR 分开」规则，先在 `m9-specs` 定稿并合入规格 PR，再按批次 A → B → C → D 依次切代码分支实施与提 PR。
+规格见 [110-ai-assistant.md](design/110-ai-assistant.md)。按 `00-overview.md`「规格 PR 和代码 PR 分开」规则，先在 `m11-specs` 定稿规格，再按批次 A → B → C 依次切代码分支实施与提 PR。
+
+| 任务 | 状态 | 验证与说明 |
+| --- | --- | --- |
+| 规格与索引文档（`m11-specs`） | 完成 | `110-ai-assistant.md` 已定稿（核对 `AIAssistantModule`、`AIAssistantManageChatViewController`、`AIAssistantAttachSchema*`、`AIAssistantViewInstructionsWindowController`、`PreferencesAIModule*` nib 尺寸/控件与 AX 菜单/信息窗格页签）；同步更新 `00-overview.md`、`02-design-tokens.md`、`progress.md` |
+| 批次 A：配置模型、加密、流式客户端与偏好设置「AI」页（`F-AI-001`） | 未开始 | 预计包含 `naviduck-model::ai`、`naviduck-app-state::ai_bridge`、主密码联动重加密、OpenAI/Anthropic/Gemini SSE 客户端、`Preferences > AI` 与 `Select Model` |
+| 批次 B：信息窗格 AI 助手聊天（`F-AI-002`） | 未开始 | 预计包含 `InfoPanel` 经 `ai_bridge` 嵌入、多会话与 `ai_chats/` 持久化、代码块动作、`Attach Schemas`（`400×600`）/`Attach Tab`、对比/分叉/压缩 |
+| 批次 C：询问 AI 与 AI 修复查询（`F-AI-003` / `F-QRY-018`） | 未开始 | 预计包含查询工具栏/菜单/结果「摘要」入口、行级 Diff 与单步撤销写回、SQL 方言转换、自定义 AI 处理与「在新聊天中继续」 |
+
+### M9 收尾记录（已完成）
+
+M9 规格见 [90-backup-automation.md](design/90-backup-automation.md) 与 [91-data-generation.md](design/91-data-generation.md)，全部四个代码批次已合入 `main`。
 
 | 任务 | 状态 | 验证与说明 |
 | --- | --- | --- |
@@ -468,6 +479,14 @@ M2 的任务都已完成，逐项记录见 git 历史；M2 的功能状态仍在
 | F-DATA-015 生成数据入口 | 完成 | `naviduck-grid` `generate_data_toolbar_button_is_enabled_for_table_and_disabled_for_view`、`naviduck-navigator` 菜单接线、[验收记录](pr/acceptance-m9-batch-c.md) | 表查看器工具栏 `export` 后新增「生成数据」按钮（仅 `ObjectKind::Table` 且会话空闲时启用，视图禁用），点击派发 `OpenDataGeneration` 预填目标并直达步骤 2 |
 | F-AUTO-004 批处理作业 | 完成 | `naviduck-model::automation`、`naviduck-automation-core::batch/smtp`（18 lib + 4 live）、`naviduck-automation --test automation_ui`、`command_catalog`（165/164）、`m9-batch-{list,designer,params}-{light,dark}.png`、[验收记录](pr/acceptance-m9-batch-d.md) | `BatchJobListPanel` 与 `BatchJobEditorPanel`（`224pt` 上表 + `175pt` 分类/可用作业/`264pt` 摘要、拖放/双击添删改序、缺失引用警告、执行日志与未保存保护），支持 9 类任务顺序执行、`Continue on error`、`Attach to Email` 与 `AutomationParamDialog`（`662×455`、`lettre` + `rustls`） |
 | F-AUTO-005 任务计划与无头执行 | 完成 | `naviduck-automation-core::schedule`、`naviduck --test headless_run_job`（真实二进制 CLI + 主密码拒绝）、`naviduck --test config_migration`、`naviduck-automation --test automation_ui`、`m9-batch-schedule-{light,dark}.png`、[验收记录](pr/acceptance-m9-batch-d.md) | `ScheduleSetupDialog`（`297×244`、5 字段 cron 即时校验与 `launchd` AND 语义提示、未保存密码/主密码警告）生成 macOS `LaunchAgents` plist；`naviduck --run-job <id> [--config-dir <dir>]` 在无 GUI/AppKit 状态下迁移配置并执行作业、持久化 `runs/` 历史与退出码 |
+
+### M11 AI 助手
+
+| 功能 | 状态 | 验证 | 说明 |
+| --- | --- | --- | --- |
+| F-AI-001 AI 助手配置 | 未开始 | — | 见 [110-ai-assistant.md](design/110-ai-assistant.md) §3（批次 A）：`ai.json` v1、API Key 复用 `CryptoMode` 加密与主密码联动重加密、OpenAI 兼容/Anthropic/Gemini SSE 客户端、`Preferences > AI` 与 `Select Model`（`480×360`） |
+| F-AI-002 与 AI 聊天 | 未开始 | — | 见 [110-ai-assistant.md](design/110-ai-assistant.md) §4（批次 B）：信息窗格「AI 助手」页、`ai_chats/` 持久化、流式气泡与代码块四动作、`Attach Schemas`（`400×600`）/`Attach Tab`、多助手对比、分叉与压缩 |
+| F-AI-003 / F-QRY-018 询问 AI 与 AI 修复查询 | 未开始 | — | 见 [110-ai-assistant.md](design/110-ai-assistant.md) §5（批次 C）：查询工具栏/菜单「询问 AI / 更换 AI 助手 / AI 处理」、结果「摘要」页报错行「通过 AI 修复」/「询问 AI」、行级 Diff 与单步撤销写回、SQL 方言转换、自定义 AI 处理与「在新聊天中继续」 |
 
 ### M14 Oracle
 
