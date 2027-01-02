@@ -490,7 +490,14 @@ pub struct OpenExtractSqlDialog {
     pub name: Option<String>,
 }
 
-gpui_kit::actions!(automation, [RevealBackup]);
+gpui_kit::actions!(automation, [RevealBackup, OpenBatchJobList, NewBatchJob]);
+
+/// Opens a saved batch job in the Batch Job Designer (`F-AUTO-004`).
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = automation, no_json)]
+pub struct OpenBatchJob {
+    pub id: String,
+}
 
 /// Opens the 3-step Data Generation wizard (`F-TOOL-006`, `F-DATA-015`).
 #[derive(Clone, PartialEq, Debug, Default, Action)]

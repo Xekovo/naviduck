@@ -10,13 +10,13 @@ use crate::actions::{
 };
 use gpui_kit::{Action, App, SharedString};
 use naviduck_app_state::actions::{
-    CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections, NewGroup,
-    NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary,
-    OpenDataGeneration, OpenDataSync, OpenDataTransfer, OpenExportWizard, OpenExternalModel,
-    OpenExternalQuery, OpenExtractSqlDialog, OpenHistoryLog, OpenImportWizard, OpenModelList,
-    OpenRestoreWindow, OpenStructureSync, OpenTool, ReverseDatabaseToModel, RunSqlFile,
-    SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode, ToggleHideObjectGroups,
-    ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
+    CompareModelWorkspaces, ConvertModel, DumpSqlFile, ExportModelSql, ManageConnections,
+    NewBatchJob, NewGroup, NewModelWorkspace, NewQuery, OpenBackupWindow, OpenBatchJobList,
+    OpenConsole, OpenDataDictionary, OpenDataGeneration, OpenDataSync, OpenDataTransfer,
+    OpenExportWizard, OpenExternalModel, OpenExternalQuery, OpenExtractSqlDialog, OpenHistoryLog,
+    OpenImportWizard, OpenModelList, OpenRestoreWindow, OpenStructureSync, OpenTool,
+    ReverseDatabaseToModel, RunSqlFile, SyncDatabaseToModel, SyncModelToDatabase, ToggleFocusMode,
+    ToggleHideObjectGroups, ToggleOnlyActive, ToggleShowHidden, ToggleShowTableProfile,
 };
 use naviduck_app_state::registry::{
     CommandGroup, CommandInfo, CommandRegistry, CommandTarget, CommandTitle, Source,
@@ -180,6 +180,11 @@ fn commands() -> Vec<Spec> {
         .icon("icons/database-backup.svg")
         .target(Target::Workspace)
         .keywords(&["backup", "ndbak", "snapshot"]),
+        Spec::new("file.new_batch_job", G::File, "menu.new_batch_job", || {
+            Box::new(NewBatchJob)
+        })
+        .icon("icons/calendar-clock.svg")
+        .keywords(&["automation", "batch", "schedule", "job"]),
         Spec::new(
             "file.new_model_workspace",
             G::File,
@@ -192,6 +197,11 @@ fn commands() -> Vec<Spec> {
             "menu.open_external_model",
             || Box::new(OpenExternalModel),
         ),
+        Spec::new("objects.automation", G::Tools, "toolbar.automation", || {
+            Box::new(OpenBatchJobList)
+        })
+        .icon("icons/calendar-clock.svg")
+        .keywords(&["automation", "batch", "schedule", "cron", "job"]),
         Spec::new("objects.models", G::Tools, "toolbar.model", || {
             Box::new(OpenModelList)
         })

@@ -6,10 +6,13 @@
 //! - Data Generation (`F-TOOL-006`)
 
 pub mod backup;
+pub mod batch;
 pub mod datagen;
 pub mod error;
 pub mod extract_sql;
 pub mod ndbak;
 pub mod restore;
+pub mod schedule;
+pub mod smtp;
 
 pub use error::AutomationError;

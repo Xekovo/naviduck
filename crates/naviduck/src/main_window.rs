@@ -1436,6 +1436,31 @@ impl Render for MainWindow {
                 },
             ))
             .on_action(cx.listener(
+                |this, _: &naviduck_app_state::actions::OpenBatchJobList, window, cx| {
+                    let list = naviduck_automation::BatchJobListPanel::shared(window, cx);
+                    this.add_editor(panel_handle(list), window, cx);
+                },
+            ))
+            .on_action(cx.listener(
+                |this, _: &naviduck_app_state::actions::NewBatchJob, window, cx| {
+                    let ed = naviduck_automation::BatchJobEditorPanel::new_untitled(window, cx);
+                    this.add_editor(panel_handle(ed), window, cx);
+                },
+            ))
+            .on_action(cx.listener(
+                |this, a: &naviduck_app_state::actions::OpenBatchJob, window, cx| {
+                    match naviduck_model::automation::load_job(&a.id) {
+                        Ok(job) => {
+                            let ed = naviduck_automation::BatchJobEditorPanel::open_existing(
+                                job, window, cx,
+                            );
+                            this.add_editor(panel_handle(ed), window, cx);
+                        }
+                        Err(err) => window.push_notification(err.to_string(), cx),
+                    }
+                },
+            ))
+            .on_action(cx.listener(
                 |this, _: &naviduck_app_state::actions::OpenModelList, window, cx| {
                     let list = naviduck_er::ModelListPanel::shared(window, cx);
                     this.add_editor(panel_handle(list), window, cx);

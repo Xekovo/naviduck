@@ -26,6 +26,7 @@ naviduck-doc.workspace = true
 naviduck-er.workspace = true
 naviduck-transfer.workspace = true
 naviduck-automation.workspace = true
+naviduck-automation-core.workspace = true
 naviduck-plugin.workspace = true
 naviduck-util.workspace = true
 serde.workspace = true
@@ -44,7 +45,7 @@ mimalloc = ["dep:mimalloc"]
 [dev-dependencies]
 naviduck-sqlite = { path = "../naviduck-sqlite" }
 naviduck-schema = { path = "../naviduck-schema" }
-naviduck-automation-core.workspace = true
+naviduck-transfer-core.workspace = true
 naviduck-test-support = { path = "../naviduck-test-support" }
 gpui-kit = { workspace = true, features = ["test-support"] }
 

@@ -15,6 +15,11 @@ use naviduck_app_state::actions::{
 use naviduck_automation_core::AutomationError;
 use rust_i18n::t;
 
+pub use ui::automation::{
+    BATCH_JOB_EDITOR_PANEL, BATCH_JOB_LIST_PANEL, BatchJobEditorPanel, BatchJobListPanel,
+    open_automation_param_dialog, open_schedule_setup_dialog, set_launchd_controller_override,
+    set_smtp_sender_override,
+};
 pub use ui::{
     open_backup_window, open_data_generation_window, open_extract_sql_dialog, open_restore_window,
 };
@@ -25,7 +30,7 @@ struct MainWindowForwarder(ForwardFn);
 impl Global for MainWindowForwarder {}
 
 pub fn init(cx: &mut App) {
-    let _ = cx;
+    ui::automation::init(cx);
 }
 
 /// Registers the shell hook used by independent automation windows to dispatch actions

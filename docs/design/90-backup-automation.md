@@ -390,12 +390,12 @@ GPUI 应用状态与界面层：
 **批次 C：数据生成（`F-TOOL-006`、`F-DATA-015`，详见 `91-data-generation.md` §5.2）**（[验收记录](../pr/acceptance-m9-batch-c.md)）
 - [x] 见 [91-data-generation.md](91-data-generation.md) §5.2 验收清单（三库 `NAVIDUCK_LIVE=1` 与审计待 CI）。
 
-**批次 D：自动运行与计划（`F-AUTO-004`、`F-AUTO-005`）**
-- [ ] 批处理作业设计器（`AutomationDesignGeneralModule`）与作业列表管理：9 类任务添加/删除/重排/拖动/启用禁用/配置文件缺失校验、`Attach to Email` 勾选、保存/另存为/立即运行/停止。
-- [ ] SMTP 通知（`AutomationParamWindowController` `662×455`）：TLS/STARTTLS/凭据加密保存、Mock/回环 SMTP 测试验证日志与附件发送及附件大小上限处理。
-- [ ] 计划对话框（`ScheduleSetupWindowController` `297×244`）：5 字段 cron 表达验证、`launchd` `StartCalendarInterval` plist 生成与 `LaunchdController` 注入单测（包含未保存密码/主密码警告）。
-- [ ] `naviduck --run-job <id>` 无头模式：不触发 AppKit/GPUI 窗口与 Dock 图标即可执行真实批处理作业、记录运行历史/日志并按非交互解锁策略返回明确退出码；配置迁移器纳入 `automation/` 版本化检查。
-- [ ] 主工具栏 `tb-automation`、「文件 > 新建 > 批处理作业…」、命令面板、headless UI 与浅深色截图全部通过，全工作区静态检查（`fmt`/`clippy`/四项检查/`cargo deny`/`cargo audit`）全绿。
+**批次 D：自动运行与计划（`F-AUTO-004`、`F-AUTO-005`）**（[验收记录](../pr/acceptance-m9-batch-d.md)）
+- [x] 批处理作业设计器（`AutomationDesignGeneralModule`）与作业列表管理：9 类任务添加/删除/重排/拖动/启用禁用/配置文件缺失校验、`Attach to Email` 勾选、保存/另存为/立即运行/停止。
+- [x] SMTP 通知（`AutomationParamWindowController` `662×455`）：TLS/STARTTLS/凭据加密保存、Mock/回环 SMTP 测试验证日志与附件发送及附件大小上限处理。
+- [x] 计划对话框（`ScheduleSetupWindowController` `297×244`）：5 字段 cron 表达验证、`launchd` `StartCalendarInterval` plist 生成与 `LaunchdController` 注入单测（包含未保存密码/主密码警告）。
+- [x] `naviduck --run-job <id>` 无头模式：不触发 AppKit/GPUI 窗口与 Dock 图标即可执行真实批处理作业、记录运行历史/日志并按非交互解锁策略返回明确退出码；配置迁移器纳入 `automation/` 版本化检查。
+- [x] 主工具栏 `tb-automation`、「文件 > 新建 > 批处理作业…」、命令面板、headless UI 与浅深色截图全部通过，全工作区静态检查（`fmt`/`clippy`/四项检查）与离线测试全绿（`cargo deny`/`cargo audit` 与三库实库留待 CI）。
 
 ---
 

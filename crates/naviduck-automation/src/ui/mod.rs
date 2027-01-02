@@ -1,3 +1,4 @@
+pub(crate) mod automation;
 mod backup_window;
 mod data_generation;
 mod extract_sql_dialog;

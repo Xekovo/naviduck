@@ -1211,6 +1211,8 @@ impl ExportWizardDialog {
             .unwrap_or("YYYYMMDD_HHMMSS")
             .to_string();
         let data = ExportWizardProfileData {
+            database: scope.database.clone(),
+            schema: scope.schema.clone(),
             format_id: self.selected_format_id().to_string(),
             output_dir: self.dir_input.read(cx).value().trim().to_string(),
             same_file: self.same_file,

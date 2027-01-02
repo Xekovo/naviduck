@@ -155,12 +155,20 @@ pub fn read_header_from_reader<R: Read>(reader: &mut R) -> io::Result<(NdbakHead
 
 /// The folder holding backup archives for a database (or PostgreSQL schema).
 pub fn dir(scope: &Scope) -> PathBuf {
-    queries::dir(scope).join(".backups")
+    dir_in(&paths::config_dir(), scope)
+}
+
+pub fn dir_in(root: &Path, scope: &Scope) -> PathBuf {
+    queries::dir_in(root, scope).join(".backups")
 }
 
 /// Canonical `.ndbak` file path inside `scope`'s `.backups/` folder.
 pub fn path(scope: &Scope, name: &str) -> PathBuf {
-    dir(scope).join(format!("{}.ndbak", encode_segment(name)))
+    path_in(&paths::config_dir(), scope, name)
+}
+
+pub fn path_in(root: &Path, scope: &Scope, name: &str) -> PathBuf {
+    dir_in(root, scope).join(format!("{}.ndbak", encode_segment(name)))
 }
 
 /// Generates a Navicat-style `YYYYMMDDHHMMSS` backup stem in local time.
@@ -182,9 +190,18 @@ pub fn default_backup_name() -> String {
 /// - Bare file name (no `/` or `\\`, not starting with `~`): `<scope>/.backups/<stem>.ndbak`
 /// - Explicit path with separators or `~`: expanded user path (appending `.ndbak` when missing).
 pub fn resolve_output_path(scope: &Scope, use_specified: bool, specified: &str) -> PathBuf {
+    resolve_output_path_in(&paths::config_dir(), scope, use_specified, specified)
+}
+
+pub fn resolve_output_path_in(
+    root: &Path,
+    scope: &Scope,
+    use_specified: bool,
+    specified: &str,
+) -> PathBuf {
     let trimmed = specified.trim();
     if !use_specified || trimmed.is_empty() {
-        return path(scope, &default_backup_name());
+        return path_in(root, scope, &default_backup_name());
     }
     if trimmed.contains('/') || trimmed.contains('\\') || trimmed.starts_with('~') {
         let mut p = paths::expand_home(trimmed);
@@ -194,7 +211,7 @@ pub fn resolve_output_path(scope: &Scope, use_specified: bool, specified: &str) 
         return p;
     }
     let stem = trimmed.strip_suffix(".ndbak").unwrap_or(trimmed);
-    path(scope, stem)
+    path_in(root, scope, stem)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
