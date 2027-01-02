@@ -9,6 +9,7 @@ description = "Non-GPUI core for built-in .ndbak backup, restore, and offline SQ
 
 [dependencies]
 naviduck-model.workspace = true
+naviduck-drivers.workspace = true
 naviduck-db.workspace = true
 naviduck-sql = { path = "../naviduck-sql" }
 naviduck-schema = { path = "../naviduck-schema" }
@@ -31,9 +32,9 @@ argon2 = "0.5"
 chacha20poly1305 = "0.10"
 base64 = "0.22"
 tempfile = "3"
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "tokio1-rustls-tls", "builder", "hostname"] }
 
 [dev-dependencies]
 naviduck-sqlite = { path = "../naviduck-sqlite" }
 naviduck-mysql = { path = "../naviduck-mysql" }
 naviduck-postgres = { path = "../naviduck-postgres" }
-naviduck-drivers.workspace = true

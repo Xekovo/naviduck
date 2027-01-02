@@ -717,6 +717,10 @@ pub struct ExportSourceObject {
 /// Saved Export Wizard configuration (`profiles/<conn_id>/.transfer/export/<name>.json`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportWizardProfileData {
+    #[serde(default)]
+    pub database: String,
+    #[serde(default)]
+    pub schema: Option<String>,
     pub format_id: String,
     pub output_dir: String,
     pub same_file: bool,
@@ -732,6 +736,10 @@ pub struct ExportWizardProfileData {
 /// Saved Import Wizard configuration (`profiles/<conn_id>/.transfer/import/<name>.json`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportWizardProfileData {
+    #[serde(default)]
+    pub database: String,
+    #[serde(default)]
+    pub schema: Option<String>,
     pub format_id: String,
     pub files: Vec<String>,
     pub encoding: String,

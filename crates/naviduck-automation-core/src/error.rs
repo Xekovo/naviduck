@@ -26,6 +26,16 @@ pub enum AutomationError {
     OutcomeUnknown,
     #[error("invalid option: {0}")]
     InvalidOption(String),
+    #[error("invalid schedule: {0}")]
+    Schedule(String),
+    #[error("system schedule agent error: {0}")]
+    Launchd(String),
+    #[error("SMTP email delivery failed: {0}")]
+    Smtp(String),
+    #[error("cannot unlock credentials non-interactively: {0}")]
+    CannotUnlockNonInteractively(String),
+    #[error("missing target reference: {0}")]
+    MissingReference(String),
 }
 
 impl AutomationError {

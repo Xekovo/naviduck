@@ -6,6 +6,7 @@ extern crate gpui_kit as gpui;
 rust_i18n::i18n!("locales", fallback = "en");
 
 pub mod actions;
+pub mod cli;
 mod command_palette;
 mod editors;
 pub mod main_window;
@@ -592,6 +593,39 @@ pub fn register_app_actions(cx: &mut App) {
     cx.on_action(|a: &naviduck_app_state::actions::OpenDataGeneration, cx| {
         cx.stop_propagation();
         naviduck_automation::open_data_generation_window(a.clone(), cx);
+    });
+    cx.on_action(|_: &naviduck_app_state::actions::OpenBatchJobList, cx| {
+        let action = Box::new(naviduck_app_state::actions::OpenBatchJobList);
+        if let Some(target) = cx
+            .try_global::<ForegroundMain>()
+            .map(|m| m.window)
+            .filter(|h| cx.windows().contains(h))
+            .or_else(|| front_window(cx))
+        {
+            let _ = target.update(cx, |_, window, cx| window.dispatch_action(action, cx));
+        }
+    });
+    cx.on_action(|_: &naviduck_app_state::actions::NewBatchJob, cx| {
+        let action = Box::new(naviduck_app_state::actions::NewBatchJob);
+        if let Some(target) = cx
+            .try_global::<ForegroundMain>()
+            .map(|m| m.window)
+            .filter(|h| cx.windows().contains(h))
+            .or_else(|| front_window(cx))
+        {
+            let _ = target.update(cx, |_, window, cx| window.dispatch_action(action, cx));
+        }
+    });
+    cx.on_action(|a: &naviduck_app_state::actions::OpenBatchJob, cx| {
+        let action = Box::new(a.clone());
+        if let Some(target) = cx
+            .try_global::<ForegroundMain>()
+            .map(|m| m.window)
+            .filter(|h| cx.windows().contains(h))
+            .or_else(|| front_window(cx))
+        {
+            let _ = target.update(cx, |_, window, cx| window.dispatch_action(action, cx));
+        }
     });
 }
 

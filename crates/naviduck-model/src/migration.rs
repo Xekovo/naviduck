@@ -27,6 +27,7 @@ pub enum ConfigKind {
     Plugins,
     VirtualGroups,
     ColumnWidths,
+    AutomationJob,
 }
 
 /// Summary of one file that was upgraded during a migration run.
@@ -167,6 +168,13 @@ const PROFILE_PIPELINES: &[(&str, Pipeline)] = &[
     ),
 ];
 
+const AUTOMATION_JOB_PIPELINE: Pipeline = Pipeline {
+    kind: ConfigKind::AutomationJob,
+    target_version: CURRENT_VERSION,
+    legacy_to_v1: legacy_object_to_v1,
+    steps: &[],
+};
+
 enum DetectedVersion {
     LegacyV1,
     Versioned(u32),
@@ -217,6 +225,40 @@ pub fn migrate_config_dir(root: &Path) -> MigrationReport {
             Err(err) => {
                 report.failures.push(MigrationFailure {
                     path: PathBuf::from("profiles"),
+                    kind: FailureKind::Io,
+                    detail: err.to_string(),
+                });
+            }
+        }
+    }
+
+    let automation_dir = root.join("automation");
+    if automation_dir.exists() {
+        match std::fs::read_dir(&automation_dir) {
+            Ok(entries) => {
+                let mut files: Vec<std::ffi::OsString> = entries
+                    .flatten()
+                    .filter(|entry| {
+                        entry.path().is_file()
+                            && entry.path().extension().and_then(|e| e.to_str()) == Some("json")
+                    })
+                    .map(|entry| entry.file_name())
+                    .collect();
+                files.sort();
+                for file_name in files {
+                    let rel = PathBuf::from("automation").join(&file_name);
+                    migrate_entry(
+                        root,
+                        &rel,
+                        &AUTOMATION_JOB_PIPELINE,
+                        &mut backups,
+                        &mut report,
+                    );
+                }
+            }
+            Err(err) => {
+                report.failures.push(MigrationFailure {
+                    path: PathBuf::from("automation"),
                     kind: FailureKind::Io,
                     detail: err.to_string(),
                 });
@@ -968,6 +1010,59 @@ mod tests {
         assert!(third.has_failure_for(Path::new("plugins.json")));
         assert_eq!(
             std::fs::read_to_string(root.join("plugins.json")).unwrap(),
+            future
+        );
+    }
+
+    #[test]
+    fn automation_jobs_migrate_legacy_and_skip_runs_subdirectory() {
+        let temp = TempDir::new("automation-v1");
+        let root = &temp.path;
+        let auto_dir = root.join("automation");
+        let runs_dir = auto_dir.join("runs");
+        std::fs::create_dir_all(&runs_dir).unwrap();
+
+        std::fs::write(
+            auto_dir.join("job-1.json"),
+            r#"{"id":"job-1","name":"Nightly","tasks":[]}"#,
+        )
+        .unwrap();
+        let run_log = r#"{"job_id":"job-1","summary":{}}"#;
+        std::fs::write(runs_dir.join("job-1-20260101.json"), run_log).unwrap();
+
+        let report = migrate_config_dir(root);
+        assert!(!report.has_failures());
+        assert_eq!(report.migrated.len(), 1);
+        assert_eq!(report.migrated[0].kind, ConfigKind::AutomationJob);
+        assert_eq!(
+            report.migrated[0].path,
+            PathBuf::from("automation/job-1.json")
+        );
+
+        let migrated: Value =
+            serde_json::from_str(&std::fs::read_to_string(auto_dir.join("job-1.json")).unwrap())
+                .unwrap();
+        assert_eq!(migrated["version"], 1);
+        assert_eq!(migrated["name"], "Nightly");
+
+        // Run history in `automation/runs/` must remain untouched.
+        assert_eq!(
+            std::fs::read_to_string(runs_dir.join("job-1-20260101.json")).unwrap(),
+            run_log
+        );
+
+        // Idempotent rerun.
+        let second = migrate_config_dir(root);
+        assert!(!second.has_failures());
+        assert!(second.migrated.is_empty());
+
+        // Future version preserved and reported.
+        let future = r#"{"version":99,"id":"job-2","name":"Future"}"#;
+        std::fs::write(auto_dir.join("job-2.json"), future).unwrap();
+        let third = migrate_config_dir(root);
+        assert!(third.has_failure_for(Path::new("automation/job-2.json")));
+        assert_eq!(
+            std::fs::read_to_string(auto_dir.join("job-2.json")).unwrap(),
             future
         );
     }

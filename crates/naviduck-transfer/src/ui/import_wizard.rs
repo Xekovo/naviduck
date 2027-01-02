@@ -1153,6 +1153,8 @@ impl ImportWizardDialog {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
         let data = ImportWizardProfileData {
+            database: scope.database.clone(),
+            schema: scope.schema.clone(),
             format_id: self.selected_format_id().to_string(),
             files: self
                 .files

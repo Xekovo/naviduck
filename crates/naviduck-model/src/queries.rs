@@ -47,7 +47,12 @@ pub fn decode_segment(name: &str) -> String {
 
 /// The folder holding the queries of a database (or PostgreSQL schema).
 pub fn dir(scope: &Scope) -> PathBuf {
-    let mut dir = paths::profile_dir(&scope.connection).join(encode_segment(&scope.database));
+    dir_in(&paths::config_dir(), scope)
+}
+
+pub fn dir_in(root: &Path, scope: &Scope) -> PathBuf {
+    let mut dir =
+        paths::profile_dir_in(root, &scope.connection).join(encode_segment(&scope.database));
     if let Some(schema) = &scope.schema {
         dir = dir.join(encode_segment(schema));
     }
@@ -55,7 +60,11 @@ pub fn dir(scope: &Scope) -> PathBuf {
 }
 
 pub fn path(scope: &Scope, name: &str) -> PathBuf {
-    dir(scope).join(format!("{}.sql", encode_segment(name)))
+    path_in(&paths::config_dir(), scope, name)
+}
+
+pub fn path_in(root: &Path, scope: &Scope, name: &str) -> PathBuf {
+    dir_in(root, scope).join(format!("{}.sql", encode_segment(name)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

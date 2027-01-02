@@ -32,7 +32,7 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
     });
 
     let commands = read_commands(cx);
-    let expected = if cfg!(target_os = "macos") { 163 } else { 162 };
+    let expected = if cfg!(target_os = "macos") { 165 } else { 164 };
     assert_eq!(
         commands.len(),
         expected,
@@ -169,6 +169,9 @@ fn built_in_commands_form_a_complete_localized_catalogue(cx: &mut TestAppContext
         .unwrap()
         .label;
     assert_eq!(chinese, "新建查询");
+
+    assert!(commands.iter().any(|c| c.id == "file.new_batch_job"));
+    assert!(commands.iter().any(|c| c.id == "objects.automation"));
 
     Keystroke::parse_with_os("secondary-shift-p", gpui_kit::OperatingSystem::Mac)
         .expect("command palette shortcut must parse");

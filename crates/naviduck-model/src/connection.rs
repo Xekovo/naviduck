@@ -748,6 +748,191 @@ impl SecretField {
     pub const ALL: [SecretField; 3] = [Self::Password, Self::SshPassword, Self::SshPassphrase];
 }
 
+fn default_connections_version() -> u32 {
+    crate::migration::CURRENT_VERSION
+}
+
+fn secret_aad(conn: &str, field: SecretField) -> String {
+    format!("{conn}/{}", field.key())
+}
+
+/// Persisted `connections.json` container, shared by `ConnectionStore` and headless CLI runners.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionsFile {
+    #[serde(default = "default_connections_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub crypto: crate::crypto::CryptoMode,
+    #[serde(default)]
+    pub groups: Vec<Group>,
+    #[serde(default)]
+    pub connections: Vec<Connection>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for ConnectionsFile {
+    fn default() -> Self {
+        Self {
+            version: crate::migration::CURRENT_VERSION,
+            crypto: crate::crypto::CryptoMode::Machine,
+            groups: Vec::new(),
+            connections: Vec::new(),
+            extra: Map::new(),
+        }
+    }
+}
+
+impl ConnectionsFile {
+    pub fn get(&self, id: &str) -> Option<&Connection> {
+        self.connections.iter().find(|c| c.id == id)
+    }
+
+    /// Writes or clears one secret field of the active profile.
+    pub fn set_secret(
+        conn: &mut Connection,
+        field: SecretField,
+        value: Option<&str>,
+        key: &crate::crypto::Key,
+    ) {
+        let id = conn.id.clone();
+        Self::set_profile_secret(conn.active_mut(), &id, field, value, key);
+    }
+
+    /// Writes or clears one secret field of one profile, encrypted for the connection's id.
+    pub fn set_profile_secret(
+        profile: &mut Profile,
+        id: &str,
+        field: SecretField,
+        value: Option<&str>,
+        key: &crate::crypto::Key,
+    ) {
+        let aad = secret_aad(id, field);
+        *field.slot_mut(profile) = value
+            .filter(|v| !v.is_empty())
+            .map(|v| key.encrypt(&aad, v));
+    }
+
+    pub fn reveal(
+        conn: &Connection,
+        field: SecretField,
+        key: &crate::crypto::Key,
+    ) -> Result<Option<String>, crate::crypto::CryptoError> {
+        Self::reveal_profile(conn.active(), &conn.id, field, key)
+    }
+
+    /// Decrypts one secret field of a specific profile using the connection id as AAD.
+    pub fn reveal_profile(
+        profile: &Profile,
+        conn_id: &str,
+        field: SecretField,
+        key: &crate::crypto::Key,
+    ) -> Result<Option<String>, crate::crypto::CryptoError> {
+        field
+            .slot(profile)
+            .as_ref()
+            .map(|s| key.decrypt(&secret_aad(conn_id, field), s))
+            .transpose()
+    }
+
+    /// Re-encrypts every secret field with a new key (setting, changing or clearing the master password).
+    /// Returns the names of connections that had a field `old` cannot open; those fields are cleared
+    /// (see `reencrypt`), so the file never mixes ciphertext of two keys.
+    pub fn rekey(&mut self, old: &crate::crypto::Key, new: &crate::crypto::Key) -> Vec<String> {
+        self.connections
+            .iter_mut()
+            .filter_map(|conn| {
+                let id = conn.id.clone();
+                Self::reencrypt(conn, &id, old, new).then(|| conn.name.clone())
+            })
+            .collect()
+    }
+
+    /// Re-encrypts the secrets of every profile of `conn`, read as `old_id` with `old`, for its
+    /// own id with `new`.
+    pub fn reencrypt(
+        conn: &mut Connection,
+        old_id: &str,
+        old: &crate::crypto::Key,
+        new: &crate::crypto::Key,
+    ) -> bool {
+        let mut cleared = false;
+        let id = conn.id.clone();
+        for profile in &mut conn.profiles {
+            for field in SecretField::ALL {
+                let opened = field
+                    .slot(profile)
+                    .as_ref()
+                    .map(|s| old.decrypt(&secret_aad(old_id, field), s))
+                    .transpose();
+                match opened {
+                    Ok(plain) => {
+                        Self::set_profile_secret(profile, &id, field, plain.as_deref(), new)
+                    }
+                    Err(_) => {
+                        *field.slot_mut(profile) = None;
+                        *field.saved_mut(profile) = false;
+                        cleared = true;
+                    }
+                }
+            }
+        }
+        cleared
+    }
+
+    /// Duplicates a connection: new id, the name gets the "copy" suffix, secrets are re-encrypted for the new id.
+    pub fn duplicate(
+        &mut self,
+        id: &str,
+        suffix: &str,
+        key: &crate::crypto::Key,
+    ) -> Option<ConnectionId> {
+        let src = self.get(id).cloned()?;
+        let mut copy = src.clone();
+        copy.id = new_connection_id();
+        copy.name = format!("{} {suffix}", src.name);
+        Self::reencrypt(&mut copy, &src.id, key, key);
+        let new_id = copy.id.clone();
+        let ix = self.connections.iter().position(|c| c.id == id).unwrap();
+        self.connections.insert(ix + 1, copy);
+        Some(new_id)
+    }
+
+    /// Deletes a group; its connections and subgroups move up one level.
+    pub fn remove_group(&mut self, id: &str) {
+        let Some(group) = self.groups.iter().find(|g| g.id == id).cloned() else {
+            return;
+        };
+        for conn in &mut self.connections {
+            if conn.group.as_deref() == Some(id) {
+                conn.group = group.parent.clone();
+            }
+        }
+        for g in &mut self.groups {
+            if g.parent.as_deref() == Some(id) {
+                g.parent = group.parent.clone();
+            }
+        }
+        self.groups.retain(|g| g.id != id);
+    }
+
+    /// Whether moving `group` under `parent` would form a cycle.
+    pub fn is_descendant(&self, group: &str, parent: &str) -> bool {
+        let mut cur = Some(parent.to_string());
+        while let Some(id) = cur {
+            if id == group {
+                return true;
+            }
+            cur = self
+                .groups
+                .iter()
+                .find(|g| g.id == id)
+                .and_then(|g| g.parent.clone());
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

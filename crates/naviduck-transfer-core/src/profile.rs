@@ -524,6 +524,8 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
 
         let export_data = ExportWizardProfileData {
+            database: "main".into(),
+            schema: None,
             format_id: "csv".into(),
             output_dir: "/tmp/out".into(),
             same_file: false,
@@ -551,6 +553,8 @@ mod tests {
         assert_eq!(loaded_exp, export_data);
 
         let import_data = ImportWizardProfileData {
+            database: "main".into(),
+            schema: None,
             format_id: "xlsx".into(),
             files: vec!["/tmp/data.xlsx".into()],
             encoding: "UTF-8".into(),

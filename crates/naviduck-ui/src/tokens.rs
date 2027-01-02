@@ -65,6 +65,20 @@ pub mod automation {
     pub const DATAGEN_ORDER_HEIGHT: Pt = Pt(270.);
     // Provisional object tree column width in Data Generation Step 2
     pub const DATAGEN_OBJECT_TREE_WIDTH: Pt = Pt(320.);
+    // Batch Job Designer, Parameters & Email, and Schedule Setup (90-backup-automation.md §7.1)
+    // nib:AutomationParamWindowController/NSWindowRect
+    pub const PARAM_WIDTH: Pt = Pt(662.);
+    pub const PARAM_HEIGHT: Pt = Pt(455.);
+    pub const PARAM_FOOTER_HEIGHT: Pt = Pt(56.);
+    // nib:ScheduleSetupWindowController/NSWindowRect & NSMinSize
+    pub const SCHEDULE_WIDTH: Pt = Pt(297.);
+    pub const SCHEDULE_HEIGHT: Pt = Pt(244.);
+    pub const SCHEDULE_MIN_WIDTH: Pt = Pt(213.);
+    pub const SCHEDULE_MIN_HEIGHT: Pt = Pt(139.);
+    // nib:AutomationDesignGeneralModule
+    pub const DESIGN_TOP_HEIGHT: Pt = Pt(224.);
+    pub const DESIGN_CAT_WIDTH: Pt = Pt(175.);
+    pub const DESIGN_DETAIL_WIDTH: Pt = Pt(264.);
 }
 
 pub mod window {

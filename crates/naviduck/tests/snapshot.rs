@@ -2125,6 +2125,8 @@ mod macos {
             });
 
             let missing_prof = naviduck_model::transfer::ExportWizardProfileData {
+                database: "main".into(),
+                schema: None,
                 format_id: "com.example.missing/parquet".into(),
                 output_dir: home.to_string_lossy().into_owned(),
                 same_file: false,
@@ -3581,7 +3583,7 @@ mod macos {
             dispatch(
                 &mut cx,
                 Box::new(OpenDataGeneration {
-                    scope: Some(Scope::new(bk_cid, "main", None)),
+                    scope: Some(Scope::new(&bk_cid, "main", None)),
                     tables: Vec::new(),
                 }),
             );
@@ -3722,6 +3724,135 @@ mod macos {
                     .unwrap();
                 cx.run_until_parked();
             }
+
+            // 5. Batch Jobs List, Designer, Notification Parameters, and Schedule Setup (Batch D)
+            let q_scope = Scope::new(bk_cid.clone(), "main", None);
+            let q_path = naviduck_model::queries::path_in(&home, &q_scope, "nightly_cleanup");
+            std::fs::create_dir_all(q_path.parent().unwrap()).unwrap();
+            std::fs::write(&q_path, "SELECT COUNT(*) FROM customers;").unwrap();
+            naviduck_transfer_core::profile::save_backup_profile_in(
+                &home,
+                &bk_cid,
+                "commerce-backup",
+                naviduck_model::transfer::BackupProfileData {
+                    connection_id: bk_cid.clone(),
+                    database: "main".into(),
+                    schema: None,
+                    comment: "Nightly backup".into(),
+                    selection: naviduck_model::transfer::BackupSelectionMode::All,
+                    use_specified_file_name: true,
+                    file_name: "commerce_nightly".into(),
+                    compress: true,
+                    encrypt: false,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+            let mut batch_job =
+                naviduck_model::automation::AutomationJob::new("Nightly Commerce Pipeline");
+            batch_job.continue_on_error = true;
+            batch_job.email.enabled = true;
+            batch_job.email.smtp_host = "smtp.internal.local".into();
+            batch_job.email.from = "dba@naviduck.local".into();
+            batch_job.email.to = vec!["ops@naviduck.local".into()];
+            batch_job.email.subject = "[Naviduck] Nightly Batch Report".into();
+            batch_job.schedule = Some(naviduck_model::automation::ScheduleSpec {
+                enabled: true,
+                hour: "2".into(),
+                minute: "30".into(),
+                weekday: "1-5".into(),
+                day: "*".into(),
+                month: "*".into(),
+                plist_label: Some("com.naviduck.batch.demo".into()),
+            });
+            let mut task_q = naviduck_model::automation::BatchTask::new(
+                naviduck_model::automation::BatchTaskKind::Query {
+                    object: naviduck_model::object::ObjectRef {
+                        scope: q_scope.clone(),
+                        kind: naviduck_model::object::ObjectKind::Query,
+                        name: "nightly_cleanup".into(),
+                    },
+                },
+            );
+            task_q.attach_to_email = false;
+            let mut task_bk = naviduck_model::automation::BatchTask::new(
+                naviduck_model::automation::BatchTaskKind::Backup {
+                    connection_id: bk_cid.clone(),
+                    profile_name: "commerce-backup".into(),
+                },
+            );
+            task_bk.attach_to_email = true;
+            batch_job.tasks = vec![task_q, task_bk];
+            batch_job.last_run = Some(naviduck_model::automation::JobRunSummary {
+                started_at: "2027-01-01T02:30:00Z".into(),
+                finished_at: "2027-01-01T02:30:04Z".into(),
+                trigger: "scheduled".into(),
+                status: naviduck_model::automation::JobRunStatus::Success,
+                elapsed_ms: 4120,
+                tasks_total: 2,
+                tasks_succeeded: 2,
+                tasks_failed: 0,
+                error_summary: None,
+                log_path: None,
+            });
+            let sample_job_id = batch_job.id.clone();
+            naviduck_model::automation::save_job_in(&home, &batch_job).unwrap();
+
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenBatchJobList),
+            );
+            cx.run_until_parked();
+            shot(&mut cx, "m9-batch-list-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m9-batch-list-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+            dispatch(
+                &mut cx,
+                Box::new(naviduck_app_state::actions::OpenBatchJob { id: sample_job_id }),
+            );
+            cx.run_until_parked();
+            shot(&mut cx, "m9-batch-designer-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m9-batch-designer-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("batch-editor-params", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m9-batch-params-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m9-batch-params-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("auto-param-cancel", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("batch-editor-schedule", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            shot(&mut cx, "m9-batch-schedule-light.png");
+            cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+            shot(&mut cx, "m9-batch-schedule-dark.png");
+            cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.click("sched-cancel-btn", cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
         }
 
         let _ = std::fs::remove_dir_all(home);

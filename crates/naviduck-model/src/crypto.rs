@@ -205,6 +205,18 @@ pub fn machine_key() -> Result<Key, CryptoError> {
     read_or_create_key_file(&crate::paths::config_dir().join("machine-key"))
 }
 
+/// Reads the machine key for a specific config root (used by headless CLI runners).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub fn machine_key_in(_root: &std::path::Path) -> Result<Key, CryptoError> {
+    machine_key()
+}
+
+/// Reads the machine key file inside `root` (Linux / Unix).
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn machine_key_in(root: &std::path::Path) -> Result<Key, CryptoError> {
+    read_or_create_key_file(&root.join("machine-key"))
+}
+
 fn decode_key(encoded: &str) -> Result<Key, CryptoError> {
     let bytes = B64
         .decode(encoded.trim())

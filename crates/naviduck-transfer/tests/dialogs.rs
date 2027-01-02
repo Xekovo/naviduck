@@ -1413,6 +1413,8 @@ fn saved_profile_with_unavailable_plugin_format_shows_error_and_blocks_start(
 
     // Seed saved Export + Import profiles referencing an unavailable plugin format.
     let export_prof = naviduck_model::transfer::ExportWizardProfileData {
+        database: "main".into(),
+        schema: None,
         format_id: "com.example.missing/parquet".into(),
         output_dir: tmp.to_string_lossy().into_owned(),
         same_file: false,
@@ -1430,6 +1432,8 @@ fn saved_profile_with_unavailable_plugin_format_shows_error_and_blocks_start(
     let original_export_json = std::fs::read_to_string(&export_prof_path).unwrap();
 
     let import_prof = naviduck_model::transfer::ImportWizardProfileData {
+        database: "main".into(),
+        schema: None,
         format_id: "com.example.missing/parquet".into(),
         files: Vec::new(),
         encoding: "UTF-8".into(),

@@ -875,3 +875,340 @@ automation:
       color_hex:
         en: Color Hex
         zh-CN: 颜色十六进制
+  jobs:
+    list_tab_title:
+      en: Automation
+      zh-CN: 自动运行
+    untitled_name:
+      en: Untitled Batch Job
+      zh-CN: 未命名批处理作业
+    new_job:
+      en: New Batch Job
+      zh-CN: 新建批处理作业
+    edit:
+      en: Edit
+      zh-CN: 编辑
+    run_now:
+      en: Start
+      zh-CN: 开始
+    stop:
+      en: Stop
+      zh-CN: 停止
+    save:
+      en: Save
+      zh-CN: 保存
+    save_as:
+      en: Save As…
+      zh-CN: 另存为…
+    save_as_title:
+      en: Save Batch Job As
+      zh-CN: 批处理作业另存为
+    rename:
+      en: Rename…
+      zh-CN: 重命名…
+    rename_title:
+      en: Rename Batch Job
+      zh-CN: 重命名批处理作业
+    delete:
+      en: Delete
+      zh-CN: 删除
+    delete_title:
+      en: "Delete \"%{name}\"?"
+      zh-CN: "确定删除“%{name}”吗？"
+    delete_body:
+      en: This deletes the batch job file and removes any scheduled system agent for it.
+      zh-CN: 此操作将删除该批处理作业文件并移除关联的系统定时任务。
+    name_label:
+      en: Job Name
+      zh-CN: 作业名称
+    name_required:
+      en: Job name cannot be empty.
+      zh-CN: 作业名称不能为空。
+    schedule_btn:
+      en: Set Task Schedule…
+      zh-CN: 设置任务计划…
+    params_btn:
+      en: Parameters…
+      zh-CN: 参数与邮件…
+    last_run_log:
+      en: Last Run Log…
+      zh-CN: 上次运行日志…
+    empty_list_title:
+      en: No Batch Jobs Yet
+      zh-CN: 暂无批处理作业
+    empty_list_hint:
+      en: Combine saved queries, backups, exports, syncs, and data generation tasks into a repeatable pipeline.
+      zh-CN: 将已保存的查询、备份、导出、同步与数据生成任务编排为可重复执行的批处理作业。
+    col_name:
+      en: Name
+      zh-CN: 名称
+    col_tasks:
+      en: Tasks
+      zh-CN: 任务数
+    col_schedule:
+      en: Schedule
+      zh-CN: 计划
+    col_last_run:
+      en: Last Run
+      zh-CN: 上次运行
+    col_modified:
+      en: Modified
+      zh-CN: 修改日期
+    not_scheduled:
+      en: Not scheduled
+      zh-CN: 未设置计划
+    never_run:
+      en: Never
+      zh-CN: 从未运行
+    status_success:
+      en: Success
+      zh-CN: 成功
+    status_partial_error:
+      en: Partial Error
+      zh-CN: 部分失败
+    status_failed:
+      en: Failed
+      zh-CN: 失败
+    status_cancelled:
+      en: Cancelled
+      zh-CN: 已取消
+    status_running:
+      en: Running
+      zh-CN: 运行中
+    continue_on_error:
+      en: Continue on error
+      zh-CN: 遇到错误时继续
+    add_task:
+      en: Add
+      zh-CN: 添加
+    remove_task:
+      en: Remove
+      zh-CN: 移除
+    move_up:
+      en: Move Up
+      zh-CN: 上移
+    move_down:
+      en: Move Down
+      zh-CN: 下移
+    col_selected_job:
+      en: Selected Job
+      zh-CN: 已选作业
+    col_type:
+      en: Type
+      zh-CN: 类型
+    col_attach_email:
+      en: Attach to Email
+      zh-CN: 附加到邮件
+    col_conn_type:
+      en: Connection Type
+      zh-CN: 连接类型
+    col_connection:
+      en: Connection
+      zh-CN: 连接
+    col_database:
+      en: Database
+      zh-CN: 数据库
+    col_schema:
+      en: Schema
+      zh-CN: 模式
+    empty_selected_hint:
+      en: Drag your available jobs to here
+      zh-CN: 将可用的作业拖放到这里
+    available_jobs_header:
+      en: Available Job
+      zh-CN: 可用作业
+    categories_header:
+      en: Categories
+      zh-CN: 分类
+    details_header:
+      en: Details
+      zh-CN: 摘要
+    filter_available:
+      en: Filter available jobs…
+      zh-CN: 搜索可用作业…
+    no_available_jobs:
+      en: No saved queries or task profiles found. Save a query or wizard profile first.
+      zh-CN: 未找到已保存的查询或配置文件。请先保存查询或向导配置文件。
+    no_details_selected:
+      en: Select an available job or a selected task to inspect its parameters.
+      zh-CN: 请选择一个可用作业或已选任务以查看其参数摘要。
+    missing_ref_warning:
+      en: "Missing target: %{detail}"
+      zh-CN: "引用缺失：%{detail}"
+    dirty_close_title:
+      en: Unsaved Batch Job
+      zh-CN: 批处理作业尚未保存
+    dirty_close_desc:
+      en: "Save changes to \"%{name}\" before closing?"
+      zh-CN: "关闭前是否保存对“%{name}”的更改？"
+    discard:
+      en: Discard
+      zh-CN: 不保存
+    execution_log:
+      en: Execution Log
+      zh-CN: 执行日志
+    running_progress:
+      en: "Running task %{done}/%{total}…"
+      zh-CN: "正在执行任务 %{done}/%{total}…"
+    run_finished_toast:
+      en: "Batch job finished (%{succeeded}/%{total} succeeded)."
+      zh-CN: "批处理作业完成（成功 %{succeeded}/%{total}）。"
+    saved_toast:
+      en: Batch job saved.
+      zh-CN: 批处理作业已保存。
+    cat_all:
+      en: All Jobs
+      zh-CN: 全部作业
+    kind_query:
+      en: Query
+      zh-CN: 查询
+    kind_backup:
+      en: Backup
+      zh-CN: 备份
+    kind_import:
+      en: Import
+      zh-CN: 导入
+    kind_export:
+      en: Export
+      zh-CN: 导出
+    kind_data_transfer:
+      en: Data Transfer
+      zh-CN: 数据传输
+    kind_data_sync:
+      en: Data Synchronization
+      zh-CN: 数据同步
+    kind_structure_sync:
+      en: Structure Synchronization
+      zh-CN: 结构同步
+    kind_data_dictionary:
+      en: Data Dictionary
+      zh-CN: 数据字典
+    kind_data_generation:
+      en: Data Generation
+      zh-CN: 数据生成
+    param_title:
+      en: Parameters & Notification Email
+      zh-CN: 参数与通知邮件
+    param_execution_section:
+      en: Execution Options
+      zh-CN: 运行参数
+    param_email_section:
+      en: Email Notification
+      zh-CN: 邮件通知
+    email_enable:
+      en: Send notification email when job finishes
+      zh-CN: 作业完成时发送通知邮件
+    email_only_on_error:
+      en: Notify only on error
+      zh-CN: 仅在出错时通知
+    email_include_log:
+      en: Include execution log in message body
+      zh-CN: 在邮件正文中包含执行日志
+    smtp_host:
+      en: SMTP Server
+      zh-CN: SMTP 服务器
+    smtp_port:
+      en: Port
+      zh-CN: 端口
+    smtp_security:
+      en: Security
+      zh-CN: 加密方式
+    smtp_security_starttls:
+      en: STARTTLS
+      zh-CN: STARTTLS
+    smtp_security_tls:
+      en: SSL/TLS
+      zh-CN: SSL/TLS
+    smtp_security_none:
+      en: None (Plain)
+      zh-CN: 无加密
+    smtp_user:
+      en: Username
+      zh-CN: 用户名
+    smtp_password:
+      en: Password
+      zh-CN: 密码
+    smtp_password_placeholder:
+      en: Leave blank to keep existing password
+      zh-CN: 留空以保留原有密码
+    email_from:
+      en: From
+      zh-CN: 发件人
+    email_to:
+      en: To
+      zh-CN: 收件人
+    email_to_placeholder:
+      en: Comma-separated addresses
+      zh-CN: 多个地址用逗号分隔
+    email_subject:
+      en: Subject
+      zh-CN: 主题
+    email_body_prefix:
+      en: Message Prefix
+      zh-CN: 正文前缀
+    smtp_locked_warning:
+      en: Master password is locked; SMTP password changes cannot be encrypted until unlocked.
+      zh-CN: 主密码尚未解锁，暂无法加密保存新的 SMTP 密码。
+    schedule_title:
+      en: Schedule
+      zh-CN: 计划
+    schedule_prompt:
+      en: "Run the Batch Job whenever the clock matches this pattern:"
+      zh-CN: 每当系统时钟符合以下模式时运行批处理作业：
+    sched_hour:
+      en: "Hour*:"
+      zh-CN: "小时*："
+    sched_minute:
+      en: "Minute*:"
+      zh-CN: "分钟*："
+    sched_weekday:
+      en: "Day of the Week:"
+      zh-CN: "星期几："
+    sched_day:
+      en: "Day:"
+      zh-CN: "日期："
+    sched_month:
+      en: "Month:"
+      zh-CN: "月份："
+    sched_range_hour:
+      en: 0-23
+      zh-CN: 0-23
+    sched_range_minute:
+      en: 0-59
+      zh-CN: 0-59
+    sched_range_weekday:
+      en: 0-6
+      zh-CN: 0-6
+    sched_range_day:
+      en: 1-31
+      zh-CN: 1-31
+    sched_range_month:
+      en: 1-12
+      zh-CN: 1-12
+    sched_help_text:
+      en: "Syntax: * any value, a,b list, a-b range, */n step (0=Sunday)."
+      zh-CN: "语法：* 任意值，a,b 列表，a-b 范围，*/n 步长（0=周日）。"
+    sched_and_note:
+      en: "When both Day and Day of the Week are set, macOS launchd runs only when both match (AND)."
+      zh-CN: 同时指定日期与星期几时，macOS launchd 仅在两者同时满足时触发（AND 语义）。
+    sched_cred_warn_master:
+      en: Master password is enabled; background scheduled runs cannot prompt for passwords.
+      zh-CN: 当前启用了主密码，后台定时运行无法弹窗输入密码。
+    sched_cred_warn_unsaved:
+      en: "Connection \"%{name}\" does not save its password; scheduled runs will fail."
+      zh-CN: "连接“%{name}”未保存密码，后台定时运行将会失败。"
+    sched_cred_warn_missing:
+      en: "Task references missing connection \"%{id}\"."
+      zh-CN: "任务引用了不存在的连接“%{id}”。"
+    sched_unsupported_platform:
+      en: System schedule agent registration (launchd) is supported on macOS only.
+      zh-CN: 系统定时代理（launchd）当前仅支持 macOS；仍可保存计划配置并用 --run-job 手动执行。
+    sched_remove:
+      en: Remove Schedule
+      zh-CN: 移除计划
+    keep_editing:
+      en: Keep Editing
+      zh-CN: 继续编辑
+    refresh:
+      en: Refresh
+      zh-CN: 刷新

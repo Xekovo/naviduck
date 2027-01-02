@@ -4,7 +4,7 @@ use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{App, Global, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType};
 use naviduck_app_state::actions::{
     CloseConnection, CompareModelWorkspaces, ConvertModel, ExportConnections, ExportModelSql,
-    ImportConnections, ManageConnections, NewConnection, NewConnectionOf, NewGroup,
+    ImportConnections, ManageConnections, NewBatchJob, NewConnection, NewConnectionOf, NewGroup,
     NewModelWorkspace, NewQuery, OpenBackupWindow, OpenConsole, OpenDataDictionary,
     OpenDataGeneration, OpenDataSync, OpenDataTransfer, OpenExportWizard, OpenExternalModel,
     OpenExternalQuery, OpenExtractSqlDialog, OpenHistoryLog, OpenImportWizard, OpenRestoreWindow,
@@ -465,6 +465,7 @@ pub fn set_menus(cx: &mut App) {
                             t!("menu.new_backup").to_string(),
                             OpenBackupWindow::default(),
                         ),
+                        MenuItem::action(t!("menu.new_batch_job").to_string(), NewBatchJob),
                         MenuItem::action(
                             t!("menu.new_model_workspace").to_string(),
                             NewModelWorkspace,
