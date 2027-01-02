@@ -1,6 +1,7 @@
 //! Pure data model shared by the app, the drivers and future headless tools.
 //! Nothing here depends on GPUI.
 
+pub mod ai;
 pub mod automation;
 pub mod backups;
 pub mod column_widths;

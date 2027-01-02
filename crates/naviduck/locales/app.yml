@@ -593,6 +593,9 @@ prefs:
   plugins:
     en: Plugins
     zh-CN: 插件
+  ai:
+    en: AI
+    zh-CN: AI
   environment:
     en: Environment
     zh-CN: 环境

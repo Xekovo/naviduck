@@ -107,7 +107,8 @@ icon_assets!(pub ExtraIcons, [
     AlignStartVertical, AlignCenterVertical, AlignEndVertical, FilePlus, BringToFront,
     SendToBack, GitBranch, Sparkles, SquareDashed, Box, Boxes, TextAlignStart, TextAlignCenter, TextAlignEnd,
     Network, ArrowLeftRight, Printer, ExternalLink, BookOpen, FileImage, SquareCheck,
-    ArchiveRestore, FileOutput, Mail,
+    ArchiveRestore, FileOutput, Mail, Bot, Send, Paperclip, MessageSquare, MessageSquarePlus,
+    GitFork, Scale, Ellipsis,
 ]);
 
 /// Our own color icons, drawn with `img()` (`svg()` can only tint in one color).

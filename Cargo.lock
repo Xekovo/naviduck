@@ -6903,6 +6903,7 @@ dependencies = [
  "gpui-kit",
  "libc",
  "mimalloc",
+ "naviduck-ai",
  "naviduck-app-state",
  "naviduck-automation",
  "naviduck-automation-core",
@@ -6938,6 +6939,26 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "winres",
+]
+
+[[package]]
+name = "naviduck-ai"
+version = "0.0.1"
+dependencies = [
+ "gpui-kit",
+ "naviduck-app-state",
+ "naviduck-db",
+ "naviduck-model",
+ "naviduck-test-support",
+ "naviduck-ui",
+ "reqwest",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

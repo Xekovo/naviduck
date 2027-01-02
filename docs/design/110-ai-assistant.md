@@ -258,11 +258,11 @@ Feature Crate（crates/naviduck-ai）：
 
 ## 8. 验收清单（代码批次实施时逐项核对勾选）
 
-**批次 A：AI 配置、加密与流式客户端（`F-AI-001`）**
-- [ ] `ai.json` v1、`ai_actions.json` v1、`ai_chats/` v1 与 `Settings.ai` 序列化、原子写及配置迁移纳入 `naviduck_model::migration`。
-- [ ] API Key 经 `naviduck_model::crypto::Secret`（AAD = `ai/{id}/api_key`）加密；设置/修改/清除主密码时与 `connections.json` 事务性同步重加密；未配置或未启用 AI 时不触碰系统钥匙串。
-- [ ] OpenAI-Compatible、Anthropic、Google Gemini 线协议与 SSE 流式解析、取消、错误码映射及 `Host` 规范化均有本地 Mock HTTP 测试覆盖（无需外网/付费 Key）。
-- [ ] `Preferences > AI` 与 `Select Model`（`480×360`）可通过 `preferences_entry` / `ai_prefs` headless UI 测试及浅深色截图目测。
+**批次 A：AI 配置、加密与流式客户端（`F-AI-001`）**（[验收记录](../pr/acceptance-m11-batch-a.md)）
+- [x] `ai.json` v1、`ai_actions.json` v1、`ai_chats/` v1 与 `Settings.ai` 序列化、原子写及配置迁移纳入 `naviduck_model::migration`。
+- [x] API Key 经 `naviduck_model::crypto::Secret`（AAD = `ai/{id}/api_key`）加密；设置/修改/清除主密码时与 `connections.json` 事务性同步重加密；未配置或未启用 AI 时不触碰系统钥匙串。
+- [x] OpenAI-Compatible、Anthropic、Google Gemini 线协议与 SSE 流式解析、取消、错误码映射及 `Host` 规范化均有本地 Mock HTTP 测试覆盖（无需外网/付费 Key）。
+- [x] `Preferences > AI` 与 `Select Model`（`480×360`）可通过 `preferences_entry` / `ai_prefs` headless UI 测试及浅深色截图目测。
 
 **批次 B：信息窗格 AI 助手聊天（`F-AI-002`）**
 - [ ] `naviduck-navigator` 与 `naviduck-ai` 零直接依赖，经 `ai_bridge` 在 `InfoPanel` 展示「AI 助手」页（`show_ai_features = false` 时彻底隐藏入口）。

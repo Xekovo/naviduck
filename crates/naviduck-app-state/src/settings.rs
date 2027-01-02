@@ -254,6 +254,113 @@ pub fn open_in_external_editor(file: &std::path::Path, cx: &App) -> Result<Exter
     Ok(ExternalLaunch::LaunchedCustom)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiEnterAction {
+    #[default]
+    SendMessage,
+    NewLine,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AskAiLanguage {
+    #[default]
+    FollowApp,
+    ZhCn,
+    ZhTw,
+    En,
+    Ja,
+    Ko,
+}
+
+impl AskAiLanguage {
+    pub const ALL: &'static [Self] = &[
+        Self::FollowApp,
+        Self::ZhCn,
+        Self::ZhTw,
+        Self::En,
+        Self::Ja,
+        Self::Ko,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::FollowApp => "follow_app",
+            Self::ZhCn => "zh_cn",
+            Self::ZhTw => "zh_tw",
+            Self::En => "en",
+            Self::Ja => "ja",
+            Self::Ko => "ko",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|l| l.slug() == slug)
+    }
+
+    /// Instruction injected into Ask AI / Fix AI system prompts for the response language.
+    pub fn response_language_name(self, app_locale: &str) -> &'static str {
+        match self {
+            Self::FollowApp => {
+                if app_locale.starts_with("zh") {
+                    "Simplified Chinese"
+                } else {
+                    "English"
+                }
+            }
+            Self::ZhCn => "Simplified Chinese",
+            Self::ZhTw => "Traditional Chinese",
+            Self::En => "English",
+            Self::Ja => "Japanese",
+            Self::Ko => "Korean",
+        }
+    }
+}
+
+fn default_context_window_limit() -> u32 {
+    16_000
+}
+
+fn default_auto_compact_ratio() -> u8 {
+    80
+}
+
+/// AI Assistant preferences saved in `settings.json` (`F-AI-001`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiPreferences {
+    #[serde(default = "default_true")]
+    pub show_ai_features: bool,
+    #[serde(default = "default_true")]
+    pub enable_ai_assistant: bool,
+    pub enter_action: AiEnterAction,
+    pub enable_compare: bool,
+    pub ask_ai_language: AskAiLanguage,
+    #[serde(default = "default_context_window_limit")]
+    pub context_window_limit: u32,
+    pub auto_compact_enabled: bool,
+    #[serde(default = "default_auto_compact_ratio")]
+    pub auto_compact_ratio: u8,
+    pub active_assistant_id: Option<String>,
+}
+
+impl Default for AiPreferences {
+    fn default() -> Self {
+        Self {
+            show_ai_features: true,
+            enable_ai_assistant: true,
+            enter_action: AiEnterAction::SendMessage,
+            enable_compare: false,
+            ask_ai_language: AskAiLanguage::FollowApp,
+            context_window_limit: default_context_window_limit(),
+            auto_compact_enabled: false,
+            auto_compact_ratio: default_auto_compact_ratio(),
+            active_assistant_id: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -352,6 +459,9 @@ pub struct Settings {
     // Environment page (F-PREF-009)
     pub environment: EnvironmentSettings,
 
+    // AI Assistant page (F-AI-001)
+    pub ai: AiPreferences,
+
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -410,6 +520,7 @@ impl Default for Settings {
             update_prerelease: None,
             update_checked_unix: None,
             environment: EnvironmentSettings::default(),
+            ai: AiPreferences::default(),
             extra: Default::default(),
         }
     }

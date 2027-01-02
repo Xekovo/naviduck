@@ -252,6 +252,13 @@ fn init_with_settings_and_migration(cx: &mut App, settings: Settings, migration:
         cx,
     );
     naviduck_er::init(cx);
+    naviduck_ai::init(cx);
+    naviduck_app_state::ai_bridge::register_unlock_requester(
+        cx,
+        std::rc::Rc::new(|window, cx, done| {
+            naviduck_connection::request_unlock(window, cx, done);
+        }),
+    );
     #[cfg(target_os = "macos")]
     naviduck_er::actions::register_diagram_print_hook(
         std::sync::Arc::new(print_macos::print_pdf_file),
@@ -518,6 +525,10 @@ pub fn register_app_actions(cx: &mut App) {
             preferences::open_plugins(cx);
         },
     );
+    cx.on_action(|_: &naviduck_app_state::actions::OpenAiPreferences, cx| {
+        cx.stop_propagation();
+        preferences::open_ai(cx);
+    });
     cx.on_action(|_: &CheckForUpdates, cx| {
         on_front_window(cx, update::manual_check);
     });

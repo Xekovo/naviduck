@@ -32,6 +32,7 @@ naviduck-er = { version = "0.0.1", path = "crates/naviduck-er" }
 naviduck-transfer-core = { version = "0.0.1", path = "crates/naviduck-transfer-core" }
 naviduck-automation-core = { version = "0.0.1", path = "crates/naviduck-automation-core" }
 naviduck-automation = { version = "0.0.1", path = "crates/naviduck-automation" }
+naviduck-ai = { version = "0.0.1", path = "crates/naviduck-ai" }
 
 gpui-kit = { version = "1.0", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "web-threads"] }
 gpui-shell = { version = "1.0", default-features = false, features = ["quickjs", "components", "gpui-fast"] }

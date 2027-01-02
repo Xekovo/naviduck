@@ -27,6 +27,7 @@ naviduck-er.workspace = true
 naviduck-transfer.workspace = true
 naviduck-automation.workspace = true
 naviduck-automation-core.workspace = true
+naviduck-ai.workspace = true
 naviduck-plugin.workspace = true
 naviduck-util.workspace = true
 serde.workspace = true

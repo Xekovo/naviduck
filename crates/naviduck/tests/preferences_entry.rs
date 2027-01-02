@@ -182,6 +182,17 @@ fn preferences_open_from_the_platform_menu_and_shortcut(cx: &mut TestAppContext)
     cx.run_until_parked();
     cx.update(|cx| assert_eq!(Settings::global(cx).environment.external_editor, None));
 
+    // AI page (F-AI-001): switching to AI page updates settings without touching the keychain.
+    cx.update_window(prefs, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("prefs-page-ai", cx);
+        window.render_frame(cx);
+        window.click("ai-enable-assistant", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| assert!(!Settings::global(cx).ai.enable_ai_assistant));
+
     cx.update_window(prefs, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
