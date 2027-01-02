@@ -32,6 +32,7 @@ naviduck 用 [gpui-kit](https://gpui-kit.com/zh-CN/docs/) 全家桶（GPUI、`gp
 | [81-data-dictionary.md](81-data-dictionary.md) | M8：五步数据字典向导与共享字典模板/HTML 渲染引擎（`naviduck-schema`） |
 | [90-backup-automation.md](90-backup-automation.md) | M9：非 GPUI 核心抽离、内置备份（`.ndbak`）、还原、提取 SQL、批处理作业、计划（`launchd`）与环境设置 |
 | [91-data-generation.md](91-data-generation.md) | M9：三步数据生成向导（42 类生成器、外键拓扑序与表查看器入口） |
+| [110-ai-assistant.md](110-ai-assistant.md) | M11：AI 助手配置与加密、信息窗格聊天（附加模式/选项卡、对比/分叉/压缩）、询问 AI 与 AI 修复查询 |
 | [140-dameng.md](140-dameng.md) | M14 达梦 DM8 接入：驱动、方言、目录与首版边界 |
 | [143-mssql.md](143-mssql.md) | M14 Microsoft SQL Server 接入：tiberius 驱动、方言、目录与首版边界 |
 | [150-macos-distribution.md](150-macos-distribution.md) | M15 macOS 免费临时签名、打包与安装边界 |
